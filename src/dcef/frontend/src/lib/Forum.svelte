@@ -1,16 +1,110 @@
 <script lang="ts">
     import { archive } from '../js/stores/archive.svelte'
-    import { channelMenu } from "./menuchannels/channelMenu"
-    import type { Channel } from '../js/interfaces'
+    import { channelMenu } from './menuchannels/channelMenu'
+    import type { Asset, Channel } from '../js/interfaces'
+    import { checkUrl, isSpoilerAttachment } from '../js/helpers'
+    import { parseMarkdown } from '../js/markdownParser'
+    import { renderDate } from '../js/time'
     import { getGuildState } from '../js/stores/guildState.svelte'
     import { getLayoutState } from '../js/stores/layoutState.svelte'
-    let { posts }: {posts: Channel[]} = $props()
+
+    type Sort = 'activity' | 'newest' | 'messages'
+    type Preview = {
+        _id: string
+        lastActivity?: string
+        preview?: {
+            content?: string
+            author?: { name?: string; nickname?: string }
+            attachments?: Asset[]
+        }
+    }
+    type Card = { post: Channel; author: string; content: string; image: string; lastActivity?: string }
+
+    let { forum, posts }: { forum: Channel; posts: Channel[] } = $props()
     const guild = getGuildState()
     const layout = getLayoutState()
     let filter = $state('')
-    let recent = $state(true)
-    let matches = $derived(posts.filter(post => post.name.toLowerCase().includes(filter.trim().toLowerCase()))
-        .sort((a, b) => recent ? b._id.localeCompare(a._id) : b.msg_count - a.msg_count))
+    let sort = $state<Sort>('activity')
+    let grid = $state(localStorage.getItem('dcef.forumLayout') === 'gallery')
+    let previews = $state<Preview[]>([])
+    let next = $state<number | null>(null)
+    let loading = $state(true)
+    let failed = $state(false)
+    let request: AbortController | undefined
+    const postIndex = $derived(new Map(posts.map(post => [post._id, post])))
+    const cards = $derived.by(() => {
+        if (failed && !previews.length) {
+            return posts.filter(post => post.name.toLowerCase().includes(filter.trim().toLowerCase()))
+                .sort((a, b) => sort === 'messages' ? b.msg_count - a.msg_count : b._id.localeCompare(a._id))
+                .map((post): Card => ({ post, author: '', content: '', image: '' }))
+        }
+        return previews.flatMap(record => {
+            const post = postIndex.get(record._id)
+            if (!post) return []
+            const preview = record.preview
+            const image = preview?.attachments?.find(asset => asset.type === 'image' &&
+                !isSpoilerAttachment(asset) && checkUrl(asset).startsWith('/input/'))
+            return [{
+                post, author: preview?.author?.nickname || preview?.author?.name || '',
+                content: previewText(preview?.content), image: checkUrl(image), lastActivity: record.lastActivity
+            }]
+        })
+    })
+
+    function previewText(content?: string) {
+        if (!content) return ''
+        const template = document.createElement('template')
+        template.innerHTML = parseMarkdown(content, {
+            onlyOffline: true, hideSpoilers: true, searchTerms: [], mentions: [], emotes: [], roles: [], channels: []
+        }).html
+        return (template.content.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 300)
+    }
+
+    function setLayout(gallery: boolean) {
+        grid = gallery
+        localStorage.setItem('dcef.forumLayout', grid ? 'gallery' : 'list')
+    }
+
+    async function load(query: string, sortBy: Sort, offset = 0) {
+        const controller = new AbortController()
+        request?.abort()
+        request = controller
+        loading = true
+        failed = false
+        try {
+            const params = new URLSearchParams({
+                guild_id: forum.guildId, forum_id: forum._id, sort: sortBy, query,
+                offset: String(offset)
+            })
+            const response = await fetch('/api/guild/forum/posts?' + params, {signal: controller.signal})
+            if (!response.ok) throw new Error('Forum posts unavailable')
+            const page = await response.json()
+            if (!Array.isArray(page.posts)) throw new Error('Invalid forum response')
+            if (controller.signal.aborted) return
+            const seen = new Set(previews.map(post => post._id))
+            previews = offset ? [...previews, ...page.posts.filter((post: Preview) => !seen.has(post._id))] : page.posts
+            next = typeof page.next === 'number' && page.next > offset ? page.next : null
+        } catch {
+            if (!controller.signal.aborted) failed = true
+        } finally {
+            if (!controller.signal.aborted) loading = false
+        }
+    }
+
+    $effect(() => {
+        const query = filter.trim()
+        const sortBy = sort
+        request?.abort()
+        previews = []
+        loading = true
+        failed = false
+        next = null
+        const timer = setTimeout(() => void load(query, sortBy), query ? 180 : 0)
+        return () => {
+            clearTimeout(timer)
+            request?.abort()
+        }
+    })
 
     async function openPost(id: string) {
         await guild.changeThreadId(id, archive.unread[id]?.message || 'first')
@@ -19,27 +113,80 @@
     }
 </script>
 
-<section>
-    <div>
-        <input placeholder="Search posts" aria-label="Search posts" bind:value={filter} />
-        <button onclick={() => recent = !recent}>{recent ? 'Newest first' : 'Most messages'} ↕</button>
+<section aria-label="Forum posts">
+    <div class="toolbar">
+        <input type="search" placeholder="Search posts" aria-label="Search posts" maxlength="120" bind:value={filter} />
+        <select aria-label="Sort posts" bind:value={sort}>
+            <option value="activity">Recent activity</option>
+            <option value="newest">Newest first</option>
+            <option value="messages">Most messages</option>
+        </select>
+        <div class="layout" role="group" aria-label="Post layout">
+            <button type="button" aria-pressed={!grid} onclick={() => setLayout(false)}>List</button>
+            <button type="button" aria-pressed={grid} onclick={() => setLayout(true)}>Gallery</button>
+        </div>
     </div>
-    {#each matches as post (post._id)}
-        <button data-context data-keyboard-item oncontextmenu={e => channelMenu(e, post, true)} class="post" class:unread={!!archive.unread[post._id]} aria-describedby={archive.unread[post._id] ? 'archive-unread-status' : undefined} class:selected={guild.threadId === post._id} onclick={() => openPost(post._id)}>
-            {post.name}<small>{post.msg_count.toLocaleString()} messages</small>
-        </button>
-    {:else}
-        <p>No matching posts</p>
-    {/each}
+
+    <div class="posts" class:grid aria-busy={loading}>
+        {#each cards as { post, author, content, image, lastActivity } (post._id)}
+            <button type="button" data-context data-keyboard-item
+                oncontextmenu={(event) => channelMenu(event, post, true)}
+                class="post" class:unread={!!archive.unread[post._id]}
+                aria-describedby={archive.unread[post._id] ? 'archive-unread-status' : undefined}
+                class:selected={guild.threadId === post._id}
+                onclick={() => openPost(post._id)}>
+                {#if image}
+                    <img class="thumbnail" src={image} alt="" loading="lazy" decoding="async"
+                        onerror={(event) => { if (event.currentTarget instanceof HTMLImageElement) event.currentTarget.hidden = true }} />
+                {/if}
+                <span class="body">
+                    <strong>{post.name}</strong>
+                    {#if author || content}
+                        <span class="excerpt">{#if author}<b>{author}</b>{/if}{content}</span>
+                    {/if}
+                    <small>
+                        <span>{post.msg_count.toLocaleString()} {post.msg_count === 1 ? 'message' : 'messages'}</span>
+                        {#if lastActivity}<time datetime={lastActivity}>{renderDate(lastActivity)}</time>{/if}
+                    </small>
+                </span>
+            </button>
+        {/each}
+    </div>
+
+    {#if loading}
+        <p role="status">Loading posts…</p>
+    {:else if failed}
+        <button class="load" type="button" onclick={() => load(filter.trim(), sort, next ?? 0)}>Could not load post previews. Retry</button>
+    {:else if !cards.length}
+        <p>{filter.trim() ? 'No matching posts' : 'No posts in this archive'}</p>
+    {/if}
+    {#if !loading && !failed && next !== null}
+        <button class="load" type="button" onclick={() => load(filter.trim(), sort, next!)}>Load more posts</button>
+    {/if}
 </section>
 
 <style>
-    section { padding: 14px; overflow: auto; height: 100%; }
-    div { display: flex; gap: 10px; margin-bottom: 16px; align-items: center; flex-wrap: wrap; }
-    input { flex: 1; min-width: 100px; background: var(--rail); border-radius: 8px; padding: 10px; }
+    section { padding: 14px; overflow: auto; height: 100%; box-sizing: border-box; }
+    .toolbar { display: flex; gap: 8px; margin-bottom: 14px; align-items: center; flex-wrap: wrap; }
+    input, select, .layout { background: var(--rail); border-radius: 7px; }
+    input { flex: 1; min-width: 115px; padding: 9px 10px; }
+    select { border: 1px solid var(--edge); color: inherit; padding: 8px; font: inherit; }
+    .layout { display: flex; padding: 2px; }
+    .layout button, .load { padding: 7px 9px; border-radius: 6px; }
+    .layout button[aria-pressed="true"], .load { background: var(--hover); }
     button { cursor: pointer; }
-    .post { display: block; width: 100%; box-sizing: border-box; padding: 16px; margin-bottom: 8px; background: #29292e; border-radius: 10px; border: 1px solid var(--edge); font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
-    .post:hover, .selected { border-color: #8993ff; }
-    .post.unread small::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #e5e5ee; margin-right: 7px; vertical-align: 2px; }
-    small { display: block; margin-top: 6px; color: #b5bac1; font-weight: 400; font-size: 14px; }
+    .posts { display: grid; gap: 8px; }
+    .posts.grid { grid-template-columns: repeat(auto-fill, minmax(min(205px, 100%), 1fr)); }
+    .post { display: flex; flex-direction: row-reverse; align-items: start; justify-content: space-between; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px; background: #29292e; border-radius: 9px; border: 1px solid var(--edge); text-align: left; }
+    .grid .post { flex-direction: column; justify-content: start; }
+    .post:hover, .post.selected { border-color: #8993ff; }
+    .body { display: grid; gap: 6px; min-width: 0; }
+    strong { font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
+    .excerpt { color: #d0d0d7; font-size: 14px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+    .excerpt b { color: #f2f3f5; margin-right: 6px; }
+    small { display: flex; gap: 8px; flex-wrap: wrap; color: #b5bac1; font-size: 12px; }
+    .post.unread small::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: #e5e5ee; align-self: center; }
+    .thumbnail { width: min(30%, 94px); aspect-ratio: 1; object-fit: cover; border-radius: 6px; flex: none; }
+    .grid .thumbnail { width: 100%; aspect-ratio: 16 / 9; }
+    .load, p { margin: 10px 0 0; }
 </style>

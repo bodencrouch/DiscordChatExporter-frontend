@@ -59,7 +59,7 @@
     {#if apiChannelId}<UnreadBar channelId={apiChannelId} />{/if}
     <div class="channel" >
         {#if guildState.channel?.type === 'GuildForum'}
-            {#key apiChannelId}<Forum posts={guildState.channel.threads} />{/key}
+            {#key apiChannelId}<Forum forum={guildState.channel} posts={guildState.channel.threads} />{/key}
         {:else if apiChannelId}
             <!-- TODO: support change of selectedMessageId without rerender -->
             {#key guildState.channelMessageId}

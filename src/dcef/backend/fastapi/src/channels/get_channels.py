@@ -1,6 +1,9 @@
-from fastapi import APIRouter
+import re
+from typing import Literal
 
-from ..common.Database import Database
+from fastapi import APIRouter, HTTPException, Query
+
+from ..common.Database import Database, pad_id
 
 router = APIRouter(
 	prefix="",
@@ -17,6 +20,65 @@ async def get_channels(guild_id: str):
 	collection_channels = Database.get_guild_collection(guild_id, "channels")
 	cursor = collection_channels.find()
 	return list(cursor)
+
+
+@router.get("/guild/forum/posts")
+def get_forum_posts(
+	guild_id: str = Query(pattern=r"^\d{1,24}$"),
+	forum_id: str = Query(pattern=r"^\d{1,24}$"),
+	sort: Literal["activity", "newest", "messages"] = "activity",
+	query: str = Query(default="", max_length=120),
+	offset: int = Query(default=0, ge=0),
+	limit: int = Query(default=20, ge=1, le=40),
+):
+	"""Return an ordered page of forum posts with previews from archived messages."""
+	forum_id = pad_id(forum_id)
+	channels = Database.get_guild_collection(guild_id, "channels")
+	if not channels.find_one({"_id": forum_id, "type": "GuildForum"}, {"_id": 1}):
+		raise HTTPException(status_code=404, detail="Forum not found")
+
+	messages = Database.get_guild_collection(guild_id, "messages")
+	visible = {"author._id": {"$nin": Database.get_denylisted_user_ids()}}
+	criteria = {
+		"categoryId": forum_id,
+		"type": {"$in": ["GuildPublicThread", "GuildPrivateThread", "GuildNewsThread"]},
+	}
+	if query.strip():
+		criteria["name"] = {"$regex": re.escape(query.strip()), "$options": "i"}
+
+	def preview_lookup(direction, name, projection):
+		return {"$lookup": {
+			"from": messages.name, "localField": "_id", "foreignField": "channelId",
+			"pipeline": [{"$match": visible}, {"$sort": {"_id": direction}}, {"$limit": 1}, {"$project": projection}],
+			"as": name,
+		}}
+
+	latest = preview_lookup(-1, "latest", {"_id": 1, "timestamp": 1})
+	pipeline = [{"$match": criteria}]
+	if sort == "activity":
+		pipeline.extend([
+			latest,
+			{"$set": {"activityId": {"$ifNull": [{"$arrayElemAt": ["$latest._id", 0]}, "$_id"]}}},
+			{"$sort": {"activityId": -1, "_id": -1}},
+		])
+	else:
+		pipeline.append({"$sort": {"_id": -1} if sort == "newest" else {"msg_count": -1, "_id": -1}})
+	pipeline.extend([{"$skip": offset}, {"$limit": limit + 1}])
+	if sort != "activity":
+		pipeline.append(latest)
+	pipeline.extend([
+		preview_lookup(1, "preview", {
+			"author.name": 1, "author.nickname": 1,
+			"content": {"$ifNull": [{"$arrayElemAt": ["$content.content", 0]}, ""]},
+			"attachments": {"$slice": [{"$ifNull": ["$attachments", []]}, 6]},
+		}),
+		{"$project": {
+			"lastActivity": {"$arrayElemAt": ["$latest.timestamp", 0]},
+			"preview": {"$arrayElemAt": ["$preview", 0]},
+		}},
+	])
+	posts = list(channels.aggregate(pipeline))
+	return {"posts": posts[:limit], "next": offset + limit if len(posts) > limit else None}
 
 
 @router.get("/conversations")
