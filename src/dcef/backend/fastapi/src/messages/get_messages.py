@@ -108,10 +108,26 @@ def get_shared_messages(
 			for field in ("content.content", "forwardedMessage.content", "embeds.url", "forwardedMessage.embeds.url")
 		]
 	else:
+		# Keep these suffixes aligned with the image and video types in attachment.ts.
+		media_extensions = r"(?:png|jpe?g|gif|webp|avif|bmp|mp4|webm|mov|m4v)"
+		media_attachment = {
+			"$or": [
+				{"type": {"$in": ["image", "video"]}},
+				{
+					"type": {"$nin": ["image", "video", "audio"]},
+					"$or": [
+						{"extension": {"$regex": rf"^\.?{media_extensions}$", "$options": "i"}},
+						{
+							"extension": {"$in": [None, ""]},
+							"filenameWithoutHash": {"$regex": rf"\.{media_extensions}$", "$options": "i"},
+						},
+					],
+				},
+			],
+		}
 		matches = [
 			condition for prefix in prefixes for condition in (
-				{f"{prefix}attachments.type": {"$in": ["image", "video"]}},
-				{f"{prefix}attachments.extension": {"$in": ["png", "jpg", "jpeg", "gif", "webp", "avif", "mp4", "webm", "mov"]}},
+				{f"{prefix}attachments": {"$elemMatch": media_attachment}},
 				{f"{prefix}embeds.images.0": {"$exists": True}},
 				{f"{prefix}embeds.image.path": {"$exists": True}},
 				{f"{prefix}embeds.thumbnail.path": {"$exists": True}},

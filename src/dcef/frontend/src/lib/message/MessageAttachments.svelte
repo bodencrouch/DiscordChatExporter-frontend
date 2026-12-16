@@ -1,6 +1,6 @@
 <script lang="ts">
     import { checkUrl, humanFileSize, isSpoilerAttachment } from "../../js/helpers";
-    import { attachmentExtension, attachmentKind } from "../../js/attachment";
+    import { attachmentExtension, attachmentKind, isTextAttachment } from "../../js/attachment";
     import AttachmentDownload from "./AttachmentDownload.svelte";
     import type { Asset } from "../../js/interfaces";
     import MessageAttachmentTxt from "./MessageAttachmentTxt.svelte";
@@ -21,7 +21,6 @@
 
     const imageAttachments = $derived(attachments.filter(canPreviewImage))
     const otherAttachments = $derived(attachments.filter(attachment => !canPreviewImage(attachment)))
-    const textExtensions = new Set(['txt', 'log', 'csv', 'tsv', 'md', 'json', 'yaml', 'yml'])
 </script>
 
 {#if imageAttachments.length > 0}
@@ -40,7 +39,7 @@
             aspectRatio={kind === 'video' && attachment.width && attachment.height ? attachment.width / attachment.height : undefined}>
 			{#if kind === 'video' && url}
 				<MessageVideo attachment={attachment} />
-			{:else if textExtensions.has(extension) && url}
+			{:else if isTextAttachment(attachment) && url}
 				<MessageAttachmentTxt attachment={attachment} />
 			{:else}
 				<div class="attachment-wrapper">

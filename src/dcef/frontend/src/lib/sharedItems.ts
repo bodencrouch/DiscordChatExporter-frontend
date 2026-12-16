@@ -1,4 +1,5 @@
 import { archiveHref, checkUrl } from '../js/helpers'
+import { attachmentKind } from '../js/attachment'
 import type { Asset, Message } from '../js/interfaces'
 import { parseMarkdown } from '../js/markdownParser'
 
@@ -60,10 +61,9 @@ export function sharedItems(message: SharedMessage, kind: SharedKind, hideSpoile
             continue
         }
         for (const asset of body.attachments ?? []) {
-            const extension = (asset.extension || asset.filenameWithoutHash?.split('.').pop() || '').toLowerCase()
+            const type = attachmentKind(asset)
             if (kind === 'files') addAsset(asset, 'file')
-            else if (asset.type === 'video' || /^(mp4|webm|mov)$/.test(extension)) addAsset(asset, 'video')
-            else if (asset.type === 'image' || /^(png|jpe?g|gif|webp|avif)$/.test(extension)) addAsset(asset, 'image')
+            else if (type === 'image' || type === 'video') addAsset(asset, type)
         }
         if (kind === 'media') {
             for (const embed of body.embeds ?? []) {

@@ -4,11 +4,13 @@
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
     import { hideSpoilers } from '../js/stores/settingsStore.svelte'
     import { humanFileSize, isSpoilerAttachment } from '../js/helpers'
+    import { attachmentKind, isTextAttachment } from '../js/attachment'
     import { sharedAssetUrl, sharedItems, type SharedKind, type SharedMessage } from './sharedItems'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Image from './imagegallery/Image.svelte'
     import MediaSpoiler from './message/MediaSpoiler.svelte'
     import MessageVideo from './message/MessageVideo.svelte'
+    import MessageAttachmentTxt from './message/MessageAttachmentTxt.svelte'
     import AudioPlayer from './audioplayer/AudioPlayer.svelte'
 
     let { channel }: { channel: { guild: string | null; id: string; name: string } } = $props()
@@ -111,13 +113,15 @@
                                     {#if missing}
                                         <p class="unavailable">File unavailable in this archive</p>
                                     {:else if item.kind === 'video'}
-                                        <MessageVideo attachment={item.asset} onerror={() => unavailable.push(item.key)} />
+                                        <MessageVideo attachment={item.asset} />
+                                    {:else if isTextAttachment(item.asset)}
+                                        <MessageAttachmentTxt attachment={item.asset} />
                                     {:else}
                                         <a href={url} download={item.label} class="link">
                                             <ArchiveIcon name="media" size={17} />
-                                            <span>{item.label}<small>{humanFileSize(item.asset.sizeBytes, 1)}</small></span>
+                                            <span>{item.label}{#if Number.isFinite(item.asset.sizeBytes)}<small>{humanFileSize(item.asset.sizeBytes, 1)}</small>{/if}</span>
                                         </a>
-                                        {#if item.asset.type === 'audio' || /\.(?:mp3|ogg|opus|oga|wav|m4a|flac|aac)$/i.test(item.label)}
+                                        {#if attachmentKind(item.asset) === 'audio'}
                                             <AudioPlayer src={url} />
                                         {/if}
                                     {/if}
