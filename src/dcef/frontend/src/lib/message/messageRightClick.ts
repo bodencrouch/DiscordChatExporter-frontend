@@ -1,5 +1,5 @@
 import { archiveMessageLink, checkUrl } from '../../js/helpers'
-import type { Author, Message } from '../../js/interfaces'
+import type { Author, Message, ReactionUser } from '../../js/interfaces'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { setCurrentUser } from '../../js/stores/settingsStore.svelte'
 import { archive, toggleBookmark } from '../../js/stores/archive.svelte'
@@ -22,17 +22,21 @@ export async function searchArchive(prompt: string) {
     await search.search(guild.guildId)
 }
 
-export function onUserRightClick(e: MouseEvent, author: Author) {
-    const reactions = e.target instanceof Element ? e.target.closest('.gallery-wrapper') : null
-    const dismissReactions = () => reactions?.querySelector<HTMLElement>('.gallery-closebtn')?.click()
+export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser) {
+    const reactions = e.currentTarget instanceof Element ? e.currentTarget.closest('dialog[data-reactions-dialog]') : null
+    const dismissReactions = () => { if (reactions instanceof HTMLDialogElement) reactions.close() }
     const items: MenuItem[] = [
         {name: 'Profile', icon: 'members', action: () => { dismissReactions(); getViewUserState().setUser(author) }},
         copyItem('Copy Username', author.name)
     ]
     if (/^\d+$/.test(author._id)) {
         const id = BigInt(author._id).toString()
+        items.push({name: 'Search Messages', icon: 'search', action: () => { dismissReactions(); return searchArchive('from_id:' + id) }})
+        if (reactions) items.push({name: 'Search Reactions', icon: 'search', action: () => {
+            dismissReactions()
+            return searchArchive('reaction_from_id:' + id)
+        }})
         items.push(
-            {name: 'Search Messages', icon: 'search', action: () => { dismissReactions(); return searchArchive('from_id:' + id) }},
             {name: 'View Archive as User', divider: true, action: () =>
                 setCurrentUser(author._id, author.nickname || author.name, author.name, checkUrl(author.avatar))},
             copyItem('Copy User ID', id, true)

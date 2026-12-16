@@ -66,7 +66,7 @@
 </script>
 
 {#key $contextMenu}
-    {#if $contextMenu}
+    {#if $contextMenu && !$contextMenu.trigger?.closest('dialog[data-context-host][open]')}
         <Menu menu={$contextMenu} />
     {/if}
 {/key}

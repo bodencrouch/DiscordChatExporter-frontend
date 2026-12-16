@@ -16,7 +16,7 @@
     const search = getSearchState()
 
     function outsidePins(event: PointerEvent) {
-        if (gallery.isGalleryShown || !(event.target instanceof Element) || event.target.closest('[role=menu]')) return
+        if (gallery.isGalleryShown || document.querySelector('dialog[open]') || !(event.target instanceof Element) || event.target.closest('[role=menu]')) return
         if (!event.target.closest('.channel-pins')) layoutState.hideChannelPinned()
         if (!event.target.closest('.thread-pins')) layoutState.hideThreadPinned()
     }
@@ -70,10 +70,7 @@
         const key = event.key.toLowerCase()
         const mod = event.ctrlKey || event.metaKey
         if (gallery.isGalleryShown) return
-        if (profile.shown) {
-            if (key === 'escape') profile.setUser(null)
-            return
-        }
+        if (profile.shown || document.querySelector('dialog[data-reactions-dialog][open]')) return
         const modal = document.querySelector<HTMLElement>('.gallery-wrapper .gallery-closebtn')
         if (modal || layoutState.settingsshown) {
             if (key === 'escape') {

@@ -1,73 +1,46 @@
 <script lang="ts">
-    import { checkUrl } from "../../js/helpers";
-    import type { Reaction } from "../../js/interfaces";
-    import { currentUserId } from "../../js/stores/settingsStore.svelte";
-    import ReactionsModal from "./ReactionsModal.svelte";
+    import type { Reaction } from '../../js/interfaces';
+    import { currentUserId } from '../../js/stores/settingsStore.svelte';
+    import ReactionEmoji from './ReactionEmoji.svelte';
+    import ReactionsModal from './ReactionsModal.svelte';
 
-    export let reactions: Reaction[];
-
-    let reactionsModal: ReactionsModal;
+    let { reactions }: { reactions: Reaction[] } = $props();
+    let modal = $state<ReactionsModal>();
 </script>
 
-
-<ReactionsModal {reactions} bind:this={reactionsModal} />
-
-<div class="message-reactions">
-    {#each reactions as reaction}
-        {@const emojiUsers = reaction?.users?.map(user => user._id) ?? []}
-        <button class="message-reaction" aria-label={"View reactions for " + reaction.emoji.name} class:me={emojiUsers.includes($currentUserId)} title=":{reaction.emoji.name}:" on:click={()=>reactionsModal.viewReactions(reaction)}>
-            <img
-                src={checkUrl(reaction.emoji?.image)}
-                alt="Avatar"
-                width="100%"
-                height="100%"
-            />
-            <span class="message-reaction-count">{reaction.count}</span>
-        </button>
-    {/each}
-</div>
+{#if reactions.length}
+    <ReactionsModal {reactions} bind:this={modal} />
+    <div class="message-reactions">
+        {#each reactions as reaction, index}
+            {@const userReacted = reaction.users?.some(user => user._id === $currentUserId) ?? false}
+            {@const count = `${reaction.count.toLocaleString()} ${reaction.count === 1 ? 'reaction' : 'reactions'}`}
+            <button type="button" class="message-reaction" aria-haspopup="dialog" class:me={userReacted}
+                aria-label={`View reactions for ${reaction.emoji.name}, ${count}${userReacted ? ', includes your archived reaction' : ''}`}
+                title={`:${reaction.emoji.name}: · ${count}`}
+                onclick={event => modal?.viewReactions(index, event.currentTarget)}>
+                <ReactionEmoji emoji={reaction.emoji} />
+                <span class="message-reaction-count">{reaction.count.toLocaleString()}</span>
+            </button>
+        {/each}
+    </div>
+{/if}
 
 <style>
-    .message-reactions {
-        display: flex;
-        flex-wrap: wrap;
-    }
-
+    .message-reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
     .message-reaction {
-        margin-right: 4px;
         display: flex;
-        margin: 4px 4px 0px 0;
-        padding: 2px 6px;
-        border: 1px solid transparent;
-        border-radius: 8px;
-        background-color: #2b2d31;
         align-items: center;
+        gap: 5px;
+        min-height: 30px;
+        padding: 2px 7px;
+        border: 1px solid var(--edge);
+        border-radius: 7px;
+        background: var(--sidebar);
+        color: #c7c8d0;
         cursor: pointer;
     }
-
-    .message-reaction.me {
-        border: 1px solid #5561E9;
-        background-color: #34374F;
-    }
-
-    .message-reaction img {
-        width: 16px;
-        height: auto;
-    }
-
-    .message-reaction-count {
-        margin-left: 0.35rem;
-        font-size: 16px;
-        font-weight: 600;
-        margin-left: 6px;
-        text-align: center;
-        color: #B5BAC1;
-    }
-
-    .message-reaction:hover .message-reaction-count {
-        color: #dcddde
-    }
-    .message-reaction.me .message-reaction-count {
-        color: #DEE0FC;
-    }
+    .message-reaction:hover { color: #f4f4f6; background: var(--hover); }
+    .message-reaction.me { border-color: #777ce1; background: #34374f; color: #e0e1ff; }
+    .message-reaction-count { font-weight: 650; font-variant-numeric: tabular-nums; }
+    @media (pointer: coarse) { .message-reaction { min-height: 36px; } }
 </style>

@@ -105,7 +105,7 @@ class JsonProcessor:
 						reaction["emoji"] = self.process_emoji(reaction["emoji"])
 						reaction["emoji"]["guildIds"] = [guild_id]
 
-					if "users" in reaction:
+					if isinstance(reaction.get("users"), list):
 						for user in reaction["users"]:
 							user["_id"] = Formatters.pad_id(user.pop("id"))
 							user["avatar"] = self.asset_processor.process(user.pop("avatarUrl"), is_searchable=False)

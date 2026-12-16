@@ -109,6 +109,16 @@ def get_channel_info(channel_id: str, guild_id: str):
 
 
 def enrich_messages(list_of_messages: list, guild_id: str) -> list:
+	reactions_with_users = [
+		reaction for message in list_of_messages for reaction in (message.get("reactions") or [])
+		if isinstance(reaction.get("users"), list) and reaction["users"]
+	]
+	if reactions_with_users:
+		denied = set(Database.get_denylisted_user_ids())
+		if denied:
+			for reaction in reactions_with_users:
+				reaction["users"] = [user for user in reaction["users"] if pad_id(user.get("_id")) not in denied]
+
 	add_archived_emotes(list_of_messages, guild_id)
 
 	# add roles mentioned in message content to messages

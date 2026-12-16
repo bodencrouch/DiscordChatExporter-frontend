@@ -1,210 +1,215 @@
 <script lang="ts">
-    import { getViewUserState } from '../viewuser/viewUserState.svelte'
-    import Image from '../imagegallery/Image.svelte';
+    import { tick } from 'svelte';
+    import { checkUrl } from '../../js/helpers';
+    import type { Reaction, ReactionUser } from '../../js/interfaces';
+    import { archive } from '../../js/stores/archive.svelte';
+    import { contextMenu } from '../../js/stores/menuStore';
+    import Menu from '../components/menu/Menu.svelte';
+    import { getViewUserState } from '../viewuser/viewUserState.svelte';
+    import ReactionEmoji from './ReactionEmoji.svelte';
     import { onUserRightClick } from './messageRightClick';
-	export let reactions
 
-    let showReactions = false;
+    let { reactions }: { reactions: Reaction[] } = $props();
+    const id = $props.id();
+    let dialog = $state<HTMLDialogElement>();
+    let opener: HTMLButtonElement | null = null;
+    let selectedIndex = $state(0);
+    let usersPanel = $state<HTMLDivElement>();
+    let shown = $state(false);
+    let active = $derived(reactions[selectedIndex]);
+    let users = $derived(Array.from(new Map((active?.users ?? []).map(user => [user._id, user])).values()));
+    let clickStartedOutside = false;
 
-    let activeReaction
+    function focusSelectedTab() {
+        const tab = dialog?.querySelector<HTMLElement>('[role=tab][aria-selected=true]');
+        tab?.focus({ preventScroll: true });
+        tab?.scrollIntoView({ block: 'nearest' });
+    }
 
-    export function viewReactions(reaction) {
-        activeReaction = reaction;
-        console.log("activeReaction", activeReaction);
-        showReactions = true;
-	}
+    export async function viewReactions(index: number, trigger: HTMLButtonElement) {
+        selectedIndex = index;
+        opener = trigger;
+        shown = true;
+        await tick();
+        if (!dialog?.isConnected || dialog.open) return;
+        dialog.showModal();
+        focusSelectedTab();
+    }
+
+    function selectTab(index: number) {
+        if (selectedIndex !== index && usersPanel) usersPanel.scrollTop = 0;
+        selectedIndex = index;
+    }
+
+    async function keys(event: KeyboardEvent) {
+        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        const index = {
+            ArrowUp: (selectedIndex - 1 + reactions.length) % reactions.length,
+            ArrowDown: (selectedIndex + 1) % reactions.length,
+            Home: 0,
+            End: reactions.length - 1,
+        }[event.key];
+        if (index === undefined) return;
+        event.preventDefault();
+        event.stopPropagation();
+        selectTab(index);
+        await tick();
+        focusSelectedTab();
+    }
+
+    function onClose() {
+        shown = false;
+        if ($contextMenu?.trigger?.closest('dialog') === dialog) contextMenu.set(null);
+        if (opener?.isConnected) opener.focus({ preventScroll: true });
+        opener = null;
+        clickStartedOutside = false;
+    }
+
+    function showProfile(user: ReactionUser) {
+        dialog?.close();
+        getViewUserState().setUser(user);
+    }
 </script>
 
-
-
-{#if showReactions}
-    <div class="gallery-wrapper" on:click={()=>showReactions=false}>
-        <div class="gallery-closebtn" on:click={()=>showReactions=false}>&times;</div>
-        <div class="reactions-modal-content" on:click|stopPropagation>
-            <div class="reactions-list">
-                {#each reactions as reaction}
-                    <div class="reaction" title=":{reaction.emoji.name}:" on:click={()=>viewReactions(reaction)} class:active={reaction.emoji._id == activeReaction?.emoji._id}>
-                        <Image
-                            class="global-reaction-emoji-img"
-                            alt={reaction.emoji.name}
-                            asset={reaction.emoji?.image}
-                            clickable={reaction.emoji._id == activeReaction?.emoji._id}
-                        />
-                        <span class="reaction-count">{reaction.count}</span>
-                    </div>
-                {/each}
-
-            </div>
-            <div class="reaction-users">
-
-                {#if activeReaction.users}
-                    {#each activeReaction.users as user}
-                        <div class="reaction-user" data-context role="button" tabindex="0" on:click={() => { showReactions = false; getViewUserState().setUser(user) }} on:contextmenu|preventDefault={e=>onUserRightClick(e, user)}>
-                            <Image
-                                class="global-reaction-user-img"
-                                alt={user.name}
-                                asset={user.avatar}
-                            />
-                            <span class="reaction-user-nickname">{user.nickname}</span>
-                            <span class="reaction-user-name">{user.name}</span>
-                        </div>
-                        <div class="reaction-user-hr"></div>
+<dialog bind:this={dialog} aria-label="Reactions" data-reactions-dialog data-context-host onclose={onClose}
+    onpointerdown={event => clickStartedOutside = event.target === dialog}
+    onmousedown={event => clickStartedOutside = event.target === dialog}
+    onclick={event => { if (clickStartedOutside && event.target === dialog) dialog?.close(); }}>
+    {#if shown && active}
+        <section>
+            <header>
+                <h2>Reactions</h2>
+                <button type="button" aria-label="Close reactions" class="close" onclick={() => dialog?.close()}>×</button>
+            </header>
+            <div class="reaction-body">
+                <div class="reaction-tabs" role="tablist" aria-label="Reaction emoji" aria-orientation="vertical">
+                    {#each reactions as reaction, index}
+                        <button type="button" role="tab" id={`${id}-tab-${index}`} aria-controls={`${id}-users`}
+                            aria-label={`${reaction.emoji.name}, ${reaction.count} ${reaction.count === 1 ? 'reaction' : 'reactions'}`}
+                            aria-selected={index === selectedIndex} tabindex={index === selectedIndex ? 0 : -1}
+                            onkeydown={keys} onclick={() => selectTab(index)}>
+                            <ReactionEmoji emoji={reaction.emoji} />
+                            <span>{reaction.count.toLocaleString()}</span>
+                        </button>
                     {/each}
-                {:else}
-                    <div class="reactions-users-not-exported">Reaction users not exported</div>
-                {/if}
+                </div>
+                <div class="reaction-panel" role="tabpanel" id={`${id}-users`}
+                    aria-labelledby={`${id}-tab-${selectedIndex}`} tabindex="0" bind:this={usersPanel}>
+                    <p class="summary">
+                        {active.count.toLocaleString()} {active.count === 1 ? 'reaction' : 'reactions'}
+                        · {users.length.toLocaleString()} {users.length === 1 ? 'archived user' : 'archived users'}
+                    </p>
+                    {#if users.length}
+                        <ul>
+                            {#each users as user (user._id)}
+                                {@const avatar = checkUrl(user.avatar)}
+                                <li>
+                                    <button type="button" class="reaction-user" data-context
+                                        aria-label={`View profile for ${user.nickname || user.name}`}
+                                        onclick={() => showProfile(user)}
+                                        oncontextmenu={event => onUserRightClick(event, user)}>
+                                        {#if avatar}
+                                            <img src={avatar} alt="" />
+                                        {:else}
+                                            <span class="avatar-placeholder" aria-hidden="true">{(user.nickname || user.name).slice(0,1)}</span>
+                                        {/if}
+                                        <span class="identity">
+                                            <span>{user.nickname || user.name}</span>
+                                            {#if user.nickname && user.nickname !== user.name}<small>{user.name}</small>{/if}
+                                        </span>
+                                    </button>
+                                </li>
+                            {/each}
+                        </ul>
+                    {:else}
+                        <p class="empty">No reacting users are available in this export.</p>
+                    {/if}
+                </div>
             </div>
-        </div>
-    </div>
-{/if}
+        </section>
+        {#key $contextMenu}
+            {#if $contextMenu?.trigger && dialog?.contains($contextMenu.trigger)}
+                <Menu menu={$contextMenu} />
+            {/if}
+        {/key}
+        {#if archive.notice && !$contextMenu}<div class="toast" role="status">{archive.notice}</div>{/if}
+    {/if}
+</dialog>
+
 <style>
-    .gallery-wrapper {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background-color: rgba(0,0,0,0.8);
-        z-index: 1000;
+    dialog {
+        width: min(520px, calc(100% - 24px));
+        max-width: none;
+        max-height: none;
+        padding: 0;
+        border: 1px solid var(--edge);
+        border-radius: 13px;
+        background: var(--chat);
+        color: #eeeef1;
+        overflow: visible;
+    }
+    dialog::backdrop { background: #101019cf; }
+    section { display: grid; grid-template-rows: auto minmax(0, 1fr); height: min(450px, calc(100dvh - 24px)); }
+    header {
+        border-bottom: 1px solid var(--edge);
         display: flex;
-        justify-content: center;
         align-items: center;
-
+        justify-content: space-between;
+        padding: 6px 12px 6px 16px;
+    }
+    h2 { font-size: 1.1rem; margin: 0; }
+    .close { width: 44px; height: 44px; cursor: pointer; border-radius: 6px; font-size: 1.6rem; }
+    .close:hover { background: var(--hover); }
+    .reaction-body { display: grid; grid-template-columns: minmax(76px, 24%) minmax(0, 1fr); min-height: 0; }
+    .reaction-tabs, .reaction-panel { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+    .reaction-tabs {
         display: flex;
         flex-direction: column;
-
-        text-align: left;
+        gap: 4px;
+        padding: 8px 6px;
+        border-right: 1px solid var(--edge);
     }
-
-    .gallery-closebtn {
-        position: absolute;
-        top: -15px;
-        right: 0;
-        padding: 10px;
-        color: white;
-        cursor: pointer;
-
-        font-size: 3rem;
-        font-weight: 600;
-        z-index: 1001;
-    }
-
-    .reactions-modal-content {
-        width: 500px;
-        max-width: 95svw;
-        height: 400px;
-        max-height: 95svh;
-
-        color: #f2f3f5;
-
-        position: relative;
+    .reaction-tabs button {
         display: flex;
-        flex-direction: row;
-    }
-
-    .reactions-list {
-        background-color: #2b2d31;
-        width: 94px;
-        height: 100%;
-        overflow-y: hidden;
-        padding-top: 8px;
-
-        border-top-left-radius: 4px;
-        border-bottom-left-radius: 4px;
-        box-sizing: border-box;
-
-        display: flex;
-        flex-direction: column;
+        flex: none;
         align-items: center;
-    }
-
-    .reactions-list .reaction {
-        width: 75px;
-        height: 32px;
-        display: flex;
-        align-items: center;
-        padding-left: 4px;
-        border-radius: 8px;
-        margin-bottom: 4px;
-    }
-
-    .reactions-list .reaction:hover {
-        background-color: #35373c;
+        gap: 7px;
+        min-height: 38px;
+        padding: 0 6px;
+        border-radius: 6px;
         cursor: pointer;
+        font-variant-numeric: tabular-nums;
     }
-    .reactions-list .reaction.active {
-        background-color: #1e1f22;
-        cursor: auto;
-    }
-
-
-    :global(.reactions-list .global-reaction-emoji-img) {
-        padding: 0 8px 0 4px;
-        width: 24px;
-        height: auto;
-        cursor: pointer;
-        box-sizing: content-box;
-    }
-
-    .reaction-users {
-        background-color: #313338;
-        width: calc(100% - 82px);
-        height: 100%;
-        overflow-y: auto;
-        padding: 0 10px;
-
-        border-top-right-radius: 4px;
-        border-bottom-right-radius: 4px;
-    }
-
-    .reaction-user-hr {
-        width: 100%;
-        height: 1px;
-        background-color: #3a3c42;
-    }
-
+    .reaction-tabs button:hover, .reaction-user:hover { background: var(--hover); }
+    .reaction-tabs button > span { flex: none; }
+    .reaction-tabs [aria-selected=true] { background: #383b61; }
+    .reaction-panel { min-width: 0; padding: 0 10px 10px; }
+    .summary, .empty { margin: 0; padding: 10px 4px; color: #c0c2cc; font-size: 0.875rem; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li + li { border-top: 1px solid var(--edge); }
     .reaction-user {
-        display: flex;
-        gap: 10px;
-        height: 44px;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        overflow: hidden;
-
-        align-items: center;
-
-    }
-
-
-
-    .reaction-user .reaction-user-nickname {
-        color: #dbdee1;
-    }
-
-    .reaction-user .reaction-user-name {
-        color: #97999d;
-        font-weight: 500;
-    }
-
-    :global(.reaction-users .global-reaction-user-img) {
-        width: 24px;
-        height: 24px;
-        border-radius: 50%;
-    }
-
-    .reaction-count {
-        font-weight: 700;
-        font-size: 14px;
-        line-height: 18px;
-        color: #dbdee1;
-    }
-
-
-    .reactions-users-not-exported {
-        color: #dbdee1;
-        height: 100%;
+        width: 100%;
         display: flex;
         align-items: center;
-        justify-content: center;
+        gap: 8px;
+        padding: 4px;
+        min-height: 44px;
+        border-radius: 6px;
+        text-align: start;
+        cursor: pointer;
+    }
+    .identity { display: grid; min-width: 0; gap: 1px; }
+    .identity > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    small { color: #b3b5c0; }
+    img, .avatar-placeholder { width: 28px; height: 28px; flex: none; border-radius: 50%; }
+    .avatar-placeholder { display: grid; place-items: center; background: var(--sidebar); }
+    .toast {
+        position: absolute;
+        inset: auto 12px 12px;
+        padding: 8px 12px;
+        border-radius: 6px;
+        background: #14141c;
+        box-shadow: 0 3px 12px #0007;
+        pointer-events: none;
     }
 </style>

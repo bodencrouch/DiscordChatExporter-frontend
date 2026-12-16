@@ -3,29 +3,42 @@
     import { getViewUserState } from './viewUserState.svelte';
 
     const viewUserState = getViewUserState()
+    let dialog: HTMLDialogElement
+    let closeButton = $state<HTMLButtonElement>()
+    let user = $derived(viewUserState.user)
+    let roles = $derived(user && 'roles' in user ? user.roles : undefined)
+
+    $effect(() => {
+        if (user && !dialog.open) {
+            dialog.showModal()
+            closeButton?.focus()
+        } else if (!user && dialog.open) {
+            dialog.close()
+        }
+    })
 </script>
 
 
 
-{#if viewUserState.shown}
-    <div class="gallery-wrapper" on:click={()=>viewUserState.setUser(null)}>
-        <div class="gallery-closebtn" on:click={()=>viewUserState.setUser(null)}>&times;</div>
-        <div id="profile" on:click|stopPropagation>
-            <Image asset={viewUserState.user?.avatar} class="profile-avatar" />
+<dialog class="gallery-wrapper" bind:this={dialog} aria-label="Archived profile"
+    onclose={() => viewUserState.setUser(null)} onclick={event => { if (event.target === dialog) dialog.close() }}>
+    {#if user}
+        <button type="button" aria-label="Close profile" class="gallery-closebtn" bind:this={closeButton} onclick={() => dialog.close()}>×</button>
+        <div id="profile">
+            {#if user.avatar}<Image asset={user.avatar} class="profile-avatar" />{/if}
             <div class="profile-background"></div>
-
             <div class="profile-inner">
                 <div class="profile-header">
-                    <div class="profile-nickname">{viewUserState.user.nickname}</div>
-                    <div class="profile-name">{viewUserState.user.name}</div>
+                    <div class="profile-nickname">{user.nickname}</div>
+                    <div class="profile-name">{user.name}</div>
                 </div>
                 <div class="profile-scroll">
                     <div class="mini-title">ROLES</div>
                     <div class="roles-wrapper">
-                        {#if viewUserState.user.roles}
-                            {#each viewUserState.user.roles as role}
+                        {#if roles}
+                            {#each roles as role}
                                 <div class="role">
-                                    <div class="role-color" style={`background-color: ${role.color ?? "#c4c9ce"};`}></div>
+                                    <div class="role-color" style:background-color={role.color ?? "#c4c9ce"}></div>
                                     <div class="role-name">{role.name}</div>
                                 </div>
                             {/each}
@@ -36,39 +49,42 @@
                 </div>
             </div>
         </div>
-    </div>
-{/if}
+    {/if}
+</dialog>
 
 <style>
     .gallery-wrapper {
         position: fixed;
-        top: 0;
-        left: 0;
+        inset: 0;
         width: 100%;
         height: 100%;
-        background-color: rgba(0,0,0,0.8);
-        z-index: 1000;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-
-        display: flex;
-        flex-direction: column;
-
-        text-align: left;
+        max-width: none;
+        max-height: none;
+        margin: 0;
+        padding: 12px;
+        box-sizing: border-box;
+        border: 0;
+        background: transparent;
+        color: white;
     }
+
+    .gallery-wrapper[open] { display: grid; place-items: center; }
+    .gallery-wrapper::backdrop { background: #101019cf; }
 
     .gallery-closebtn {
         position: absolute;
-        top: -15px;
-        right: 0;
-        padding: 10px;
+        top: 10px;
+        right: 10px;
+        width: 44px;
+        height: 44px;
+        border-radius: 6px;
         color: white;
         cursor: pointer;
-
-        font-size: 3rem;
-        font-weight: 600;
+        font-size: 2rem;
+        z-index: 1011;
     }
+
+    .gallery-closebtn:hover { background: #ffffff18; }
 
     #profile {
         width: 100%;

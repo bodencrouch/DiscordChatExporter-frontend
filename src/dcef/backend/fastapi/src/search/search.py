@@ -383,6 +383,8 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		from_user_ids = extend_users(from_user_ids, from_users, guild_id)
 		from_user_ids = [user_id for user_id in from_user_ids if user_id not in denylisted_user_ids]  # remove denylisted users
 
+		filter_reaction_users = bool(reaction_from_ids or reaction_from)
+		filter_reaction_emoji = bool(reaction_ids or reactions)
 		reaction_from_ids = [pad_id(id) for id in reaction_from_ids]
 		reaction_from_ids = extend_users(reaction_from_ids, reaction_from, guild_id)
 		reaction_from_ids = [user_id for user_id in reaction_from_ids if user_id not in denylisted_user_ids]    # remove denylisted users
@@ -426,14 +428,16 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		elif len(denylisted_user_ids) > 0:
 			query["author._id"] = {"$nin": denylisted_user_ids}
 
-		if len(reaction_from_ids) > 0:
-			query["reactions.users._id"] = {"$in": reaction_from_ids}
+		reaction_query = {}
+		if filter_reaction_users:
+			reaction_query["users._id"] = {"$in": reaction_from_ids}
+		if filter_reaction_emoji:
+			reaction_query["emoji._id"] = {"$in": reaction_ids}
+		if reaction_query:
+			query["reactions"] = {"$elemMatch": reaction_query}
 
 		if len(mentions_user_ids) > 0:
 			query["mentions._id"] = {"$in": mentions_user_ids}
-
-		if len(reaction_ids) > 0:
-			query["reactions.emoji._id"] = {"$in": reaction_ids}
 
 		media_paths = (
 			"attachments", "embeds.thumbnail",

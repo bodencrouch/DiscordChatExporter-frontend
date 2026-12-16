@@ -76,14 +76,14 @@ export interface ReactionUser {
 	name: string;
 	nickname: string;
 	isBot: boolean;
-	avatar: Asset;
+	avatar: Asset | null;
 	_id: string;
 }
 
 export interface Reaction {
 	emoji: Emoji;
 	count: number;
-	users?: ReactionUser[];
+	users?: ReactionUser[] | null;
 }
 
 export interface Mention {
@@ -183,7 +183,7 @@ export interface Message {
 	content: MessageContent[];
 	author: Author;
 	stickers: Sticker[] | null;
-	reactions: Emoji[] | null;
+	reactions?: Reaction[] | null;
 	emotes?: Emoji[] | null;
 	roles?: Role[];
 	channels?: Channel[];
