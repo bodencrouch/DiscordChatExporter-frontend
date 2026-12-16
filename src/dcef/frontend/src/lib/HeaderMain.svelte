@@ -37,7 +37,7 @@
     }
 
     async function hideSearch() {
-        searchState.hideSearch()
+        searchState.hideSearch(true)
         if (layoutState.threadshown) {
             await tick()
             document.querySelector<HTMLButtonElement>('.thread-search')?.focus({ preventScroll: true })

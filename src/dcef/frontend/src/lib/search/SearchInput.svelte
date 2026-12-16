@@ -40,7 +40,7 @@
             event.preventDefault()
             const dismissSuggestions = focused && !!searchState.submittedSearchPrompt
             blurInput()
-            if (layoutState.mobile && !dismissSuggestions) searchState.hideSearch()
+            if (layoutState.mobile && !dismissSuggestions) searchState.hideSearch(true)
             return
         }
         if ((event.key === 'Enter' || event.key === 'Tab') && focused && autocomplete.acceptSuggestion()) {
@@ -53,7 +53,7 @@
             if (domInput) {
                 domInput.blur();
             }
-            await guildState.changeThreadId(null, null)
+            if (!layoutState.mobile) await guildState.changeThreadId(null, null)
             searchState.setSearchPrompt(searchTerm);
             searchState.search();
             searchState.addToSearchHistory(searchTerm)

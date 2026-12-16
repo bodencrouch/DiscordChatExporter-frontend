@@ -140,7 +140,7 @@
             else if (archive.members && !layoutState.threadshown && !layoutState.searchshown) archive.members = false
             else if (layoutState.mobile && layoutState.mobilesidepanelshown) layoutState.hideSidePanel()
             else if (layoutState.mobileSearchOpen) {
-                search.hideSearch()
+                search.hideSearch(true)
                 if (layoutState.threadshown) {
                     await tick()
                     document.querySelector<HTMLButtonElement>('.thread-search')?.focus({ preventScroll: true })
@@ -148,7 +148,7 @@
             } else if (layoutState.threadshown) {
                 await guildState.changeThreadId(null, null)
                 await guildState.pushState()
-            } else if (layoutState.searchshown || layoutState.mobile) search.hideSearch()
+            } else if (layoutState.searchshown || layoutState.mobile) search.hideSearch(true)
         } else if (event.altKey && mod && ['arrowup', 'arrowdown'].includes(key)) {
             event.preventDefault()
             const servers: (string | null)[] = [null, ...guildState.guilds.map((g: { _id: string }) => g._id).filter((id: string) => !/^0+$/.test(id))]

@@ -40,10 +40,10 @@ export function getSearchState() {
 
     function search(push = true) {
         if (!searchPrompt) return
+        const changed = submittedSearchPrompt !== searchPrompt || searchManuallyHidden
         searchManuallyHidden = false
-        if (submittedSearchPrompt === searchPrompt) return
         submittedSearchPrompt = searchPrompt
-        if (push) guildState.pushState()
+        if (push && changed) guildState.pushState()
     }
 
     function setSelection(newSelectionStart: number | null, newSelectionEnd: number | null) {
@@ -67,11 +67,14 @@ export function getSearchState() {
         localStorage.searchHistory = JSON.stringify(searchHistory);
     }
 
-    function hideSearch() {
+    function hideSearch(updateUrl = false) {
         searchManuallyHidden = true;
+        if (updateUrl) void guildState.replaceState()
     }
     function showSearch() {
+        const reopen = searchManuallyHidden && !!submittedSearchPrompt;
         searchManuallyHidden = false;
+        if (reopen) void guildState.pushState()
     }
 
     return {

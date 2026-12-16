@@ -86,7 +86,8 @@ export function getGuildState() {
 			thread: threadId || null,
 			channelmessage: channelMessageId || null,
 			threadmessage: threadMessageId || null,
-			search: searchState.submittedSearchPrompt || null
+			search: searchState.submittedSearchPrompt || null,
+			searchHidden: searchState.searchManuallyHidden,
 		}
 	}
 
@@ -118,6 +119,7 @@ export function getGuildState() {
 	function stateToParams(state) {
 		let nonNullState: any = {}  // pretty url without null values
 		for (const key in state) {
+			if (key === "searchHidden" || (key === "search" && state.searchHidden)) continue
 			if (state[key] !== null && state[key] !== undefined) {
 				nonNullState[key] = state[key]
 			}
@@ -349,6 +351,7 @@ async function restoreGuildState(state) {
 
 	searchState.setSearchPrompt(state.search, false)
 	searchState.search(false)
+	if (state.searchHidden || !state.search) searchState.hideSearch()
 
 	if (state.search !== null || state.channel !== null || state.thread !== null) {
 		layoutState.hideSidePanel()
