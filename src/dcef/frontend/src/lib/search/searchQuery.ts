@@ -1,5 +1,6 @@
 type Token = { start: number; end: number; raw: string }
 export type SearchFilter = Token & { key: string; value: string }
+export const searchHighlightContext = Symbol('search highlight')
 
 function searchTokens(text: string): Token[] {
     const tokens: Token[] = []
@@ -61,4 +62,16 @@ export function searchFilters(text: string): SearchFilter[] {
 
 export function removeSearchFilter(text: string, filter: SearchFilter) {
     return (text.slice(0, filter.start).trimEnd() + ' ' + text.slice(filter.end).trimStart()).trim()
+}
+
+export function searchHighlightPattern(text: string, filterKeys: ReadonlySet<string>) {
+    const terms = searchTokens(text).flatMap(({raw}) => {
+        const filter = splitFilter(raw)
+        if (filter && filterKeys.has(filter.key)) return []
+        const term = raw.replace(/\\?"/g, quote => quote.length === 2 ? '"' : '')
+        return term ? [term] : []
+    })
+    const literals = [...new Set(terms)].sort((a, b) => b.length - a.length)
+        .map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    return literals.length ? new RegExp(literals.join('|'), 'giu') : null
 }

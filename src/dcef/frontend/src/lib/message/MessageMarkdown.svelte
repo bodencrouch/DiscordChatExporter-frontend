@@ -1,4 +1,7 @@
 <script lang="ts">
+    import { getContext } from 'svelte'
+    import { readable, type Readable } from 'svelte/store'
+    import { searchHighlightContext } from '../search/searchQuery'
     import { hideSpoilers, online } from "../../js/stores/settingsStore.svelte";
     import type { Author, Channel, Emoji, Mention, Role } from "../../js/interfaces";
     import { getViewUserState } from "../viewuser/viewUserState.svelte";
@@ -16,6 +19,41 @@
     export let plainPreview = false
 
     const profile = getViewUserState()
+    const highlight = getContext<Readable<RegExp | null>>(searchHighlightContext) ?? readable(null)
+
+    function highlightText(root: DocumentFragment, pattern: RegExp) {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+            acceptNode: node => node.parentElement?.closest('button')
+                ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+        })
+        const nodes: Text[] = []
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text)
+        for (const node of nodes) {
+            const text = node.data
+            const matches = [...text.matchAll(pattern)]
+            if (!matches.length) continue
+            const fragment = document.createDocumentFragment()
+            let offset = 0
+            for (const match of matches) {
+                fragment.append(text.slice(offset, match.index))
+                const mark = document.createElement('mark')
+                mark.className = 'message-highlight'
+                mark.textContent = match[0]
+                fragment.append(mark)
+                offset = match.index + match[0].length
+            }
+            fragment.append(text.slice(offset))
+            node.replaceWith(fragment)
+        }
+    }
+
+    function highlightedHtml(html: string, pattern: RegExp | null) {
+        if (!pattern) return html
+        const template = document.createElement('template')
+        template.innerHTML = html
+        highlightText(template.content, pattern)
+        return template.innerHTML
+    }
 
     function handleMention(event: MouseEvent) {
         if (!(event.target instanceof Element)) return false
@@ -79,6 +117,7 @@
         const content = event.target.nextElementSibling
         if (!(content instanceof HTMLTemplateElement) || !spoiler) return
         event.stopPropagation()
+        if ($highlight) highlightText(content.content, $highlight)
         content.replaceWith(content.content)
         refreshRelativeTimes(spoiler)
         spoiler.focus()
@@ -115,11 +154,16 @@
     <span>{previewText(processedHtml)}</span>
 {:else}
     <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-    <span use:liveRelativeTimes={!!content?.includes(':R>')} class:onlyemojis={bigEmojis} class:smallemojis={!bigEmojis} class="message-markdown" on:click={handleClick} on:contextmenu={handleMention}>{@html processedHtml}</span>
+    <span use:liveRelativeTimes={!!content?.includes(':R>')} class:onlyemojis={bigEmojis} class:smallemojis={!bigEmojis} class="message-markdown" on:click={handleClick} on:contextmenu={handleMention}>{@html highlightedHtml(processedHtml, $highlight)}</span>
 {/if}
 
 
 <style>
+    :global(mark.message-highlight) {
+        background: #f0b232;
+        color: #202024;
+        border-radius: 2px;
+    }
     :global(.text-spoiler) {
         background: var(--surface-selected);
         border-radius: 4px;

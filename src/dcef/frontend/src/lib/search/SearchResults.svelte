@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { tick, untrack } from 'svelte'
+    import { setContext, tick, untrack } from 'svelte'
+    import { toStore } from 'svelte/store'
     import type { Message as ArchiveMessage } from '../../js/interfaces'
     import { channelMenu } from '../menuchannels/channelMenu'
     import { isDateDifferent } from '../../js/helpers';
@@ -11,7 +12,7 @@
     import ChannelIcon from '../menuchannels/ChannelIcon.svelte';
     import Message from '../message/Message.svelte';
     import { getSearchState } from './searchState.svelte';
-    import { searchFilters, type SearchFilter } from './searchQuery'
+    import { searchFilters, searchHighlightContext, searchHighlightPattern, type SearchFilter } from './searchQuery'
 
     const guildState = getGuildState()
     const searchState = getSearchState();
@@ -42,6 +43,8 @@
     }
     const filters = $derived(searchFilters(searchState.submittedSearchPrompt).filter(filter =>
         Object.hasOwn(filterNames, filter.key)))
+    const filterKeys = new Set([...Object.keys(filterNames), 'limit'])
+    setContext(searchHighlightContext, toStore(() => searchHighlightPattern(searchState.submittedSearchPrompt, filterKeys)))
 
     function filterLabel(filter: SearchFilter) {
         if (filter.key === 'in_id') {
