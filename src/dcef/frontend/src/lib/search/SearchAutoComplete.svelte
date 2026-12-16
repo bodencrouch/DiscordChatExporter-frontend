@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { tick } from "svelte";
+    import { replaceSearchToken } from "./searchQuery";
     import type { Asset, Channel } from "../../js/interfaces";
     import { checkUrl } from "../../js/helpers";
     import { fetchAutocomplete } from "../../js/stores/api";
@@ -165,57 +167,22 @@
         searchState.clearSearchHistory();
     }
 
-    async function selectFullSuggestion(suggestion: string): any {
-        const selection = searchState.selection;
-        let newSearchPrompt = selection.textBefore
-        if (selection.lastWord.length !== 0) {
-            newSearchPrompt = newSearchPrompt.slice(0, selection.lastWord.length * -1)
-        }
-        newSearchPrompt += suggestion;
-        if (selection.textAfter.length > 0 && selection.textAfter[0] !== ' ') {
-            // remove next word till space or end
-            let nextSpace = selection.textAfter.indexOf(' ')
-            if (nextSpace === -1) {
-                // no space found, remove the word after
-            }
-            else {
-                newSearchPrompt += selection.textAfter.slice(nextSpace + 1);
-            }
-        }
-        else {
-            newSearchPrompt += selection.textAfter;
-        }
-        await guildState.changeThreadId(null)
-        searchState.setSearchPrompt(newSearchPrompt);
-        searchState.search()
-        searchState.addToSearchHistory(newSearchPrompt)
-        setTimeout(() => {
-            blurInput();
-        }, 0);
+    async function insertSuggestion(token: string, complete: boolean) {
+        const updated = replaceSearchToken(searchState.searchPrompt, searchState.selection, token, complete)
+        searchState.setSearchPrompt(updated.text)
+        searchState.setSelection(updated.caret, updated.caret)
+        await tick()
+        focusInput()
+        domInput?.setSelectionRange(updated.caret, updated.caret)
+        void promptChanged()
     }
 
-    function selectKeySuggestion(suggestion: string): any {
-        const selection = searchState.selection;
-        console.log("selectKeySuggestion selection", selection);
-        let newSearchPrompt = selection.textBefore
-        if (selection.lastWord.length !== 0) {
-            newSearchPrompt = newSearchPrompt.slice(0, selection.lastWord.length * -1)
-        }
-        newSearchPrompt += suggestion + ':';
-        if (selection.textAfter.length > 0 && selection.textAfter[0] !== ' ') {
-            // remove next word till space or end
-            let nextSpace = selection.textAfter.indexOf(' ')
-            if (nextSpace === -1) {
-                // no space found, remove the word after
-            }
-            else {
-                newSearchPrompt += selection.textAfter.slice(nextSpace + 1);
-            }
-        }
-        else {
-            newSearchPrompt += selection.textAfter;
-        }
-        searchState.setSearchPrompt(newSearchPrompt);
+    function selectFullSuggestion(suggestion: string) {
+        void insertSuggestion(suggestion.trimEnd(), true)
+    }
+
+    function selectKeySuggestion(key: string) {
+        void insertSuggestion(key + ':', false)
     }
 
     async function selectAndSearch(searchTerm: string): Promise<any> {
@@ -315,9 +282,12 @@
     }
 
     function userFilter(key: 'from' | 'mentions', user: UserSuggestion) {
-        return user.id && /^\d+$/.test(user.id)
-            ? `${key}_id:${BigInt(user.id)} `
-            : `${key}:${escapeValue(user.key)} `
+        if (user.id && /^\d+$/.test(user.id)) {
+            const token = `${key}_id:${BigInt(user.id)}`
+            searchState.rememberFilterLabel(token, user.key)
+            return token
+        }
+        return `${key}:${escapeValue(user.key)}`
     }
 
     function channelFilter(channel: Channel) {
@@ -625,6 +595,7 @@
 
         &.ismobile {
             max-width: 100%;
+            max-height: 50dvh;
         }
 
         display: none;

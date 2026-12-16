@@ -1,3 +1,4 @@
+import { activeSearchToken, removeSearchFilter, type SearchFilter } from "./searchQuery";
 import { getGuildState } from "../../js/stores/guildState.svelte";
 
 const guildState = getGuildState();
@@ -8,6 +9,7 @@ let selectionEnd = $state(0);
 let submittedSearchPrompt = $state("");
 let searchHistory: string[] = $state([]);
 let searchManuallyHidden = $state(true);
+let filterLabels = $state<Record<string, string>>({});
 
 if (localStorage.searchHistory) {
     searchHistory = JSON.parse(localStorage.searchHistory);
@@ -83,38 +85,20 @@ export function getSearchState() {
             return submittedSearchPrompt !== ""
         },
         get selection() {
-            const textBefore = searchPrompt.substring(0, selectionStart);
-            const textSelected = searchPrompt.substring(selectionStart, selectionEnd);
-            const textAfter = searchPrompt.substring(selectionEnd);
-            const lastWord = textBefore.split(' ').pop() || ''
-            const lastWordIsKey = !lastWord.includes(':');
-
-            let lastKey = ''
-            if (!lastWordIsKey) {
-                lastKey = lastWord.split(':')[0]
+            return activeSearchToken(searchPrompt, selectionStart, selectionEnd)
+        },
+        filterLabel(key: string, value: string) {
+            return filterLabels[key + ':' + value]
+        },
+        rememberFilterLabel(token: string, label: string) {
+            filterLabels[token] = label
+        },
+        removeFilter(filter: SearchFilter) {
+            if (searchPrompt.slice(filter.start, filter.end) === filter.raw) {
+                searchPrompt = removeSearchFilter(searchPrompt, filter)
             }
-            else {
-                lastKey = lastWord
-            }
-
-            let lastValue = ''
-            if (lastWordIsKey) {
-                lastValue = ''
-            }
-            else {
-                lastValue = lastWord.split(':')[1]
-            }
-            return {
-                start: selectionStart,
-                end: selectionEnd,
-                textBefore: textBefore,
-                textSelected: textSelected,
-                textAfter: textAfter,
-                lastWord: lastWord,
-                lastWordIsKey: lastWordIsKey,
-                lastKey: lastKey,
-                lastValue: lastValue,
-            };
+            submittedSearchPrompt = removeSearchFilter(submittedSearchPrompt, filter)
+            void guildState.pushState()
         },
         get searchHistory() {
             return searchHistory;

@@ -1,0 +1,64 @@
+type Token = { start: number; end: number; raw: string }
+export type SearchFilter = Token & { key: string; value: string }
+
+function searchTokens(text: string): Token[] {
+    const tokens: Token[] = []
+    let start = 0
+    let quoted = false
+    for (let index = 0; index <= text.length; index++) {
+        const char = text[index]
+        if (char === '"' && text[index - 1] !== '\\') quoted = !quoted
+        if (index === text.length || (char === ' ' && !quoted)) {
+            if (start < index) tokens.push({ start, end: index, raw: text.slice(start, index) })
+            start = index + 1
+        }
+    }
+    return tokens
+}
+
+function splitFilter(text: string) {
+    const match = /^([a-z_]+):(.*)$/i.exec(text)
+    if (!match) return null
+    return {
+        key: match[1].toLowerCase(),
+        value: match[2].replace(/^"/, '').replace(/(?<!\\)"$/, '').replace(/\\"/g, '"')
+    }
+}
+
+export function activeSearchToken(text: string, start: number, end: number) {
+    const tokens = searchTokens(text)
+    const first = tokens.find(token => token.start <= start && start <= token.end)
+    const last = start === end ? first : tokens.find(token => token.start < end && end <= token.end)
+    const from = first?.start ?? start
+    const to = last?.end ?? end
+    const prefix = text.slice(from, start)
+    const filter = splitFilter(prefix)
+    return {
+        start: from, end: to, lastWord: prefix,
+        lastWordIsKey: !filter,
+        lastKey: filter?.key ?? prefix,
+        lastValue: filter?.value ?? '',
+    }
+}
+
+export function replaceSearchToken(text: string, token: { start: number; end: number }, replacement: string, complete: boolean) {
+    const prefix = text.slice(0, token.start)
+    const suffix = text.slice(token.end)
+    const tail = suffix.startsWith(' ') || !suffix ? suffix : ' ' + suffix
+    const head = prefix + replacement
+    const separated = complete && !tail ? ' ' : tail
+    return { text: head + separated, caret: head.length + (complete ? 1 : 0) }
+}
+
+export function searchFilters(text: string): SearchFilter[] {
+    const filters: SearchFilter[] = []
+    for (const token of searchTokens(text)) {
+        const filter = splitFilter(token.raw)
+        if (filter?.value) filters.push({ ...token, ...filter })
+    }
+    return filters
+}
+
+export function removeSearchFilter(text: string, filter: SearchFilter) {
+    return (text.slice(0, filter.start).trimEnd() + ' ' + text.slice(filter.end).trimStart()).trim()
+}

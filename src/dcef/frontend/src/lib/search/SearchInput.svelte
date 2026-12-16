@@ -38,8 +38,9 @@
         if (event.key === 'Tab' && event.shiftKey) { focused = false; return }
         if (event.key === 'Escape') {
             event.preventDefault()
+            const dismissSuggestions = focused && !!searchState.submittedSearchPrompt
             blurInput()
-            if (layoutState.mobile) searchState.hideSearch()
+            if (layoutState.mobile && !dismissSuggestions) searchState.hideSearch()
             return
         }
         if ((event.key === 'Enter' || event.key === 'Tab') && focused && autocomplete.acceptSuggestion()) {

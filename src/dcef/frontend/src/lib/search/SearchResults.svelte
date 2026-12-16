@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { untrack } from 'svelte'
+    import { tick, untrack } from 'svelte'
     import type { Message as ArchiveMessage } from '../../js/interfaces'
     import { channelMenu } from '../menuchannels/channelMenu'
     import { isDateDifferent } from '../../js/helpers';
@@ -11,6 +11,7 @@
     import ChannelIcon from '../menuchannels/ChannelIcon.svelte';
     import Message from '../message/Message.svelte';
     import { getSearchState } from './searchState.svelte';
+    import { searchFilters, type SearchFilter } from './searchQuery'
 
     const guildState = getGuildState()
     const searchState = getSearchState();
@@ -26,9 +27,39 @@
     let countFailed = $state(false)
     let countRequest: AbortController | undefined
     let scrollContainer: HTMLDivElement
+    let filterBar = $state<HTMLDivElement>()
     let pageRequest: AbortController | undefined
     let requestedStep = 0
     const messages = $derived(sort === 'newest' ? page?.messages.slice().reverse() : page?.messages)
+
+    const filterNames: Record<string, string> = {
+        from: 'From', from_id: 'From', mentions: 'Mentions', mentions_id: 'Mentions',
+        in: 'In', in_id: 'In', category: 'Category', category_id: 'Category',
+        before: 'Before', after: 'After', during: 'During', has: 'Has', file: 'File',
+        extension: 'Extension', reaction: 'Reaction', reaction_id: 'Reaction',
+        reaction_from: 'Reaction from', reaction_from_id: 'Reaction from',
+        pinned: 'Pinned', edited: 'Edited', deleted: 'Deleted', message_id: 'Message ID'
+    }
+    const filters = $derived(searchFilters(searchState.submittedSearchPrompt).filter(filter =>
+        Object.hasOwn(filterNames, filter.key)))
+
+    function filterLabel(filter: SearchFilter) {
+        if (filter.key === 'in_id') {
+            const id = filter.value.padStart(24, '0')
+            const location = findChannel(id) ?? findThread(id)
+            if (location) return '#' + location.name
+        }
+        return searchState.filterLabel(filter.key, filter.value) ?? filter.value
+    }
+
+    async function removeFilter(filter: SearchFilter, index: number) {
+        searchState.removeFilter(filter)
+        await tick()
+        const remaining = filterBar?.querySelectorAll<HTMLButtonElement>('button.filter')
+        const next = remaining?.[Math.min(index, remaining.length - 1)]
+        if (next) next.focus()
+        else document.querySelector<HTMLInputElement>('.searchinput-wrapper input')?.focus()
+    }
 
     async function loadPage(step: number, guildId = apiGuildId, prompt = searchState.submittedSearchPrompt, order = sort) {
         const newest = order === 'newest'
@@ -158,6 +189,17 @@
             <button aria-pressed={sort === 'oldest'} onclick={() => sort = 'oldest'}>Oldest</button>
         </div>
     </div>
+    {#if filters.length}
+        <div class="filters" bind:this={filterBar} role="group" aria-label="Active search filters">
+            {#each filters as filter, index (filter.start)}
+                {@const label = filterNames[filter.key] + ': ' + filterLabel(filter)}
+                <button type="button" class="filter" title={label} aria-label={'Remove filter ' + label}
+                    onclick={() => removeFilter(filter, index)}>
+                    <span>{label}</span><span aria-hidden="true">×</span>
+                </button>
+            {/each}
+        </div>
+    {/if}
     <div class="scrollwrapper scroll-container" bind:this={scrollContainer} aria-busy={loading}>
         {#if loading && !page}
             <div class="search-status" role="status">Searching…</div>
@@ -182,6 +224,27 @@
 </div>
 
 <style>
+    .filters {
+        display: flex;
+        gap: 5px;
+        padding: 0 10px 8px;
+        overflow-x: auto;
+        flex: none;
+    }
+    .filter {
+        max-width: 100%;
+        display: inline-flex;
+        gap: 6px;
+        padding: 4px 7px;
+        border-radius: 4px;
+        background: var(--hover);
+        color: #dce0f6;
+        white-space: nowrap;
+        cursor: pointer;
+        font-size: 13px;
+    }
+    .filter:hover { color: white; }
+    .filter span:first-child { overflow: hidden; text-overflow: ellipsis; }
     .channelthread-name-wrapper {
         display: flex;
         gap: 8px;
