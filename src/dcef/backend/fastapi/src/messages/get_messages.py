@@ -21,7 +21,7 @@ class MessageRequest(BaseModel):
 
 @router.get("/guild/messages")
 # async def get_message_ids(channel_id: str, guild_id: str, message_id: str = None, direction="around", limit=100):
-async def get_messages_cursor_pagination(channel_id: str, guild_id: str, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100):
+async def get_messages_cursor_pagination(channel_id: str, guild_id: str, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100, pinned: bool = False):
 	"""
 	Returns a subset of messages for a channel.
 	Cursor based pagination.
@@ -47,6 +47,9 @@ async def get_messages_cursor_pagination(channel_id: str, guild_id: str, prev_pa
 			"$nin": denylisted_user_ids
 		}
 	}
+
+	if pinned:
+		base_query["isPinned"] = True
 
 	return cursor_pagination(collection_messages, base_query, prev_page_cursor, around_page_cursor, next_page_cursor, limit, guild_id)
 

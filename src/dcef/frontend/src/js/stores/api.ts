@@ -8,51 +8,29 @@ export async function fetchConversations(signal: AbortSignal): Promise<Conversat
     return data;
 }
 
-export async function fetchMessages(guildId: string | null, channelId: string | null, direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit: number = 50) {
+export async function fetchMessages(guildId: string | null, channelId: string | null,
+    direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit = 50,
+    options: { pinned?: boolean; signal?: AbortSignal } = {}) {
     if (channelId === null) {
-        console.error("api - fetchMessageIds - channelId is null")
-        return {
-            prev_page_cursor: null,
-            messageIds: [],
-            next_page_cursor: null,
-            messages: []
-        }
+        return { prevPage: null, messageIds: [], nextPage: null, messages: [] }
     }
-    if (guildId === null) {
-        guildId = "000000000000000000000000"
-    }
-    if (messageId === null || messageId === "first") {
-        messageId = "000000000000000000000000"
-    }
-    else if (messageId === "last") {
-        messageId = "999999999999999999999999"
-    }
-    try {
-        let response
-        if (direction === "first") {
-            response = await fetch(`/api/guild/messages?guild_id=${encodeURIComponent(guildId)}&channel_id=${encodeURIComponent(channelId)}&next_page_cursor=0&limit=${encodeURIComponent(limit)}`)
-        }
-        else if (direction === "last") {
-            response = await fetch(`/api/guild/messages?guild_id=${encodeURIComponent(guildId)}&channel_id=${encodeURIComponent(channelId)}&prev_page_cursor=999999999999999999999999&limit=${encodeURIComponent(limit)}`)
-        }
-        else if (direction === "before") {
-            response = await fetch(`/api/guild/messages?guild_id=${encodeURIComponent(guildId)}&channel_id=${encodeURIComponent(channelId)}&prev_page_cursor=${encodeURIComponent(messageId)}&limit=${encodeURIComponent(limit)}`)
-        }
-        else if (direction === "after") {
-            response = await fetch(`/api/guild/messages?guild_id=${encodeURIComponent(guildId)}&channel_id=${encodeURIComponent(channelId)}&next_page_cursor=${encodeURIComponent(messageId)}&limit=${encodeURIComponent(limit)}`)
-        }
-        else {
-            response = await fetch(`/api/guild/messages?guild_id=${encodeURIComponent(guildId)}&channel_id=${encodeURIComponent(channelId)}&around_page_cursor=${encodeURIComponent(messageId)}&limit=${encodeURIComponent(limit)}`)
-        }
+    const params = new URLSearchParams({
+        guild_id: guildId ?? "000000000000000000000000",
+        channel_id: channelId,
+        limit: String(limit),
+    })
+    const cursor = messageId === "last" ? "999999999999999999999999"
+        : !messageId || messageId === "first" ? "000000000000000000000000" : messageId
+    if (direction === "first") params.set("next_page_cursor", "0")
+    else if (direction === "last") params.set("prev_page_cursor", "999999999999999999999999")
+    else if (direction === "before") params.set("prev_page_cursor", cursor)
+    else if (direction === "after") params.set("next_page_cursor", cursor)
+    else params.set("around_page_cursor", cursor)
+    if (options.pinned) params.set("pinned", "true")
 
-        if (!response.ok) throw new Error(`Messages request failed (${response.status})`)
-        let retObj = await response.json()
-        return retObj
-    }
-    catch (e) {
-        console.error("api - Failed to fetch message ids", e)
-        throw e
-    }
+    const response = await fetch("/api/guild/messages?" + params, { signal: options.signal })
+    if (!response.ok) throw new Error(`Messages request failed (${response.status})`)
+    return response.json()
 }
 
 export async function fetchSearch(guildId: string | null, prompt: string, direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit: number = 50) {
@@ -91,11 +69,6 @@ export async function fetchSearch(guildId: string | null, prompt: string, direct
         console.error("api - Failed to fetch search", e)
         throw e
     }
-}
-
-export async function fetchPinnedMessages(guildId: string | null, channelId: string, direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit: number = 50) {
-    const prompt = `pinned:true in_id:${encodeURIComponent(channelId)}`
-    return fetchSearch(guildId, prompt, direction, messageId, limit)
 }
 
 export async function fetchSearchCount(guildId: string | null, prompt: string): Promise<number | string> {

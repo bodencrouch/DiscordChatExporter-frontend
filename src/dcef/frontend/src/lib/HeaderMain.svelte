@@ -13,6 +13,11 @@
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
+    let pinButton = $state<HTMLButtonElement>()
+    function closePins() {
+        layoutState.hideChannelPinned()
+        pinButton?.focus({preventScroll: true})
+    }
     const searchState = getSearchState();
 
 
@@ -61,13 +66,13 @@
             <button class="icon" title="Saved messages" onclick={() => archive.panel = 'saved'}><ArchiveIcon name="saved" /></button>
             {#if guildState.channelId}
                 <div class="pin-wrapper channel-pins">
-                    <button title="Pinned messages" class="pin-btn icon" class:active={layoutState.channelpinnedshown} onclick={layoutState.toggleChannelPinned}>
+                    <button bind:this={pinButton} aria-expanded={layoutState.channelpinnedshown} aria-controls="channel-pinned-messages" title="Pinned messages" class="pin-btn icon" class:active={layoutState.channelpinnedshown} onclick={layoutState.toggleChannelPinned}>
                         <Icon name="systemmessage/pinned" width={22} />
                     </button>
                     {#if layoutState.channelpinnedshown}
                         <div class="pin-messages">
                             {#key guildState.channelId}
-                                <Pinned channelId={guildState.channelId} />
+                                <Pinned channelId={guildState.channelId} id="channel-pinned-messages" onClose={closePins} />
                             {/key}
                         </div>
                     {/if}

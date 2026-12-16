@@ -98,6 +98,7 @@ export function getLayoutState() {
         channelpinnedshown = false;
     }
     async function showChannelPinned() {
+        threadpinnedshown = false
         channelpinnedshown = true;
     }
     async function toggleThreadPinned() {
@@ -112,6 +113,7 @@ export function getLayoutState() {
         threadpinnedshown = false;
     }
     async function showThreadPinned() {
+        channelpinnedshown = false
         threadpinnedshown = true;
     }
 

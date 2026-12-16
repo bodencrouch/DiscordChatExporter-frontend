@@ -23,6 +23,11 @@
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
+    let pinButton = $state<HTMLButtonElement>()
+    function closePins() {
+        layoutState.hideThreadPinned()
+        pinButton?.focus({preventScroll: true})
+    }
 
     let apiGuildId = $derived(guildState.guildId ? guildState.guildId : "000000000000000000000000")
     let apiThreadId = $derived(guildState.threadId)
@@ -69,13 +74,13 @@
             {/if}
         </div>
         <div class="pin-wrapper thread-pins">
-            <button aria-label="Pinned thread messages" class="pin-btn" class:active={layoutState.threadpinnedshown} onclick={layoutState.toggleThreadPinned}>
+            <button bind:this={pinButton} aria-expanded={layoutState.threadpinnedshown} aria-controls="thread-pinned-messages" aria-label="Pinned thread messages" class="pin-btn" class:active={layoutState.threadpinnedshown} onclick={layoutState.toggleThreadPinned}>
                 <Icon name="systemmessage/pinned" width={24} />
             </button>
             {#if layoutState.threadpinnedshown && guildState.threadId}
                 <div class="pin-messages">
-                    {#key guildState.threadMessageId}
-                        <Pinned channelId={guildState.threadId} />
+                    {#key guildState.threadId}
+                        <Pinned channelId={guildState.threadId} id="thread-pinned-messages" onClose={closePins} />
                     {/key}
                 </div>
             {/if}
@@ -132,8 +137,10 @@
             top: 30px;
             right: 0px;
 
-            width: min(400px, 85vw);
+            width: min(400px, 94vw);
             z-index: 500;
+
+            @media (max-width: 799px) { position: fixed; top: 46px; right: 3vw; }
         }
     }
 
