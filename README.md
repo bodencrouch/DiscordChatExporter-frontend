@@ -38,7 +38,7 @@ Use `dcef-local-mongo7` in the run command above and replace `dcef_local_cache` 
 - Hover over a message or tap **•••** to copy its text, copy a link to the archived message or save its location. The bookmark icon in the header opens saved messages. The browser stores IDs, author and channel names, and timestamps locally. Remove bookmarks on shared devices.
 - Use **Oldest**, **Latest** or a date to move through channel and thread history. Date jumps use local midnight and show nearby messages when that day is empty.
 
-To pick up missing forum metadata or normalize forwarded media from a previously imported export, import into a fresh cache volume. This keeps your existing cache available.
+To pick up missing forum metadata, forwarded media or inline custom emoji from a previously imported export, import into a fresh cache volume. This keeps your existing cache available.
 
 ## Controls
 

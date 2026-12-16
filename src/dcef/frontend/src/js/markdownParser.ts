@@ -5,7 +5,7 @@ import { renderTimestamp } from './time';
 import { checkUrl } from './helpers';
 import hljs from 'highlight.js';
 import { twemojiToFilename } from './emojis/twemojiToFilename';
-import type { Asset } from './interfaces';
+import type { Asset, Emoji } from './interfaces';
 
 export function escapeRegExp(string: string) {
     // https://stackoverflow.com/a/6969486
@@ -315,50 +315,31 @@ const subtext : SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
   html: node => `<span class="message-subtext">${node.content}</span>`
 }
 
-// old emojis
-// :kekw:
-
-const oldEmoji = {
-  order: SimpleMarkdown.defaultRules.autolink.order - 0.31,
-  match: function(source, state, lookbehind) {
-      if (state.emotes.length === 0) {
-          return null;
-      }
-      let searchTerms = state.emotes.map((term: string) => escapeRegExpForOrSearch(term.name));
-      return new RegExp(`^:(${searchTerms.join("|")}):`, 'i').exec(source);
-  },
-  parse: function(capture, recurseParse, state) {
-    let url = null
-    if (!state.onlyOffline) {
-        // fallback online url if offline mode is not enforced
-        url = `https://cdn.discordapp.com/emojis/${capture[3]}`
-    }
-    let emojiName = capture[1]
-    for (const emote of state.emotes) {
-        console.log("emote", emote)
-        if (emote.name == emojiName) {
-            const newUrl = checkUrl(emote.image)
-            if (newUrl !== "") {
-                url = newUrl
-            }
-        }
-    }
-    return {
-        type: 'oldEmoji',
-        name: emojiName,
-        url: url,
-    };
-  },
-  html: function(node, recurseOutput, state) {
-    if (node.url == null) {
-        return `<span class="message-emoji">:${node.name}:</span>`;
-    }
-    else {
-        return `<img class="message-emoji" src="${node.url}" alt="${node.name}">`;
-    }
-  },
+// Older exports can serialize a custom emoji as :name:.
+function emojiUrl(image: Asset | null | undefined, onlyOffline: boolean) {
+    const url = checkUrl(image)
+    if (!url || onlyOffline && /^https?:\/\//i.test(url)) return null
+    return url
 }
 
+const oldEmoji: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
+    order: SimpleMarkdown.defaultRules.autolink.order - 0.31,
+    match(source, state) {
+        const token = /^:(\w{2,32}):/.exec(source)
+        const emotes: Emoji[] = state.emotes
+        return token && emotes.some(emoji => emoji.name.toLowerCase() === token[1].toLowerCase()) ? token : null
+    },
+    parse(capture, _, state) {
+        const name = capture[1]
+        const emoji = state.emotes.find((item: Emoji) => item.name.toLowerCase() === name.toLowerCase())
+        return { type: 'oldEmoji', name, url: emojiUrl(emoji?.image, state.onlyOffline) }
+    },
+    html(node) {
+        const name = SimpleMarkdown.sanitizeText(node.name)
+        if (!node.url) return `<span class="message-emoji">:${name}:</span>`
+        return `<img class="message-emoji" src="${SimpleMarkdown.sanitizeText(node.url)}" alt="${name}" title=":${name}:">`
+    },
+}
 
 // TODO: there HAS to be a better way to do this
 function openInGalleryTemplate(asset: Asset) {
@@ -372,46 +353,26 @@ function openInGalleryTemplate(asset: Asset) {
 // <:kekw:782589696621805568>
 // <a:kekw:782589696621805568>
 
-const newEmoji = {
+const newEmoji: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
   order: SimpleMarkdown.defaultRules.autolink.order - 0.3,
   match: function(source, state, lookbehind) {
       return /^<(a)?:(\w{2,32}):(\d{17,24})>/.exec(source);
   },
   parse: function(capture, recurseParse, state) {
-    const isAnimated = capture[1] === 'a'
-    const emojiName = capture[2]
-    const emojiId = capture[3]
-    let imageObj = null
-    const paddedEmojiId = emojiId.toString().padStart(24, '0')
-    let url = null
-    if (!state.onlyOffline) {
-        // fallback online url if offline mode is not enforced
-        url = `https://cdn.discordapp.com/emojis/${capture[3]}`
-    }
-    for (const emote of state.emotes) {
-        if (emote._id == paddedEmojiId) {
-            const newUrl = checkUrl(emote.image)
-            if (newUrl !== "") {
-                url = newUrl
-            }
-            imageObj = emote.image
-        }
-    }
-    return {
-        type: 'newEmoji',
-        animated: isAnimated,
-        name: emojiName,
-        url: url,
-        imageObj: imageObj
-    };
+    const animated = capture[1] === 'a'
+    const name = capture[2]
+    const id = capture[3]
+    const paddedId = id.padStart(24, '0')
+    const asset = state.emotes.find((emoji: Emoji) => emoji._id === paddedId)?.image
+    const archivedUrl = emojiUrl(asset, state.onlyOffline)
+    const onlineUrl = state.onlyOffline ? null : `https://cdn.discordapp.com/emojis/${id}.${animated ? 'gif' : 'webp'}`
+    return { type: 'newEmoji', name, url: archivedUrl ?? onlineUrl, imageObj: archivedUrl ? asset : null };
   },
   html: function(node, recurseOutput, state) {
-    if (node.url == null) {
-        return `<span class="message-emoji">:${node.name}:</span>`;
-    }
-    else {
-        return `<img class="message-emoji" src="${node.url}" title=":${node.name}:" alt="${node.name}" onclick="${openInGalleryTemplate(node.imageObj)}" style="cursor:pointer" >`;
-    }
+    const name = SimpleMarkdown.sanitizeText(node.name)
+    if (!node.url) return `<span class="message-emoji">:${name}:</span>`
+    const action = node.imageObj ? ` onclick="${openInGalleryTemplate(node.imageObj)}" style="cursor:pointer"` : ''
+    return `<img class="message-emoji" src="${SimpleMarkdown.sanitizeText(node.url)}" title=":${name}:" alt="${name}"${action}>`
   },
 }
 

@@ -32,7 +32,7 @@
 <figure data-forwarded aria-label="Forwarded message">
     <figcaption>Forwarded</figcaption>
     {#if forward}
-        {#if forward.content}<MessageMarkdown content={forward.content} />{/if}
+        {#if forward.content}<MessageMarkdown content={forward.content} emotes={forward.emotes ?? []} />{/if}
         {#each media.embeds as embed}
             <MessageEmbed {embed} {messageState} />
         {/each}

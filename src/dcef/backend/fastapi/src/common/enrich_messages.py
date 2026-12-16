@@ -3,23 +3,46 @@ from .Database import Database
 from .helpers import pad_id
 
 
-def get_emotes_from_db(emotes_ids: list, guild_id: str) -> dict:
-	"""
-	try to find emotes from DB by their name
-	use exact match only
-	"""
-	collection_emojis = Database.get_guild_collection(guild_id, "emojis")
-	if len(emotes_ids) == 0:
-		return {}
+def add_archived_emotes(messages: list, guild_id: str):
+	"""Resolve each text payload against its export and the guild emoji index."""
+	pattern = re.compile(r"<a?:\w{2,32}:(\d{17,24})>")
+	parts = []
+	needed = set()
+	for message in messages:
+		message_text = " ".join(row["content"] for row in message["content"])
+		parts.append((message, message_text))
+		forward = message.get("forwardedMessage")
+		if isinstance(forward, dict):
+			parts.append((forward, forward.get("content") or ""))
+		for parent in (message, forward or {}):
+			for embed in parent.get("embeds") or []:
+				parts.append((embed, embed.get("description") or ""))
 
-	or_ = []
-	for emote_id in emotes_ids:
-		or_.append({"_id": emote_id})
+	resolved_parts = []
+	for payload, text in parts:
+		local = {
+			emoji["_id"]: emoji for emoji in payload.get("inlineEmojis") or []
+			if isinstance(emoji, dict) and "_id" in emoji
+		}
+		ids = {pad_id(id_) for id_ in pattern.findall(text)}
+		needed.update(ids)
+		resolved_parts.append((payload, local, ids))
 
-	query = {"$or": or_}
+	indexed = {}
+	if needed:
+		collection = Database.get_guild_collection(guild_id, "emojis")
+		indexed = {emoji["_id"]: emoji for emoji in collection.find({"_id": {"$in": list(needed)}})}
+	for payload, local, ids in resolved_parts:
+		for id_ in ids:
+			indexed_emoji = indexed.get(id_)
+			if not indexed_emoji:
+				continue
+			image = (local.get(id_) or {}).get("image") or {}
+			indexed_image = indexed_emoji.get("image") or {}
+			if id_ not in local or not image.get("path") or indexed_image.get("localPath") and not image.get("localPath"):
+				local[id_] = indexed_emoji
+		payload["emotes"] = list(local.values())
 
-	emotes = list(collection_emojis.find(query))
-	return emotes
 
 def get_roles_from_db(role_ids: list, guild_id: str) -> dict:
 	"""
@@ -85,33 +108,7 @@ def get_channel_info(channel_id: str, guild_id: str):
 
 
 def enrich_messages(list_of_messages: list, guild_id: str) -> list:
-	# /^<(a)?:(\w{2,32}):(\d{17,24})>/
-	regex = re.compile(r'<(a)?:(\w{2,32}):(\d{17,24})>')
-
-	# add emotes mentioned in message content to messages
-	messageid_emoteids = {}  # message id -> list of emote ids
-	emotes_ids = []
-	for message in list_of_messages:
-		for content in message["content"]:
-			message_content = content["content"]
-			search = regex.findall(message_content)
-			messageid_emoteids[message["_id"]] = []
-			for emote in search:
-				emotes_ids.append(pad_id(emote[2]))
-				messageid_emoteids[message["_id"]].append(pad_id(emote[2]))
-
-	emotes_ids = list(set(emotes_ids))
-
-	emotes = get_emotes_from_db(emotes_ids=emotes_ids, guild_id=guild_id)
-
-	for message in list_of_messages:
-		message["emotes"] = []
-		if message["_id"] in messageid_emoteids:
-			for emote_id in messageid_emoteids[message["_id"]]:
-				for emote in emotes:
-					if emote["_id"] == emote_id:
-						message["emotes"].append(emote)
-	# END add emotes
+	add_archived_emotes(list_of_messages, guild_id)
 
 	# add roles mentioned in message content to messages
 	regex = re.compile(r'<@&(\d{17,24})>')

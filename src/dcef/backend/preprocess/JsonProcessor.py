@@ -102,15 +102,8 @@ class JsonProcessor:
 			if "reactions" in message:
 				for reaction in message["reactions"]:
 					if "emoji" in reaction:
+						reaction["emoji"] = self.process_emoji(reaction["emoji"])
 						reaction["emoji"]["guildIds"] = [guild_id]
-						reaction["emoji"]["source"] = "custom"
-						reaction["emoji"]["_id"] = Formatters.pad_id(reaction["emoji"].pop("id"))
-						if reaction["emoji"]["_id"] == Formatters.pad_id(0):
-							reaction["emoji"]["name"] = get_emoji_code(reaction["emoji"]["name"]).replace(":", "")
-							reaction["emoji"]["_id"] = reaction["emoji"]["name"]
-							reaction["emoji"]["source"] = "default"
-
-						reaction["emoji"]["image"] = self.asset_processor.process(reaction["emoji"].pop("imageUrl"), is_searchable=False)
 
 					if "users" in reaction:
 						for user in reaction["users"]:
@@ -120,8 +113,28 @@ class JsonProcessor:
 		return messages
 
 
+	def process_emoji(self, raw):
+		emoji = dict(raw)
+		emoji["_id"] = Formatters.pad_id(emoji.pop("id"))
+		emoji["source"] = "custom"
+		if emoji["_id"] == Formatters.pad_id(0):
+			emoji["name"] = get_emoji_code(emoji["name"]).replace(":", "")
+			emoji["_id"] = emoji["name"]
+			emoji["source"] = "default"
+		emoji["image"] = self.asset_processor.process(emoji.pop("imageUrl", None), is_searchable=False)
+		return emoji
+
+	def process_inline_emojis(self, payload):
+		if isinstance(payload.get("inlineEmojis"), list):
+			payload["inlineEmojis"] = [
+				self.process_emoji(emoji) for emoji in payload["inlineEmojis"]
+				if isinstance(emoji, dict) and emoji.get("id") is not None and emoji.get("name")
+			]
+
 	def process_message_assets(self, payload):
+		self.process_inline_emojis(payload)
 		for embed in payload.get("embeds", []):
+			self.process_inline_emojis(embed)
 			for field in ("thumbnail", "video"):
 				media = embed.get(field)
 				if media and media.get("url"):
@@ -210,31 +223,26 @@ class JsonProcessor:
 		return authors_list
 
 	def process_emojis(self, messages: list) -> list:
-		"""
-		extracts all emojis from messages and returns a list of emojis
-		"""
+		"""Index archived custom emoji assets and their reaction counts."""
 		emojis = {}
 		for message in messages:
-			if "reactions" in message:
-				for reaction in message["reactions"]:
-					emoji = reaction["emoji"]
+			for reaction in message.get("reactions", []):
+				emoji = reaction.get("emoji")
+				if emoji:
+					entry = emojis.setdefault(emoji["_id"], {"emoji": emoji, "count": 0})
+					if not entry["count"]:
+						entry["count"] = reaction["count"]
 
-					if emoji["_id"] in emojis:
-						# emoji already exists, ignore
-						continue
+			for payload in (message, message.get("forwardedMessage") or {}):
+				for part in (payload, *payload.get("embeds", [])):
+					for emoji in part.get("inlineEmojis") or []:
+						entry = emojis.setdefault(emoji["_id"], {"emoji": emoji, "count": 0})
+						candidate = emoji.get("image") or {}
+						current = entry["emoji"].get("image") or {}
+						if candidate.get("localPath") and not current.get("localPath"):
+							entry["emoji"] = {**entry["emoji"], "image": candidate}
 
-					count = reaction["count"]
-
-					emojis[emoji["_id"]] = {
-						"emoji": emoji,
-						"count": count
-					}
-
-		emojis_list = []
-		for emoji_id in emojis:
-			emojis_list.append(emojis[emoji_id])
-
-		return emojis_list
+		return list(emojis.values())
 
 	def process_roles(self, messages: list, guild_id: str, exported_at: str, roles: dict) -> list:
 		for message in messages:
@@ -329,16 +337,21 @@ class JsonProcessor:
 			self.collections["emojis"].insert_one(emoji['emoji'])
 			return
 
-		guildIds = list(set(emoji['emoji']["guildIds"] + database_document["guildIds"]))
+		guildIds = list(set(emoji["emoji"].get("guildIds", []) + database_document["guildIds"] + [guild_id]))
+		updates = {"guildIds": guildIds}
+		previous_image = database_document.get("image") or {}
+		new_image = emoji["emoji"].get("image") or {}
+		if new_image.get("path") and (
+			not previous_image.get("path") or new_image.get("localPath") and not previous_image.get("localPath")
+		):
+			updates["image"] = new_image
 
 		# increase usage count
 		self.collections["emojis"].update_one({"_id": emoji['emoji']["_id"]}, {
 			"$inc": {
 				"usage_count": emoji['count']
 			},
-			"$set": {
-				"guildIds": guildIds
-			}
+			"$set": updates
 		})
 
 	def insert_role(self, role):

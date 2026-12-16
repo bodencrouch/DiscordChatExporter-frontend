@@ -135,7 +135,7 @@
 
                     {#if !twitchClipId}
                         <div class="description">
-                            <MessageMarkdown content={embed.description ?? ""} />
+                            <MessageMarkdown content={embed.description ?? ""} emotes={embed.emotes ?? []} />
                         </div>
                     {/if}
 

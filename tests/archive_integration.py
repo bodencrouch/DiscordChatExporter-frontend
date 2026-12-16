@@ -1,5 +1,6 @@
 """Run against a started DCEF server with a copy of the bundled example imported."""
 import argparse
+from base64 import b64decode
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import json
@@ -13,6 +14,7 @@ from playwright.sync_api import expect, sync_playwright
 BASE = os.getenv('DCEF_URL', 'http://127.0.0.1:21011')
 EXAMPLE = 'DiscordChatExporter-frontend'
 EXTENDED = os.getenv('DCEF_LONG_FIXTURE') == '1'
+FORWARD_TEXT = 'A **forwarded** map for the reading group <a:readingbell:1200000000000000270>'
 
 
 def create_fixture(destination):
@@ -22,6 +24,22 @@ def create_fixture(destination):
     path = next(example.glob('*.json'))
     export = json.loads(path.read_text())
     seed = export['messages'][0]
+    emoji_file = example / 'readingbell-AB89F.gif'
+    emoji_file.write_bytes(b64decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'))
+    bell = {
+        'id': '1200000000000000270', 'name': 'readingbell', 'code': ':readingbell:',
+        'isAnimated': True, 'imageUrl': emoji_file.name,
+    }
+    remote_emoji = {
+        'id': '1200000000000000271', 'name': 'remoteonly', 'code': ':remoteonly:',
+        'isAnimated': False, 'imageUrl': 'https://cdn.discordapp.com/emojis/1200000000000000271.png',
+    }
+    mark_file = example / 'mapmark-CB89F.png'
+    shutil.copyfile(next(example.glob('*_Files/*.png')), mark_file)
+    map_mark = {
+        'id': '1200000000000000272', 'name': 'mapmark', 'code': ':mapmark:',
+        'isAnimated': False, 'imageUrl': mark_file.name,
+    }
     start = datetime(2024, 1, 1, tzinfo=timezone.utc)
     for number in range(1, 121):
         timestamp = start + timedelta(minutes=10 * number)
@@ -29,6 +47,9 @@ def create_fixture(destination):
         message = deepcopy(seed)
         message.update(id=str(snowflake), timestamp=timestamp.isoformat(),
                        content=f'Archive replay {number:03d}', isPinned=number == 80)
+        if number == 120:
+            message['content'] += ' <a:readingbell:1200000000000000270> :readingbell: <:remoteonly:1200000000000000271>'
+            message['inlineEmojis'] = [bell, remote_emoji]
         export['messages'].append(message)
     export['messageCount'] = len(export['messages'])
     path.write_text(json.dumps(export), encoding='utf-8')
@@ -61,14 +82,19 @@ def create_fixture(destination):
             message['forwardedMessage'] = {
                 'timestamp': seed['timestamp'],
                 'timestampEdited': None,
-                'content': 'A **forwarded** map for the reading group',
+                'content': FORWARD_TEXT,
                 'attachments': [{
                     'id': '1200000000000000250',
                     'url': attachment.name,
                     'fileName': attachment.name,
                     'fileSizeBytes': attachment.stat().st_size,
                 }],
-                'embeds': [{'title': 'Trail map', 'description': 'Read the map key', 'fields': []}],
+                'embeds': [{
+                    'title': 'Trail map',
+                    'description': 'Read the map key <:mapmark:1200000000000000272>',
+                    'fields': [],
+                    'inlineEmojis': [map_mark],
+                }],
                 'stickers': [],
             }
             message['interaction'] = {
@@ -88,6 +114,11 @@ def verify(browser, width):
     if chromium:
         page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
     failures = []
+    remote_emoji_requests = []
+    if EXTENDED:
+        page.add_init_script("localStorage.setItem('online', 'false')")
+        page.on('request', lambda request: remote_emoji_requests.append(request.url)
+                if 'cdn.discordapp.com/emojis/' in request.url else None)
     page.on('pageerror', lambda error: failures.append(error.stack or str(error)))
     page.on('response', lambda response: failures.append(f'{response.status} {response.url}')
             if response.status >= 400 and response.url.startswith(BASE) else None)
@@ -103,6 +134,10 @@ def verify(browser, width):
 
     if EXTENDED:
         expect(rows.last).to_contain_text('Archive replay 120')
+        images = rows.last.get_by_alt_text('readingbell', exact=True)
+        expect(images).to_have_count(2)
+        expect(images.first).to_have_attribute('src', re.compile(r'^/input/.+readingbell-AB89F.gif$'))
+        expect(rows.last.get_by_text(':remoteonly:', exact=True)).to_be_visible()
         expect(rows).to_have_count(50)
         scroller = page.locator('main > .channel .scroll-container')
         assert scroller.evaluate('(el) => el.scrollTop > 0')
@@ -173,6 +208,9 @@ def verify(browser, width):
         forward = thread_row.get_by_role('figure', name='Forwarded message')
         expect(forward).to_contain_text('A forwarded map for the reading group')
         expect(forward).to_contain_text('Trail map')
+        expect(forward.get_by_alt_text('readingbell', exact=True)).to_have_attribute('src', re.compile('readingbell-AB89F.gif$'))
+        expect(forward.get_by_alt_text('mapmark', exact=True)).to_have_attribute('src', re.compile('mapmark-CB89F.png$'))
+        page.wait_for_function("Array.from(document.querySelectorAll('[data-forwarded] img.message-emoji')).every(img => img.naturalWidth > 0)")
         original = forward.get_by_role('link', name='View original message').get_attribute('href')
         assert original.startswith(BASE + '/?guild=')
         original_tab = browser.new_page()
@@ -195,7 +233,7 @@ def verify(browser, width):
             menu.get_by_role('menuitem', name='Copy Text', exact=True).click()
             page.wait_for_function(
                 'async text => (await navigator.clipboard.readText()) === text',
-                arg='A **forwarded** map for the reading group',
+                arg=FORWARD_TEXT,
             )
         image.click()
         expect(page.locator('.gallery-wrapper .imgbox img')).to_be_visible()
@@ -224,6 +262,7 @@ def verify(browser, width):
             expect(page.locator('main > .channel .message.target')).to_contain_text('Message in Adam')
 
     assert not failures, failures
+    assert not remote_emoji_requests, remote_emoji_requests
     page.close()
     print(f'{browser.browser_type.name} {width}px real server: import, media, pins, menus, bookmarks, author search'
           + (', clipboard' if chromium else '')

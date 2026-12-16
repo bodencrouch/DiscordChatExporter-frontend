@@ -103,7 +103,8 @@ export interface Embed {
 	images: Asset[];
 	image?: Asset;
 	video?: Asset;
-	inlineEmojis?: any[];
+	inlineEmojis?: Emoji[];
+	emotes?: Emoji[];
 	fields: {
 		name: string;
 		value: string;
@@ -163,6 +164,7 @@ export interface ForwardedMessage {
 	attachments?: Asset[];
 	embeds?: Embed[];
 	stickers?: Sticker[];
+	emotes?: Emoji[];
 }
 
 export interface MessageContent {

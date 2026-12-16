@@ -9,69 +9,20 @@
     export let roles: Role[] = []
     export let channels: Channel[] = []
 
-    let processedHtml: string = ''
-    let processedTree: any = {}
-
-
-    // parse search terms from search prompt
-    let terms: string[] = []
-    // function searchPromptChanged(newValue: string): void {
-    //     // remove everything with `:` in it, we want to highlight only words
-    //     // supports removal of values with quotes, like `from:"Deleted User#0000"`
-    //     newValue = newValue.replaceAll(/\w+:".*?"|\w+:\w+|\w+:/gi, '')
-
-    //     // remove all double spaces
-    //     newValue = newValue.replaceAll(/\s{2,}/g, ' ')
-
-    //     // remove all spaces at the beginning and end
-    //     newValue = newValue.trim()
-
-    //     // split by spaces to array
-    //     let termsTemp = newValue.split(' ')
-
-    //     // remove empty strings
-    //     termsTemp = termsTemp.filter(term => term.length > 0)
-
-    //     // apply highlight
-    //     terms = termsTemp
-    // }
-    // $: $searchPrompt, searchPromptChanged($searchPrompt)
-
-    function messageContainsOnlyEmojis(content: string): boolean {
-        const emojiRegex = /<a?:\w+:\d{17,24}>/g
-        const emojiRegex2 = /:\w+:/g
-
-        content = content.replaceAll(emojiRegex, "")
-        content = content.replaceAll(emojiRegex2, "")
-        content = content.replaceAll(" ", "")
-        content = content.replaceAll("\n", "")
-
-        if (content.length === 0) {
-            return true
-        }
-        return false
+    function onlyEmoji(value: string) {
+        const parts = value.trim().split(/\s+/)
+        return parts.length > 0 && parts.every(part => /^(?:<a?:\w{2,32}:\d{17,24}>|:\w{2,32}:)+$/.test(part))
     }
 
-    let bigEmojis = messageContainsOnlyEmojis(content)
-
-    async function process(content: string, isOnline): void {
-        // TEST STRING (uncomment to test formatter):
-        // script is split up, because svelte tries to compile it
-        // content = `# heading\n## subheading\n### subsubheading\n#### subsubsubheading\n##### subsubsubsubheading\n###### subsubsubsubsubheading\nhello @Adam old mention\nhello <@627848643557663699> new mention\n<t:1543392060>\n<t:1543392060:f>\n<b>UNSAFE HTML</><sc` + `ript>alert('this should never run')</scr` + `ipt>\nhttps://discord.com/channels/869237470565392384/869240824142102558\nhttps://discord.com/channels/869237470565392384/869240824142102558/869243917961408552\n**bold** *italic* ***bold italic*** __underline__ ~~strikethrough~~ __***underline bold italic***__ __**underline bold**__ __*underline italic*__ __***underline bold italic***__ __~~underline strikethrough~~__ __~~**underline strikethrough bold**~~__ __~~*underline strikethrough italic*~~__\n\n- list item1\n- list item2\n    - nested list item1\n- list item3\n\nhighlighted searchTerm1 searchTerm2 here\nnew <:kekw:782589696621805568> emoji\nnew <a:aPES_Blink:493677314735865856> animated emoji\nmentioned <@&878787663080666078> role\n[this is not a link] [and this one is not a link too]\n[correct link](https://github.com/slatinsky/DiscordChatExporter-frontend)\nIs C# the best programming language?`
-
-        let parsed = parseMarkdown(content, {
-            searchTerms: terms,
-            mentions: mentions,
-            emotes: emotes,
-            roles: roles,
-            channels: channels,
-            onlyOffline: !isOnline,
-        })
-        processedTree = parsed.tree
-        processedHtml = parsed.html
-    }
-
-    $: process(content, $online)
+    $: bigEmojis = onlyEmoji(content ?? '')
+    $: processedHtml = parseMarkdown(content ?? '', {
+        searchTerms: [],
+        mentions,
+        emotes,
+        roles,
+        channels,
+        onlyOffline: !$online,
+    }).html
 </script>
 
 
