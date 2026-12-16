@@ -1,5 +1,6 @@
 <script lang="ts">
     import { onDestroy, tick } from 'svelte';
+    import { archive } from '../../js/stores/archive.svelte';
     import { checkUrl } from '../../js/helpers';
     import { currentUserId, setCurrentUser } from '../../js/stores/settingsStore.svelte';
 	import AutocompleteUser from './AutocompleteUser.svelte';
@@ -31,7 +32,12 @@
 
     function close() {
         showModal = false;
-        trigger?.focus({preventScroll: true});
+        if (archive.reopenInbox) {
+            archive.reopenInbox = false;
+            archive.panel = 'inbox';
+        } else {
+            trigger?.focus({preventScroll: true});
+        }
     }
 
     async function updateUsers(open: boolean, search: string, server: string | null, userId: string) {

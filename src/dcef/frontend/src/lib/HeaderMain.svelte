@@ -5,6 +5,7 @@
     import ArchiveIcon from './ArchiveIcon.svelte'
     import { getGuildState } from "../js/stores/guildState.svelte";
     import { getLayoutState } from "../js/stores/layoutState.svelte";
+    import InboxButton from './InboxButton.svelte'
     import Pinned from "./Pinned.svelte";
     import Icon from "./icons/Icon.svelte";
     import ChannelIcon from "./menuchannels/ChannelIcon.svelte";
@@ -63,6 +64,7 @@
             {#if !layoutState.searchshown && !layoutState.threadshown}
                 <button class="icon" title="Archived authors" aria-pressed={archive.members} onclick={() => archive.members = !archive.members}><ArchiveIcon name="members" /></button>
             {/if}
+            <InboxButton />
             <button class="icon" title="Saved messages" onclick={() => archive.panel = 'saved'}><ArchiveIcon name="saved" /></button>
             {#if guildState.channelId}
                 <div class="pin-wrapper channel-pins">
@@ -158,7 +160,7 @@
     .name { flex-shrink: 0; max-width: 100%; }
     .topic { border-left: 1px solid var(--edge); padding-left: 12px; color: #b0b2bb; font-weight: 400; font-size: 14px; }
     .name:hover { text-decoration: underline; }
-    .other-wrapper button { display: grid; place-items: center; padding: 3px; border-radius: 5px; }
+    .other-wrapper button, .other-wrapper :global(.inbox-button) { display: grid; place-items: center; padding: 3px; border-radius: 5px; }
     .other-wrapper button:hover, button[aria-pressed=true] { background: var(--hover); color: white; }
     .other-wrapper {
         align-items: center;

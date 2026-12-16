@@ -10,6 +10,7 @@
     import { getLayoutState } from "../js/stores/layoutState.svelte";
     import DateSeparator from "./DateSeparator.svelte";
     import InfiniteScroll3 from "./InfiniteScroll3.svelte";
+    import InboxButton from './InboxButton.svelte'
     import Pinned from "./Pinned.svelte";
     import Icon from "./icons/Icon.svelte";
     import ChannelIcon from "./menuchannels/ChannelIcon.svelte";
@@ -85,6 +86,7 @@
                 </div>
             {/if}
         </div>
+        <InboxButton />
         <button aria-label="Close thread" onclick={destroyThreadView} style="cursor:pointer; display: grid; place-items: center;">
             <Icon name="modal/x" width={24} />
         </button>

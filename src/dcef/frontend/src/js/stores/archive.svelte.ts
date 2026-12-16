@@ -35,7 +35,7 @@ function readFavorites(): string[] {
     }
 }
 
-type UnreadMarker = { message: string; guild: string | null }
+type UnreadMarker = { message: string; guild: string | null; name?: string }
 const unreadKey = 'dcef.unread.v1'
 const isSnowflake = (id: unknown): id is string => typeof id === 'string' && /^\d+$/.test(id) && !/^0+$/.test(id)
 
@@ -44,14 +44,18 @@ function readUnread(): Record<string, UnreadMarker> {
         const entries: unknown = JSON.parse(localStorage.getItem(unreadKey) || '{}')
         if (!entries || typeof entries !== 'object') return {}
         return Object.fromEntries(Object.entries(entries).filter(([id, marker]) =>
-            isSnowflake(id) && isSnowflake(marker?.message) && (marker.guild === null || isSnowflake(marker.guild))))
+            isSnowflake(id) && isSnowflake(marker?.message) && (marker.guild === null || isSnowflake(marker.guild)) &&
+            (marker.name === undefined || typeof marker.name === 'string')))
     } catch {
         return {}
     }
 }
 
 export const archive = $state({
-    panel: '' as '' | 'switch' | 'saved' | 'details' | 'shortcuts' | 'shared',
+    panel: '' as '' | 'switch' | 'saved' | 'details' | 'shortcuts' | 'shared' | 'inbox',
+    choosingUser: false,
+    reopenInbox: false,
+    inboxTab: 'unreads' as 'unreads' | 'mentions',
     sharedChannel: null as { guild: string | null; id: string; name: string } | null,
     members: false,
     bookmarks: read(),
@@ -116,10 +120,10 @@ function saveUnread(next: Record<string, UnreadMarker>, notice: string) {
     }
 }
 
-export function markUnread(message: Pick<Message, 'guildId' | 'channelId' | '_id'>) {
+export function markUnread(message: Pick<Message, 'guildId' | 'channelId' | '_id'> & { channelName?: string }) {
     if (!isSnowflake(message.channelId) || !isSnowflake(message._id)) return
     const guild = isSnowflake(message.guildId) ? message.guildId : null
-    saveUnread({ ...archive.unread, [message.channelId]: { message: message._id, guild } }, 'Marked unread from this message')
+    saveUnread({ ...archive.unread, [message.channelId]: { message: message._id, guild, name: message.channelName || undefined } }, 'Marked unread from this message')
 }
 
 export function markRead(...channelIds: string[]) {
@@ -129,6 +133,10 @@ export function markRead(...channelIds: string[]) {
     saveUnread(next, 'Marked as read')
 }
 
+export function markInboxRead() {
+    if (Object.keys(archive.unread).length) saveUnread({}, 'All conversations marked as read')
+}
+
 export function markGuildRead(id: string) {
     markRead(...Object.keys(archive.unread).filter(channel => archive.unread[channel].guild === id))
 }
@@ -136,4 +144,15 @@ export function markGuildRead(id: string) {
 export function openSharedItems(channel: { guildId: string | null; _id: string; name: string }) {
     archive.sharedChannel = { guild: channel.guildId, id: channel._id, name: channel.name }
     archive.panel = 'shared'
+}
+
+let inboxOpener: HTMLElement | null = null
+
+export function openInbox(opener: HTMLElement) {
+    inboxOpener = opener
+    archive.panel = 'inbox'
+}
+
+export function restoreInboxFocus() {
+    if (inboxOpener?.isConnected) inboxOpener.focus({preventScroll: true})
 }

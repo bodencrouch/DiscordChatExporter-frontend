@@ -1,5 +1,6 @@
 <script lang="ts">
     const paths = {
+        inbox: 'M3 14l3-9h12l3 9v5H3zM3 14h5l2 3h4l2-3h5',
         media: 'M3 4h18v16H3zM3 17l5-5 4 4 3-3 6 6M16 8h.01',
         saved: 'M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z',
         members: 'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M16 4a3.5 3.5 0 0 1 0 7m1 3a5 5 0 0 1 5 5v2',

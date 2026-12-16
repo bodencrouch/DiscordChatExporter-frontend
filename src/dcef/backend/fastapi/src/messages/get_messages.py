@@ -1,4 +1,7 @@
 import re
+from contextlib import ExitStack
+from heapq import merge
+from itertools import islice
 from typing import Literal
 
 from fastapi import APIRouter, Query
@@ -106,3 +109,43 @@ def get_shared_messages(
 	messages = list(collection.find(query, fields).sort("_id", -1).limit(limit + 1))
 	older = messages[limit - 1]["_id"] if len(messages) > limit else None
 	return {"messages": messages[:limit], "older": older}
+
+
+@router.get("/inbox/mentions")
+def get_inbox_mentions(
+	user_id: str = Query(pattern=r"^\d{1,24}$"),
+	before: str | None = Query(default=None, pattern=r"^\d{1,24}$"),
+	limit: int = Query(default=24, ge=1, le=60),
+):
+	"""Read direct mentions for an archive profile across visible conversations."""
+	user_id = pad_id(user_id)
+	allowed = Database.get_allowlisted_guild_ids()
+	visible = {"_id": {"$in": allowed}} if allowed else {}
+	guilds = Database.get_global_collection("guilds").find(visible, {"name": 1})
+	query = {
+		"mentions._id": user_id,
+		"author._id": {"$nin": [user_id, *Database.get_denylisted_user_ids()]},
+	}
+	if before:
+		query["_id"] = {"$lt": pad_id(before)}
+	projection = {
+		"channelId": 1, "channelName": 1, "timestamp": 1,
+		"author.name": 1, "author.nickname": 1, "mentions": 1,
+		"content": {"$slice": 1}, "attachments._id": 1,
+	}
+
+	def decorate(cursor, guild):
+		for row in cursor:
+			row["guildId"] = guild["_id"]
+			row["guildName"] = guild.get("name")
+			yield row
+
+	with ExitStack() as cursors:
+		streams = []
+		for guild in guilds:
+			collection = Database.get_guild_collection(guild["_id"], "messages")
+			cursor = cursors.enter_context(collection.find(query, projection).sort("_id", -1).limit(limit + 1))
+			streams.append(decorate(cursor, guild))
+		mentions = list(islice(merge(*streams, key=lambda row: row["_id"], reverse=True), limit + 1))
+
+	return {"messages": mentions[:limit], "older": mentions[limit - 1]["_id"] if len(mentions) > limit else None}
