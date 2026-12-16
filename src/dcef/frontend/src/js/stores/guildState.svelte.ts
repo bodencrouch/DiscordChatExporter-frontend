@@ -91,26 +91,25 @@ export function getGuildState() {
 	}
 
 	function getUrlState() {
-		const urlParams = new URLSearchParams(window.location.search)
-		let state = {
-			guild: urlParams.get("guild") || null,
-			channel: urlParams.get("channel") || null,
-			thread: urlParams.get("thread") || null,
-			channelmessage: urlParams.get("channelmessage") || null,
-			threadmessage: urlParams.get("threadmessage") || null,
-			search: urlParams.get("search") || null
+		const params = new URLSearchParams(window.location.search)
+		function read(key: string) {
+			const value = params.get(key)
+			return value && value !== "null" && value !== "undefined" ? value : null
 		}
-
-		// convert null strings to null values
-		for (const key in state) {
-			if (state[key] === "null") {
-				state[key] = null
-			}
-			if (state[key] === "undefined") {
-				delete state[key]
-			}
+		function readId(key: string) {
+			const value = read(key)
+			// A synthetic channel with ID 0 contains standalone archived threads.
+			return value && /^\d{1,24}$/.test(value) && !(key === "channel" && value === "0")
+				? value.padStart(24, "0") : value
 		}
-		return state
+		return {
+			guild: readId("guild"),
+			channel: readId("channel"),
+			thread: readId("thread"),
+			channelmessage: readId("channelmessage"),
+			threadmessage: readId("threadmessage"),
+			search: read("search")
+		}
 	}
 
 	/**
@@ -334,16 +333,17 @@ export function channelOrThreadIdToName(channelId: string) {
 
 async function restoreGuildState(state) {
 	await guildState.changeGuildId(state.guild);
-	// Message permalinks always carry the conversation ID. Resolve threads only
-	// after importing the selected server's channel list, including orphan threads.
-	if (state.channel && isThread(state.channel) && !state.thread) {
+	// Current permalinks carry the conversation ID. Legacy URLs use a
+	// separate thread parameter and may also have a parent-message position.
+	const selectedThread = state.thread ?? (state.channel && isThread(state.channel) ? state.channel : null)
+	if (selectedThread && isThread(selectedThread)) {
 		const parent = categories.flatMap(category => category.channels)
-			.find(channel => channel.threads.some(thread => thread._id === state.channel))
-		await guildState.changeChannelId(parent?._id ?? null, null)
-		await guildState.changeThreadId(state.channel, state.channelmessage)
+			.find(channel => channel.threads.some(thread => thread._id === selectedThread))
+		await guildState.changeChannelId(parent?._id ?? null, state.thread ? state.channelmessage : null)
+		await guildState.changeThreadId(selectedThread, state.thread ? state.threadmessage : state.channelmessage)
 	} else {
-		await guildState.changeChannelId(state.channel, state.channelmessage);
-		await guildState.changeThreadId(state.thread, state.threadmessage);
+		await guildState.changeChannelId(state.channel, state.channelmessage)
+		await guildState.changeThreadId(state.thread, state.threadmessage)
 	}
 
 	searchState.setSearchPrompt(state.search, false)

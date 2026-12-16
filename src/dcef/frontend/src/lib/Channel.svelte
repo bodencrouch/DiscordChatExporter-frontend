@@ -29,12 +29,6 @@
     <ChannelStart channelName={message.channelName} isThread={false} messageAuthor={message.author} />
 {/snippet}
 
-{#snippet channelEndSnippet(index, message, previousMessage)}
-    <div data-messageid="last">
-        this is the end of the channel
-    </div>
-{/snippet}
-
 {#snippet renderMessageSnippet2(message, previousMessage)}
     <div data-messageid={message._id}>
         {#if message._id === "first"}
@@ -56,9 +50,15 @@
     <div class="empty">No messages available in this export.</div>
 {/snippet}
 <div class="channel-wrapper" class:threadshown={layoutState.threadshown}>
-    {#if apiChannelId}<UnreadBar channelId={apiChannelId} />{/if}
+    {#if apiChannelId && guildState.channel}<UnreadBar channelId={apiChannelId} />{/if}
     <div class="channel" >
-        {#if guildState.channel?.type === 'GuildForum'}
+        {#if (guildState.guildId && !guildState.guild) || (apiChannelId && !guildState.channel)}
+            <div class="empty">
+                <h2>{guildState.guildId && !guildState.guild ? 'Server unavailable' : 'Channel unavailable'}</h2>
+                <p>This conversation is unavailable in this archive.</p>
+                <button onclick={() => archive.panel = 'switch'}>Browse channels and servers</button>
+            </div>
+        {:else if guildState.channel?.type === 'GuildForum'}
             {#key apiChannelId}<Forum forum={guildState.channel} posts={guildState.channel.threads} />{/key}
         {:else if apiChannelId}
 
@@ -81,7 +81,7 @@
             </div>
         {/if}
     </div>
-    {#if apiChannelId && guildState.channel?.type !== 'GuildForum'}
+    {#if apiChannelId && guildState.channel && guildState.channel.type !== 'GuildForum'}
         {#key apiChannelId}<HistoryBar channelId={apiChannelId} />{/key}
     {/if}
 </div>
@@ -101,6 +101,7 @@
         border-bottom-right-radius: 8px;
     }
     .channel {
+        display: flex; flex-direction: column;
         min-height: 0; flex: 1;
         background-color: var(--chat);
         height: 100%;

@@ -26,6 +26,7 @@
     let nextPage = $state<string | null>(null)
     let loading = $state(true)
     let initialized = $state(false)
+    let unavailableMessage = $state(false)
     let failed = $state(false)
     let mounted = false
     const requests = new AbortController()
@@ -41,12 +42,19 @@
         failed = false
         const remembered = scrollToMessageId ? undefined : readingPositions.get(conversationId)
         const anchor = typeof remembered === 'object' ? remembered : undefined
-        const target = scrollToMessageId ?? (remembered === 'last' ? remembered : anchor?.id) ?? defaultTarget
+        const dateCursor = /^date:(\d{1,24})$/.exec(scrollToMessageId ?? '')?.[1]
+        const exact = scrollToMessageId !== null && !dateCursor && !['first', 'last'].includes(scrollToMessageId)
+        const explicit = dateCursor ?? scrollToMessageId
+        const position = explicit && (/^\d{1,24}$/.test(explicit) || ['first', 'last'].includes(explicit))
+            ? explicit : undefined
+        const requestedMessage = exact && position ? position.padStart(24, '0') : null
+        const target = requestedMessage ?? position ?? (remembered === 'last' ? remembered : anchor?.id) ?? defaultTarget
         try {
             const direction = target === 'first' || target === 'last' ? target : 'around'
             const page = await request(direction, target, 50)
             if (!mounted) return
             messages = page.messages
+            unavailableMessage = exact && !page.messages.some(message => message._id === requestedMessage)
             prevPage = page.prevPage
             nextPage = page.nextPage
             initialized = true
@@ -153,6 +161,11 @@
     })
 </script>
 
+{#if unavailableMessage}
+    <div class="unavailable-message" role="status">
+        This message is unavailable in this archive.{#if messages.length} Showing nearby messages.{/if}
+    </div>
+{/if}
 {#if initialized && !loading && !failed && messages.length === 0 && emptySnippet}
     {@render emptySnippet()}
 {:else}
@@ -174,7 +187,16 @@
 {/if}
 
 <style>
+    .unavailable-message {
+        flex: none;
+        padding: 8px 12px;
+        background: #35373d;
+        color: #e1e2e7;
+        font-size: 13px;
+    }
     .wrapper {
+        min-height: 0;
+        flex: 1;
         height: 100%;
         display: flex;
         flex-direction: column;

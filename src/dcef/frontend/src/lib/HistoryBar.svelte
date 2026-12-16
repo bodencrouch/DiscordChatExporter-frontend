@@ -9,7 +9,7 @@
         const midnight = new Date(date + 'T00:00:00').getTime()
         if (Number.isFinite(midnight)) {
             const cursor = BigInt(Math.max(0, midnight - epoch)) << 22n
-            changeMessageId(channelId, cursor.toString().padStart(24, '0'))
+            changeMessageId(channelId, 'date:' + cursor.toString().padStart(24, '0'))
         }
     }
 </script>

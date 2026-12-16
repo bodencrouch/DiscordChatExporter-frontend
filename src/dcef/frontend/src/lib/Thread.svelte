@@ -60,6 +60,10 @@
 {/snippet}
 
 
+{#snippet emptyThread()}
+    <div class="empty">No messages available in this export.</div>
+{/snippet}
+
 <div class="thread-wrapper">
     <div class="header-main">
         <div class="thread-name">
@@ -91,14 +95,17 @@
             <Icon name="modal/x" width={24} />
         </button>
     </div>
-    {#if apiThreadId}<UnreadBar channelId={apiThreadId} />{/if}
+    {#if apiThreadId && guildState.thread}<UnreadBar channelId={apiThreadId} />{/if}
     <div class="thread">
 
-        {#if apiThreadId}
+        {#if apiThreadId && !guildState.thread}
+            <div class="empty">This thread is unavailable in this archive.</div>
+        {:else if apiThreadId}
             {#key apiThreadId}
                 {#key guildState.threadMessageRevision}
                     <InfiniteScroll3
                         conversationId={apiThreadId}
+                        emptySnippet={emptyThread}
                         defaultTarget={guildState.channel?.type === 'GuildForum' ? 'first' : 'last'}
                         fetchMessages={fetchMessagesWrapper}
                         scrollToMessageId={guildState.threadMessageId}
@@ -109,7 +116,7 @@
             {/key}
         {/if}
     </div>
-    {#if apiThreadId}
+    {#if apiThreadId && guildState.thread}
         {#key apiThreadId}<HistoryBar channelId={apiThreadId} />{/key}
     {/if}
 </div>
@@ -182,7 +189,19 @@
         button { cursor: pointer; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
     }
 
+    .empty {
+        display: grid;
+        place-content: center;
+        flex: 1;
+        padding: 12px;
+        color: #c4c5cd;
+        text-align: center;
+    }
+
     .thread {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
         overflow-y: auto;
         height: 100%;
     }
