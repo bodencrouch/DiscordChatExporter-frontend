@@ -1,40 +1,30 @@
 <!-- GUILDS MENU -->
 
 <script lang="ts">
-	import { checkUrl, copyTextToClipboard } from "../js/helpers"
+	import { checkUrl } from "../js/helpers"
     import { getGuildState } from "../js/stores/guildState.svelte";
-    import { contextMenuItems } from "../js/stores/menuStore";
-    import { linkHandler } from "../js/stores/settingsStore.svelte";
+    import { showMenu, copyItem, openDiscord, discordLink } from "../js/stores/menuStore";
     import Icon from "./icons/Icon.svelte";
 
-	function onRightClick(e, id) {
-        console.log("right click", id);
-		$contextMenuItems = [
-			{
-				"name": `Open guild in discord ${$linkHandler === 'app' ? "app" : "web"}`,
-				"action": () => {
-					window.open(($linkHandler === "app" ? "discord://" : "") + `https://discord.com/channels/${BigInt(id)}`,'_blank')
-				}
-			},
-			{
-				"name": "Copy server ID",
-				"action": () => {
-					copyTextToClipboard(BigInt(id))
-				}
-			}
-		]
-	}
+    function onRightClick(e: MouseEvent, id: string, name: string) {
+        const url = discordLink(id)
+        showMenu(e, [
+            copyItem('Copy Server Link', url),
+            copyItem('Copy Server Name', name),
+            openDiscord(url),
+            copyItem('Copy Server ID', BigInt(id).toString(), true)
+        ])
+    }
 
 	const guildState = getGuildState()
 
 	async function changeGuildId(guildId: string | null) {
-		await guildState.changeGuildId(guildId)
-		await guildState.pushState()
+		await guildState.selectServer(guildId)
 	}
 </script>
 
 <div class="guilds">
-	<div title="Direct Messages" class="guild" class:selected={!guildState.guildId} on:click={e => changeGuildId(null)}>
+	<div title="Direct Messages" data-context role="button" tabindex="0" class="guild" class:selected={!guildState.guildId} on:click={e => changeGuildId(null)}>
 		<div class="guild-selected-indicator" />
 		<div class="home-guild"><Icon name="dcef/filled" width={30} /></div>
 	</div>
@@ -43,7 +33,7 @@
 	{#if guildState.guilds}
 		{#each guildState.guilds as guild}
 			{#if guild._id !== "000000000000000000000000"}
-				<div title={guild.name} class="guild" on:contextmenu|preventDefault={e=>onRightClick(e, guild._id)} class:selected={guildState.guildId === guild._id} on:click={e => changeGuildId(guild._id)}>
+				<div title={guild.name} data-context role="button" tabindex="0" class="guild" on:contextmenu|preventDefault={e=>onRightClick(e, guild._id, guild.name)} class:selected={guildState.guildId === guild._id} on:click={e => changeGuildId(guild._id)}>
 					<div class="guild-selected-indicator" />
 					<img src={checkUrl(guild.icon)} alt={guild.name} on:error={e => (e.target.src = "/favicon.png")} />
 				</div>

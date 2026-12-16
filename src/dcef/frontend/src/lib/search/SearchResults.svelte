@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { channelMenu } from '../menuchannels/channelMenu'
     import { isDateDifferent } from '../../js/helpers';
     import { fetchSearch, fetchSearchCount } from '../../js/stores/api';
     import { findChannel, findThread, getGuildState, isChannel } from '../../js/stores/guildState.svelte';
@@ -17,6 +18,14 @@
 
 
 
+    async function openResult(channelId: string, threadId: string | null = null) {
+        await guildState.changeThreadId(null, null)
+        await guildState.changeChannelId(channelId, 'last')
+        if (threadId) await guildState.changeThreadId(threadId, 'last')
+        if (layoutState.mobile) searchState.hideSearch()
+        await guildState.pushState()
+    }
+
     function addCommas(count: number) {
         return count.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
     }
@@ -34,22 +43,18 @@
             {#if threadObj}
                 {@const parentChannelObj = findChannel(threadObj.categoryId)}
                 <div class="channelthread-name-wrapper">
-                    <button class="thread-name" onclick={()=>guildState.changeThreadId(threadObj._id, null)}>
+                    <button class="thread-name" data-context oncontextmenu={e => channelMenu(e, threadObj, true)} onclick={() => openResult(parentChannelObj?._id || "0", threadObj._id)}>
                         <ChannelIcon channel={threadObj} width={16} />{threadObj.name}
                     </button>
-                    <button class="channel-name-small" onclick={()=>guildState.changeChannelId(parentChannelObj._id, null)}>
-                        <ChannelIcon channel={parentChannelObj} width={12} />{parentChannelObj?.name}
+                    {#if parentChannelObj}
+                    <button class="channel-name-small" data-context oncontextmenu={e => channelMenu(e, parentChannelObj)} onclick={() => openResult(parentChannelObj._id)}>
+                        <ChannelIcon channel={parentChannelObj} width={12} />{parentChannelObj.name}
                     </button>
+                    {/if}
                 </div>
             {:else if channelObj}
                 <div class="channelthread-name-wrapper">
-                    <button class="channelthread-name"  onclick={()=>{
-                        if (isChannel(channelObj._id)) {
-                            guildState.changeChannelId(channelObj._id, null)
-                        } else {
-                            guildState.changeThreadId(channelObj._id, null)
-                        }
-                    }}>
+                    <button class="channelthread-name" data-context oncontextmenu={e => channelMenu(e, channelObj)} onclick={() => openResult(channelObj._id)}>
                         <ChannelIcon channel={channelObj} width={16} />{channelObj.name}
                     </button>
                 </div>

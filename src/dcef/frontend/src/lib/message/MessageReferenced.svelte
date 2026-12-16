@@ -40,7 +40,7 @@
     <div class="referenced clickable">
         <div class="referenced-arrow" />
         {#if referencedMessage.author}
-            <img class="referenced-avatar" src={checkUrl(referencedMessage.author.avatar)} alt="avatar" on:click on:contextmenu|preventDefault={e=>onUserRightClick(e, referencedMessage.author)}  />
+            <img class="referenced-avatar" data-context src={checkUrl(referencedMessage.author.avatar)} alt="avatar" role="button" tabindex="0" on:click={() => viewUserState.setUser(referencedMessage.author)} on:contextmenu|preventDefault={e=>onUserRightClick(e, referencedMessage.author)}  />
             <MessageAuthorName author={referencedMessage.author} on:click={() => viewUserState.setUser(referencedMessage.author)} />
             <div class="referenced-content" on:click={changeMessageId}>
                 {#if referencedMessage.content[0].content !== ""}

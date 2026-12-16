@@ -5,6 +5,8 @@ import { fetchCategoriesChannelsThreads, fetchGuilds } from "./api";
 import { getLayoutState } from "./layoutState.svelte";
 
 let guilds = $state(await fetchGuilds());
+const lastChannels = new Map<string | null, string>()
+let guildRequest = 0
 let guildId = $state("nonExistingGuildId");  // will be changed before the first load
 let guild = $derived(guilds.find(g => g._id === guildId) || null);
 
@@ -155,11 +157,30 @@ export function getGuildState() {
 		if (guildId === newGuildId) {
 			return;
 		}
-		guildId = newGuildId;
-		searchState.clearSearch()
+		const request = ++guildRequest
+		if (channelId) lastChannels.set(guildId, channelId)
+		guildId = newGuildId
+		searchState.clearSearch(false)
+		searchState.hideSearch()
+		categories = []
 		await changeChannelId(null, null)
-		categories = await fetchCategoriesChannelsThreads(guildId)
+		const loaded = await fetchCategoriesChannelsThreads(newGuildId)
+		if (request !== guildRequest) return
+		categories = loaded
 		console.log("router - changed guildId", guildId);
+	}
+
+	// Explicit URL and message jumps retain their own position. Only server
+	// navigation restores the previous conversation or opens the first one.
+	async function selectServer(id: string | null) {
+		await changeGuildId(id)
+		if (guildId !== id) return
+		const channels = categories.flatMap(c => c.channels)
+		const next = channels.find(c => c._id === lastChannels.get(id)) || channels[0]
+		if (!channelId && next) await changeChannelId(next._id, 'last')
+		if (channelId) layoutState.hideSidePanel()
+		else layoutState.showSidePanel()
+		await pushState()
 	}
 
 	async function changeChannelId(newChannelId: string | null, newChannelMessageId: string | null) {
@@ -275,6 +296,7 @@ export function getGuildState() {
 			return threadMessageId;
 		},
 		changeGuildId,
+		selectServer,
 		changeChannelId,
 		changeThreadId,
 		comboSetGuildChannel,

@@ -31,7 +31,7 @@
 </script>
 
 
-<button class="username" class:verified={tag === "SYSTEM"} title={nickname_only(author)} data-user-id={author._id} on:click on:contextmenu|preventDefault={e=>onUserRightClick(e, author)}>
+<button class="username" data-context class:verified={tag === "SYSTEM"} title={nickname_only(author)} data-user-id={author._id} on:click on:contextmenu|preventDefault={e=>onUserRightClick(e, author)}>
     {#if $nameRenderer === 'handle' }
         <span class="hover-underline" style="color:{author.color}">{full_name(author)}</span>
     {:else if $nameRenderer === 'nickname' }

@@ -1,7 +1,6 @@
 <script lang="ts">
     import MenuChannel from "./MenuChannel.svelte";
-    import { contextMenuItems } from "../../js/stores/menuStore";
-    import { copyTextToClipboard } from "../../js/helpers";
+    import { showMenu, copyItem, type MenuItem } from "../../js/stores/menuStore";
     import { getGuildState } from "../../js/stores/guildState.svelte";
     import Icon from "../icons/Icon.svelte";
 
@@ -35,38 +34,24 @@
 		localStorage.setItem('closedCategoryIds', json);
 	}
 
-    function onCategoryRightClick(e, id: string, name: string) {
-		$contextMenuItems = [
-            {
-                "name": isOpen ? "Collapse Category" : "Expand Category",
-                "action": () => {
-                    isOpen = !isOpen
-                }
-            },
-			{
-				"name": "Copy category ID",
-				"action": () => {
-					copyTextToClipboard(BigInt(id))
-				}
-			},
-			{
-				"name": "Copy category name",
-				"action": () => {
-					copyTextToClipboard(name)
-				}
-			}
-		]
-	}
+    function onCategoryRightClick(e: MouseEvent, id: string, name: string) {
+        const items: MenuItem[] = [
+            {name: isOpen ? 'Collapse Category' : 'Expand Category', action: toggle},
+            copyItem('Copy Category Name', name || 'Uncategorized', true)
+        ]
+        if (id && /^\d+$/.test(id) && BigInt(id)) items.push(copyItem('Copy Category ID', BigInt(id).toString()))
+        showMenu(e, items)
+    }
 
-	const guildState = getGuildState()
+    const guildState = getGuildState()
 </script>
 
 
-<div class="category" on:click={toggle} on:contextmenu|preventDefault={(e) => onCategoryRightClick(e, category._id, category.name)}>
+<div data-context role="button" tabindex="0" aria-expanded={isOpen} class="category" on:click={toggle} on:contextmenu|preventDefault={(e) => onCategoryRightClick(e, category._id, category.name)}>
     <div  class="icon-dropdown {isOpen? '' : 'rotate'}">
 		<Icon name="other/dropdown" width={13} />
 	</div>
-    <span title="{category.msg_count} messages">{category.name}</span>
+    <span title="{category.msg_count} messages">{category.name || "Uncategorized"}</span>
 </div>
 {#each category.channels as channel}
     {#if isOpen || channel._id == guildState.channelId}

@@ -68,7 +68,7 @@
         <div id="userselect" on:click|stopPropagation>
             <div id="userselect-inner">
                 <div id="input-wrapper">
-                    <input type="text" placeholder="Search for a user" bind:value={searchText}  bind:this={inputDom} on:keydown={(e) => {if (e.key == 'Enter') selectUser(users[0])}}/>
+                    <input type="text" placeholder="Search for a user" bind:value={searchText}  bind:this={inputDom} on:keydown={(e) => {if (e.key == 'Enter' && users.length) selectUser(users[0])}}/>
                 </div>
                 {#each users as user}
                     <AutocompleteUser photo={user.photo} name1={user.name1} name2={user.name2} on:click={() => selectUser(user)}/>

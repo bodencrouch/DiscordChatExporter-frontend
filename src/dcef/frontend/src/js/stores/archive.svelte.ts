@@ -23,7 +23,7 @@ function read(): Bookmark[] {
 }
 
 export const archive = $state({
-    panel: '' as '' | 'switch' | 'saved' | 'details',
+    panel: '' as '' | 'switch' | 'saved' | 'details' | 'shortcuts',
     members: false,
     bookmarks: read(),
     notice: ''

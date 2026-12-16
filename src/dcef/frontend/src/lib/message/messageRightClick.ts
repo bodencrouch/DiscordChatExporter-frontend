@@ -1,59 +1,88 @@
-import { get } from "svelte/store"
-import { checkUrl, copyTextToClipboard } from "../../js/helpers"
-import type { Author, Message } from "../../js/interfaces"
-import { contextMenuItems } from "../../js/stores/menuStore"
-import { linkHandler, setCurrentUser } from "../../js/stores/settingsStore.svelte"
+import { checkUrl } from '../../js/helpers'
+import type { Author, Message } from '../../js/interfaces'
+import { copyItem, discordLink, openDiscord, showMenu, type MenuItem } from '../../js/stores/menuStore'
+import { setCurrentUser } from '../../js/stores/settingsStore.svelte'
+import { archive, toggleBookmark } from '../../js/stores/archive.svelte'
+import { getGuildState, isThread } from '../../js/stores/guildState.svelte'
+import { getLayoutState } from '../../js/stores/layoutState.svelte'
+import { getSearchState } from '../search/searchState.svelte'
+import { getViewUserState } from '../viewuser/viewUserState.svelte'
 
-
-export function onUserRightClick(e, author: Author) {
-    contextMenuItems.set([
-        {
-            "name": "View discord as this user",
-            "action": () => {
-                setCurrentUser(author._id, author.nickname, author.name, checkUrl(author.avatar))
-            }
-        },
-        {
-            "name": "Copy user ID",
-            "action": () => {
-                copyTextToClipboard(BigInt(author._id))
-            }
-        }
-    ])
+export async function searchArchive(prompt: string) {
+    const guild = getGuildState()
+    const search = getSearchState()
+    archive.members = false
+    const layout = getLayoutState()
+    layout.hideChannelPinned()
+    layout.hideThreadPinned()
+    layout.hideSidePanel()
+    await guild.changeThreadId(null, null)
+    search.setSearchPrompt(prompt)
+    search.showSearch()
+    await search.search(guild.guildId)
 }
 
+export function onUserRightClick(e: MouseEvent, author: Author) {
+    const reactions = e.target instanceof Element ? e.target.closest('.gallery-wrapper') : null
+    const dismissReactions = () => reactions?.querySelector<HTMLElement>('.gallery-closebtn')?.click()
+    const items: MenuItem[] = [
+        {name: 'Profile', icon: 'members', action: () => { dismissReactions(); getViewUserState().setUser(author) }},
+        copyItem('Copy Username', author.name)
+    ]
+    if (/^\d+$/.test(author._id)) {
+        const id = BigInt(author._id).toString()
+        items.push(
+            {name: 'Search Messages', icon: 'search', action: () => { dismissReactions(); return searchArchive('from_id:' + id) }},
+            {name: 'View Archive as User', divider: true, action: () =>
+                setCurrentUser(author._id, author.nickname || author.name, author.name, checkUrl(author.avatar))},
+            copyItem('Copy User ID', id, true)
+        )
+    }
+    showMenu(e, items)
+}
 
-export function onMessageRightClick(e, message: Message) {
-    contextMenuItems.set([
-        {
-            "name": `Open message in discord ${get(linkHandler) === 'app' ? "app" : "web"}`,
-            "action": () => {
-                window.open((get(linkHandler) === "app" ? "discord://" : "") + `https://discord.com/channels/${BigInt(message.guildId)}/${BigInt(message.channelId)}/${BigInt(message._id)}`,'_blank')
-            }
-        },
-        {
-            "name": "Copy text",
-            "action": () => {
-                copyTextToClipboard(message.content[0].content);
-            }
-        },
-        {
-            "name": "Copy message link",
-            "action": () => {
-                copyTextToClipboard(`https://discord.com/channels/${BigInt(message.guildId)}/${BigInt(message.channelId)}/${BigInt(message._id)}`);
-            }
-        },
-        {
-            "name": "Copy message ID",
-            "action": () => {
-                copyTextToClipboard(BigInt(message._id))
-            }
-        },
-        {
-            "name": "Print message object to devtools (F12)",
-            "action": () => {
-                console.log(JSON.stringify(message, null, 2))
-            }
-        }
-    ])
+export async function jumpToMessage(message: Message) {
+    const guild = getGuildState()
+    const layout = getLayoutState()
+    layout.hideChannelPinned()
+    layout.hideThreadPinned()
+    layout.hideSidePanel()
+    if (layout.mobile) getSearchState().hideSearch()
+    await guild.changeGuildId(message.guildId)
+    if (isThread(message.channelId)) {
+        const parent = guild.categories.flatMap(c => c.channels).find(c => c.threads.some(t => t._id === message.channelId))
+        if (parent && guild.channelId !== parent._id) await guild.changeChannelId(parent._id, 'last')
+    } else {
+        await guild.changeThreadId(null, null)
+    }
+    await guild.comboSetGuildChannelMessage(message.guildId, message.channelId, message._id)
+    await guild.pushState()
+}
+
+export function onMessageRightClick(e: MouseEvent, message: Message) {
+    const target = e.target instanceof Element ? e.target : null
+    const row = target?.closest('.message[data-id]')
+    const selection = window.getSelection()
+    const items: MenuItem[] = []
+    if (selection && !selection.isCollapsed && row?.contains(selection.anchorNode) && row.contains(selection.focusNode)) {
+        items.push(copyItem('Copy Selection', selection.toString()))
+    }
+    const anchor = target?.closest<HTMLAnchorElement>('a[href]')
+    if (anchor && /^https?:$/.test(anchor.protocol)) {
+        items.push(copyItem('Copy Link', anchor.href), {name: 'Open Link', icon: 'link', action: () => window.open(anchor.href, '_blank', 'noopener,noreferrer')})
+    }
+    if (target instanceof HTMLImageElement && !target.closest('.message-reaction') && /^https?:/.test(target.src)) {
+        const src = target.src
+        items.push(copyItem('Copy Image Link', src), {name: 'Open Image', icon: 'link', action: () => window.open(src, '_blank', 'noopener,noreferrer')})
+    }
+    const text = message.content[0]?.content
+    if (text) items.push(copyItem('Copy Text', text, true))
+    const reaction = target?.closest<HTMLElement>('.message-reaction') ?? row?.querySelector<HTMLElement>('.message-reaction')
+    if (reaction) items.push({name: 'View Reactions', action: () => reaction.click()})
+    const saved = archive.bookmarks.some(item => item.id === message._id)
+    items.push({name: saved ? 'Remove Bookmark' : 'Save Message', icon: 'saved', action: () => toggleBookmark(message)})
+    if (row?.classList.contains('jumpable')) items.push({name: 'Jump to Message', action: () => jumpToMessage(message)})
+    const url = discordLink(message.guildId, message.channelId, message._id)
+    items.push(copyItem('Copy Message Link', url, true), openDiscord(url), copyItem('Copy Message ID', BigInt(message._id).toString(), true))
+    showMenu(e, items)
 }

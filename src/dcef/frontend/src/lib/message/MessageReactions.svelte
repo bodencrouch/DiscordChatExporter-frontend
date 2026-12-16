@@ -15,7 +15,7 @@
 <div class="message-reactions">
     {#each reactions as reaction}
         {@const emojiUsers = reaction?.users?.map(user => user._id) ?? []}
-        <div class="message-reaction" class:me={emojiUsers.includes($currentUserId)} title=":{reaction.emoji.name}:" on:click={()=>reactionsModal.viewReactions(reaction)}>
+        <button class="message-reaction" aria-label={"View reactions for " + reaction.emoji.name} class:me={emojiUsers.includes($currentUserId)} title=":{reaction.emoji.name}:" on:click={()=>reactionsModal.viewReactions(reaction)}>
             <img
                 src={checkUrl(reaction.emoji?.image)}
                 alt="Avatar"
@@ -23,7 +23,7 @@
                 height="100%"
             />
             <span class="message-reaction-count">{reaction.count}</span>
-        </div>
+        </button>
     {/each}
 </div>
 

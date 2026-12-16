@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { tick } from "svelte"
+    import { channelMenu } from "./menuchannels/channelMenu"
     import { archive } from '../js/stores/archive.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import { getGuildState } from "../js/stores/guildState.svelte";
@@ -18,8 +20,10 @@
     let showSearchBar = $derived(!searchState.searchManuallyHidden && layoutState.mobile)
 
 
-    function showSearch() {
+    async function showSearch() {
         searchState.showSearch()
+        await tick()
+        document.querySelector<HTMLInputElement>('.searchinput-wrapper input')?.focus()
     }
 
     function hideSearch() {
@@ -33,13 +37,13 @@
     {#if !(layoutState.searchshown && layoutState.mobile)}
         <div class="channel-name">
             {#if layoutState.mobile}
-                <button class="hamburger-icon" onclick={layoutState.toggleSidePanel}>
+                <button aria-label="Toggle channel list" class="hamburger-icon" onclick={layoutState.toggleSidePanel}>
                     <Icon name="other/hamburger" width={20} />
                 </button>
             {/if}
             {#if guildState.channel?.name}
                 <ChannelIcon channel={guildState.channel} width={20} />
-                <button class="name" title="Channel details and threads" onclick={() => archive.panel = 'details'}>{guildState.channel.name}</button>
+                <button data-context oncontextmenu={e => guildState.channel && channelMenu(e, guildState.channel)} class="name" title="Channel details and threads" onclick={() => archive.panel = 'details'}>{guildState.channel.name}</button>
                 {#if guildState.channel.topic && !layoutState.mobile}
                     <button class="topic" onclick={() => archive.panel = 'details'}>{guildState.channel.topic}</button>
                 {/if}
@@ -56,7 +60,7 @@
             {/if}
             <button class="icon" title="Saved messages" onclick={() => archive.panel = 'saved'}><ArchiveIcon name="saved" /></button>
             {#if guildState.channelId}
-                <div class="pin-wrapper">
+                <div class="pin-wrapper channel-pins">
                     <button title="Pinned messages" class="pin-btn icon" class:active={layoutState.channelpinnedshown} onclick={layoutState.toggleChannelPinned}>
                         <Icon name="systemmessage/pinned" width={22} />
                     </button>
@@ -70,7 +74,7 @@
                 </div>
             {/if}
             {#if layoutState.mobile}
-                <button class="icon" onclick={showSearch}>
+                <button aria-label="Search messages" class="icon" onclick={showSearch}>
                     <Icon name="other/magnifying-glass" width={24} />
                 </button>
             {:else}
@@ -87,7 +91,7 @@
 {/if}
 {#if showSearchBar}
     <div class="searchbar">
-        <button class="icon icon-back" onclick={hideSearch}>
+        <button aria-label="Close search" class="icon icon-back" onclick={hideSearch}>
             <Icon name="systemmessage/leave" width={24} />
         </button>
         <div class="searchinput">

@@ -13,6 +13,8 @@ USER = '000001100000000000000004'
 BASE = os.getenv('DCEF_URL', 'http://127.0.0.1:5068')
 FORUM = '000001100000000000000005'
 POST = '000001100000000000000006'
+DM = '000001100000000000000007'
+HOME = '0' * 24
 channels = [
     dict(_id=FORUM, type='GuildForum', name='reading-list', categoryId='1', category='Community',
          topic='Recommendations', msg_count=0, guildId=SERVER),
@@ -51,9 +53,12 @@ def api(route):
         return route.fulfill(content_type='image/svg+xml', body=svg)
     if '/portrait/' in url.path:
         return portrait(int(url.path[-1]))
+    guild = params.get('guild_id', [SERVER])[0]
+    if guild == HOME and url.path.endswith('/channels'):
+        return route.fulfill(json=[dict(_id=DM, type='DirectTextChat', name='Avery', guildId=HOME, msg_count=8)])
     messages = [
         dict(_id=str(1300000000000000000 + i * 2000000000000).zfill(24), type='Default',
-             guildId=SERVER, channelId=channel, channelName='general', timestamp=datetime.fromtimestamp(1730014553 + i * 477, timezone.utc).isoformat(),
+             guildId=guild, channelId=channel, channelName='general', timestamp=datetime.fromtimestamp(1730014553 + i * 477, timezone.utc).isoformat(),
              author=dict(_id=authors[i % 4]['id'], nickname=names[i % 4], name=names[i % 4],
                          avatar=dict(path=BASE + '/api/portrait/' + str(i % 4)), color=colors[i % 4]),
              content=[dict(content=body)], attachments=[], embeds=[], reactions=[], stickers=[])
@@ -67,22 +72,122 @@ def api(route):
     }.get(url.path.split('/')[-1], []))
 
 
+def controls(page, width):
+    menu = page.get_by_role('menu', name='Actions')
+    item = lambda label: menu.get_by_role('menuitem', name=label, exact=True)
+    row = page.locator('.channel-wrapper .message[data-id]').last
+    row.click(button='right', position={'x': 6, 'y': 12})
+    expect(item('Copy Message Link')).to_be_visible()
+    bounds = menu.bounding_box()
+    assert 0 <= bounds['x'] <= width - bounds['width']
+    assert 0 <= bounds['y'] <= 780 - bounds['height']
+    page.keyboard.press('End')
+    expect(item('Copy Message ID')).to_be_focused()
+    page.keyboard.press('ArrowDown')
+    expect(item('Copy Text')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(menu).to_have_count(0)
+    expect(row).to_be_focused()
+    page.keyboard.press('Shift+F10')
+    expect(item('Copy Text')).to_be_visible()
+    page.keyboard.press('Enter')
+    expect(menu).to_have_count(0)
+    page.wait_for_function('async text => (await navigator.clipboard.readText()) === text', arg=bodies[-1])
+    body = row.locator('.message-accessories')
+    body.evaluate('(el) => window.getSelection().selectAllChildren(el)')
+    body.click(button='right')
+    expect(item('Copy Selection')).to_be_visible()
+    item('Copy Selection').click()
+    page.wait_for_function('async text => (await navigator.clipboard.readText()).trim() === text', arg=bodies[-1])
+    page.evaluate('window.getSelection().removeAllRanges()')
+    row.locator('.username').click(button='right')
+    expect(item('Copy User ID')).to_be_visible()
+    expect(item('Copy Message ID')).to_have_count(0)
+    item('Profile').click()
+    expect(page.locator('#profile')).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(page.locator('#profile')).to_have_count(0)
+    row.hover()
+    row.get_by_title('Message actions').click()
+    expect(item('Save Message')).to_be_visible()
+    if os.getenv('SCREENSHOTS'):
+        page.screenshot(path=f'{os.environ["SCREENSHOTS"]}/menu-{width}.png')
+    item('Copy Message Link').click()
+    expected = f'https://discord.com/channels/{int(SERVER)}/{int(CHANNEL)}/{int(row.get_attribute("data-id"))}'
+    page.wait_for_function('async text => (await navigator.clipboard.readText()) === text', arg=expected)
+    if width < 800:
+        return
+    page.keyboard.press('Control+/')
+    expect(page.get_by_role('dialog', name='Keyboard shortcuts')).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(page.get_by_role('dialog')).to_have_count(0)
+    category = page.locator('.categories-wrapper .category').first
+    category.click(button='right')
+    item('Collapse Category').click()
+    page.reload()
+    expect(page.locator('.categories-wrapper .category').first).to_have_attribute('aria-expanded', 'false')
+    category.click()
+    for selector, label in [('.guild.selected', 'Copy Server ID'), ('.categories-wrapper .channel.selected', 'Copy Channel Link'), ('.categories-wrapper .thread', 'Copy Thread Link')]:
+        page.locator(selector).first.click(button='right')
+        expect(item(label)).to_be_visible()
+        page.mouse.click(900, 16)
+        expect(menu).to_have_count(0)
+    page.keyboard.press('Control+f')
+    search = page.get_by_placeholder('Search', exact=True)
+    expect(search).to_be_focused()
+    page.keyboard.press('ArrowDown')
+    expect(page.locator('.item.highlighted')).to_have_count(1)
+    page.keyboard.press('Enter')
+    expect(search).to_have_value('from:')
+    page.keyboard.press('Escape')
+    page.keyboard.press('Control+Shift+p')
+    pin = page.locator('.pin-messages .message[data-id]').last
+    pin.click(button='right')
+    item('Jump to Message').click()
+    expect(page.locator('.pin-messages')).to_have_count(0)
+    expect(page.locator('.message.target')).to_have_count(1)
+    page.keyboard.press('Control+Shift+p')
+    expect(page.locator('.pin-messages')).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(page.locator('.pin-messages')).to_have_count(0)
+    page.keyboard.press('Alt+ArrowDown')
+    expect(page).to_have_url(re.compile('channel=' + FORUM))
+    page.locator('.guild-name').click()
+    expect(item('Browse Channels')).to_be_visible()
+    page.keyboard.press('Escape')
+    page.keyboard.press('Control+Alt+ArrowDown')
+    expect(page).to_have_url(re.compile('channel=' + DM))
+    page.locator('.categories-wrapper .channel.selected').click(button='right')
+    item('Copy Channel Link').click()
+    page.wait_for_function('async text => (await navigator.clipboard.readText()) === text', arg=f'https://discord.com/channels/@me/{int(DM)}')
+    page.keyboard.press('Control+Alt+ArrowUp')
+    expect(page).to_have_url(re.compile('channel=' + FORUM))
+    page.keyboard.press('Alt+ArrowUp')
+    expect(page).to_have_url(re.compile('channel=' + CHANNEL))
+    page.reload()
+
+
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=os.getenv('CHROME_BIN'))
     for width in [1280, 390]:
         page = browser.new_page(viewport=dict(width=width, height=780), has_touch=width < 800)
-        page.set_default_timeout(4000)
+        page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+        page.set_default_timeout(6000)
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.route('**/api/**', api)
         page.goto(f'{BASE}/?guild={SERVER}&channel={CHANNEL}&channelmessage=last')
         expect(page.get_by_text('Welcome everyone!').first).to_be_attached()
+        controls(page, width)
         page.get_by_title('Archived authors').click()
         expect(page.locator('aside .author').first).to_be_visible()
         if os.getenv('SCREENSHOTS'):
             page.mouse.move(3, 3)
             page.evaluate('document.fonts.ready')
             page.screenshot(path=f'{os.environ["SCREENSHOTS"]}/{width}.png')
+        page.locator('aside .author').first.click(button='right')
+        expect(page.get_by_role('menuitem', name='Copy User ID')).to_be_visible()
+        page.keyboard.press('Escape')
         page.locator('aside .author').first.click()
         expect(page).to_have_url(re.compile('from_id%3A' + str(int(USER))))
         page.go_back()
@@ -95,9 +200,11 @@ with sync_playwright() as playwright:
         expect(page).to_have_url(re.compile('channelmessage=last'))
         page.locator('.message[data-id]').first.hover()
         more = page.get_by_title('Message actions', exact=True).first
-        if more.is_visible():
-            more.click()
-        page.get_by_title('Save message', exact=True).first.click()
+        if width < 800:
+            more.tap()
+            page.get_by_role('menuitem', name='Save Message').tap()
+        else:
+            page.get_by_title('Save message', exact=True).first.click()
         page.reload()
         page.get_by_title('Saved messages').click()
         page.locator('dialog .destination').click()

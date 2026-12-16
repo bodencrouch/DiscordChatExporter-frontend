@@ -11,7 +11,7 @@
     let apiGuildId = $derived(guildState.guildId ? guildState.guildId : "000000000000000000000000")
 
 	interface MyProps {
-        channelId: string[];
+        channelId: string;
     }
     let { channelId }: MyProps = $props();
 
@@ -38,7 +38,7 @@
             {#if isDateDifferent(previousMessage, message)}
                 <DateSeparator messageId={message._id} />
             {/if}
-            <Message message={message} previousMessage={previousMessage} />
+            <Message {message} {previousMessage} showJump={true} mergeMessages={false} />
         {/if}
     </div>
 {/snippet}
@@ -48,10 +48,6 @@
         <div class="no-pins-wrapper">
             <Icon name="placeholder/no-pins" width={94} height={120} />
             <div class="no-pins-msg">This channel doesn't have any pinned messages... yet.</div>
-        </div>
-        <div class="no-pins-footer">
-            <div class="footer-title">PROTIP:</div>
-            <div class="footer-subtitle">Users with ‘Manage Messages’ permission can pin a message from its context menu.</div>
         </div>
     </div>
 {/snippet}
@@ -64,10 +60,6 @@
         <div class="no-pins-wrapper">
             <Icon name="placeholder/no-pins" width={94} height={120} />
             <div class="no-pins-msg">This channel doesn't have any pinned messages... yet.</div>
-        </div>
-        <div class="no-pins-footer">
-            <div class="footer-title">PROTIP:</div>
-            <div class="footer-subtitle">Users with ‘Manage Messages’ permission can pin a message from its context menu.</div>
         </div>
     </div>
 {:else}

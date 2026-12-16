@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { getViewUserState } from '../viewuser/viewUserState.svelte'
     import Image from '../imagegallery/Image.svelte';
     import { onUserRightClick } from './messageRightClick';
 	export let reactions
@@ -38,7 +39,7 @@
 
                 {#if activeReaction.users}
                     {#each activeReaction.users as user}
-                        <div class="reaction-user" on:contextmenu|preventDefault|preventDefault={e=>onUserRightClick(e, user)}>
+                        <div class="reaction-user" data-context role="button" tabindex="0" on:click={() => { showReactions = false; getViewUserState().setUser(user) }} on:contextmenu|preventDefault={e=>onUserRightClick(e, user)}>
                             <Image
                                 class="global-reaction-user-img"
                                 alt={user.name}

@@ -8,11 +8,12 @@
 </script>
 
 {#if author}
-    <img class="avatar" src={checkUrl(author.avatar)} alt="avatar" on:click on:contextmenu|preventDefault={e=>onUserRightClick(e, author)}  />
+    <img class="avatar" data-context tabindex="0" role="button" src={checkUrl(author.avatar)} alt="avatar" on:click on:contextmenu|preventDefault={e=>onUserRightClick(e, author)}  />
 {/if}
 
 <style>
     .avatar {
+        cursor: pointer;
         width: 40px;
         height: 40px;
         border-radius: 50%;

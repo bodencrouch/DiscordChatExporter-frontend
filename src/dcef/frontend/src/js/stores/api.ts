@@ -153,7 +153,7 @@ function isThreadChannel(channel: Channel) {
     return ['GuildPublicThread', 'GuildPrivateThread', 'GuildNewsThread'].includes(channel.type)
 }
 
-export async function fetchCategoriesChannelsThreads(guildId: string): Promise<Category[]> {
+export async function fetchCategoriesChannelsThreads(guildId: string | null): Promise<Category[]> {
     if (guildId === null) {
         guildId = "000000000000000000000000"
     }

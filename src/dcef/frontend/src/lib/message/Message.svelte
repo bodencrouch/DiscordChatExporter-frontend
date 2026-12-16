@@ -1,5 +1,6 @@
 <script lang="ts">
     import { currentUserId } from "../../js/stores/settingsStore.svelte"
+    import { onMessageRightClick, jumpToMessage } from "./messageRightClick"
     import MessageActions from './MessageActions.svelte'
     import type { Message } from "../../js/interfaces";
     import MessageSystemNotification from "./MessageSystemNotification.svelte";
@@ -8,9 +9,7 @@
     import { snowflakeToDate } from "../../js/time";
     import MessageAutoModerationAction from "./MessageAutoModerationAction.svelte";
     import MesssageSpoilerHandler from "../MesssageSpoilerHandler.svelte";
-    import { getGuildState } from "../../js/stores/guildState.svelte";
     import { getLayoutState } from "../../js/stores/layoutState.svelte";
-    import { getSearchState } from "../search/searchState.svelte";
 
     interface MyProps {
         message: Message;
@@ -160,18 +159,8 @@
         }
     }
 
-    const guildState = getGuildState()
     const layoutState = getLayoutState()
-    const searchState = getSearchState();
 
-
-    async function jumpToMessage(){
-        await guildState.comboSetGuildChannelMessage(message.guildId, message.channelId, message._id)
-        await guildState.pushState()
-        if (layoutState.mobile) {
-            searchState.hideSearch()
-        }
-    }
 
     function printMessageToConsole() {
         console.log(JSON.stringify(message, null, 2))
@@ -183,9 +172,9 @@
 
 <MesssageSpoilerHandler>
 
-    <div class="message" class:mentioned={!!$currentUserId && message.mentions?.some(user => user._id === $currentUserId)} class:jumpable={showJump} class:notgrouped={!messageState.shouldMerge} data-id={message._id} class:ismobile={layoutState.mobile}>
+    <div data-context tabindex="0" role="group" oncontextmenu={e => onMessageRightClick(e, message)} class="message" class:mentioned={!!$currentUserId && message.mentions?.some(user => user._id === $currentUserId)} class:jumpable={showJump} class:notgrouped={!messageState.shouldMerge} data-id={message._id} class:ismobile={layoutState.mobile}>
         {#if !showJump}<MessageActions {message} />{/if}
-        <button class="jump-btn" type="button" onclick={jumpToMessage}>Jump</button>
+        <button class="jump-btn" type="button" onclick={() => jumpToMessage(message)}>Jump</button>
         {#if message.type == "24"}
             <MessageAutoModerationAction message={message} messageState={messageState} />
         {:else if messageState.isSystemNotification}
@@ -244,7 +233,7 @@
             font-weight: 500;
             border-radius: 3px;
         }
-        &:hover .jump-btn {
+        &:hover .jump-btn, &:focus-within .jump-btn {
             display: block;
         }
     }

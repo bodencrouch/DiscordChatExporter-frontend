@@ -36,7 +36,7 @@
 
     let showCalendar = $state(false)
 
-    let selectedSuggestionIndex = $state(-1);
+
 
     // hidden means that the option will be shown only if 2 or more characters of a new word are typed in the search prompt
     const allSearchOptions = [
@@ -228,14 +228,31 @@
         focusInput();
     }
 
-    export function arrowUp() {
-        selectedSuggestionIndex = Math.max(selectedSuggestionIndex - 1, 0);
+    let list: HTMLDivElement
+    let highlighted: HTMLElement | undefined
+    const clearHighlight = () => {
+        highlighted?.classList.remove('highlighted')
+        highlighted = undefined
     }
-    export function arrowDown() {
-        selectedSuggestionIndex = Math.min(selectedSuggestionIndex + 1, searchOptions.length - 1);
+    export function moveSuggestion(direction: number) {
+        const options = Array.from(list.querySelectorAll<HTMLElement>('.item'))
+        if (!options.length) return
+        const current = highlighted ? options.indexOf(highlighted) : -1
+        clearHighlight()
+        const index = current < 0 && direction < 0 ? options.length - 1 : (current + direction + options.length) % options.length
+        highlighted = options[index]
+        highlighted.classList.add('highlighted')
+        highlighted.scrollIntoView({block: 'nearest'})
+    }
+    export function acceptSuggestion() {
+        if (!highlighted || !list.contains(highlighted)) return false
+        const option = highlighted
+        clearHighlight()
+        option.click()
+        return true
     }
     export async function promptChanged() {
-        selectedSuggestionIndex = -1;
+        clearHighlight()
         if (searchState.selection.lastWord.length === 0) {
             dateOptions = []
             hasOptions = []
@@ -367,7 +384,7 @@
     }
 </script>
 
-<div class="autocomplete list" class:visible={visible} class:ismobile={layoutState.mobile}>
+<div bind:this={list} class="autocomplete list" class:visible={visible} class:ismobile={layoutState.mobile}>
     <!-- <div>lastWord: {lastWord}</div>
     <div>isKey: {isKey}</div>
     <div>lastKey: {lastKey}</div>
@@ -394,7 +411,7 @@
                     <div>Message Contains</div>
                 </div>
                 {#each hasOptions as hasOption, i}
-                    <div class="item item-user" class:highlighted={selectedSuggestionIndex === i} onclick={()=>selectFullSuggestion(`has:${hasOption} `)}>
+                    <div class="item item-user" onclick={()=>selectFullSuggestion(`has:${hasOption} `)}>
                         {#if isKey}
                             <span class="key">has:</span>
                         {/if}
@@ -413,7 +430,7 @@
                     <div>From User</div>
                 </div>
                 {#each fromAutoComplete as user, i}
-                    <div class="item item-user" class:highlighted={selectedSuggestionIndex === i} onclick={()=>selectFullSuggestion(`from:${escapeValue(user.key)} `)} title={user.description2}>
+                    <div class="item item-user" onclick={()=>selectFullSuggestion(`from:${escapeValue(user.key)} `)} title={user.description2}>
                         {#if isKey}
                             <span class="key">from:</span>
                         {/if}
@@ -433,7 +450,7 @@
                     <div>Mentions User</div>
                 </div>
                 {#each mentionAutoComplete as user, i}
-                    <div class="item item-user" class:highlighted={selectedSuggestionIndex === i} onclick={()=>selectFullSuggestion(`mentions:${escapeValue(user.key)} `)} title={user.description2}>
+                    <div class="item item-user" onclick={()=>selectFullSuggestion(`mentions:${escapeValue(user.key)} `)} title={user.description2}>
                         {#if isKey}
                             <span class="key">mentions:</span>
                         {/if}
@@ -453,7 +470,7 @@
                     <div>Reaction</div>
                 </div>
                 {#each emojisAutoComplete as emoji, i}
-                    <div class="item item-emoji" class:highlighted={selectedSuggestionIndex === i} onclick={()=>selectFullSuggestion(`reaction:${escapeValue(emoji.key)} `)} title={emoji.description2}>
+                    <div class="item item-emoji" onclick={()=>selectFullSuggestion(`reaction:${escapeValue(emoji.key)} `)} title={emoji.description2}>
                         {#if isKey}
                             <span class="key">reaction:</span>
                         {/if}
@@ -473,7 +490,7 @@
                     <div>In Channel</div>
                 </div>
                 {#each channelAutoComplete as channel, i}
-                    <div class="item item-channel" class:highlighted={selectedSuggestionIndex === i} onclick={()=>selectFullSuggestion(`in:${escapeValue(channel.name)} `)} title={`${channel.msg_count} messages`}>
+                    <div class="item item-channel" onclick={()=>selectFullSuggestion(`in:${escapeValue(channel.name)} `)} title={`${channel.msg_count} messages`}>
                         {#if isKey}
                             <span class="key">in:</span>
                         {/if}
@@ -492,7 +509,7 @@
                     <div>In Thread</div>
                 </div>
                 {#each threadAutoComplete as channel, i}
-                    <div class="item item-channel" class:highlighted={selectedSuggestionIndex === i} onclick={()=>selectFullSuggestion(`in:${escapeValue(channel.name)} `)} title={`${channel.msg_count} messages`}>
+                    <div class="item item-channel" onclick={()=>selectFullSuggestion(`in:${escapeValue(channel.name)} `)} title={`${channel.msg_count} messages`}>
                         {#if isKey}
                             <span class="key">in:</span>
                         {/if}
@@ -511,7 +528,7 @@
                     <div>Files</div>
                 </div>
                 {#each filenameAutoComplete as file, i}
-                    <div class="item item-user" class:highlighted={selectedSuggestionIndex === i} onclick={()=>selectFullSuggestion(`file:${escapeValue(file.key)} `)} title={file.description2}>
+                    <div class="item item-user" onclick={()=>selectFullSuggestion(`file:${escapeValue(file.key)} `)} title={file.description2}>
                         {#if isKey}
                             <span class="key">file:</span>
                         {/if}
@@ -534,7 +551,7 @@
                     </a>
                 </div>
                 {#each searchOptions as filter, i}
-                    <div class="item item-txt" class:highlighted={selectedSuggestionIndex === i} onclick={()=>selectKeySuggestion(filter.key)} title={`${filter.key}: ${filter.value}`}>
+                    <div class="item item-txt" onclick={()=>selectKeySuggestion(filter.key)} title={`${filter.key}: ${filter.value}`}>
                         <span class="key">{filter.key}:</span> <span class="value">{filter.value}</span>
                         <div class="gradient">
                             <div class="icon"><Icon name="other/plus" width={18} /></div>
@@ -546,10 +563,10 @@
         {#if selectBoolean}
             <hr>
             <div class="list-group">
-                <div class="item item-user" class:highlighted={selectedSuggestionIndex === 0} onclick={()=>selectFullSuggestion(`${lastKey}:true `)}>
+                <div class="item item-user" onclick={()=>selectFullSuggestion(`${lastKey}:true `)}>
                     <span class="key">true</span>
                 </div>
-                <div class="item item-user" class:highlighted={selectedSuggestionIndex === 1} onclick={()=>selectFullSuggestion(`${lastKey}:false `)}>
+                <div class="item item-user" onclick={()=>selectFullSuggestion(`${lastKey}:false `)}>
                     <span class="key">false</span>
                 </div>
             </div>
@@ -561,7 +578,7 @@
                     <div>Dates</div>
                 </div>
                 {#each dateOptions as dateOption, i}
-                    <div class="item item-user" class:highlighted={selectedSuggestionIndex === i} onclick={()=>selectFullSuggestion(`before:${dateOption.value} `)}>
+                    <div class="item item-user" onclick={()=>selectFullSuggestion(`before:${dateOption.value} `)}>
                         {#if isKey}
                             <span class="key">before:</span>
                         {/if}
@@ -570,7 +587,7 @@
                             <div class="icon"><Icon name="other/plus" width={18} /></div>
                         </div>
                     </div>
-                    <div class="item item-user" class:highlighted={selectedSuggestionIndex === i} onclick={()=>selectFullSuggestion(`during:${dateOption.value} `)}>
+                    <div class="item item-user" onclick={()=>selectFullSuggestion(`during:${dateOption.value} `)}>
                         {#if isKey}
                             <span class="key">during:</span>
                         {/if}
@@ -579,7 +596,7 @@
                             <div class="icon"><Icon name="other/plus" width={18} /></div>
                         </div>
                     </div>
-                    <div class="item item-user" class:highlighted={selectedSuggestionIndex === i} onclick={()=>selectFullSuggestion(`after:${dateOption.value} `)}>
+                    <div class="item item-user" onclick={()=>selectFullSuggestion(`after:${dateOption.value} `)}>
                         {#if isKey}
                             <span class="key">after:</span>
                         {/if}
@@ -784,7 +801,7 @@
                 }
 
                 &:hover,
-                &.highlighted {
+                &:global(.highlighted) {
                     background-color: #232528;
                     .gradient {
                         background: linear-gradient(90deg, #00000000 0%, #313338dd 70%, #313338 100%);

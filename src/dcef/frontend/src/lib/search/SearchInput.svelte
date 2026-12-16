@@ -34,12 +34,25 @@
     }
 
     async function inputOnKeyDown(event: KeyboardEvent & { currentTarget: EventTarget & HTMLInputElement; }) {
+        if (event.isComposing) return
+        if (event.key === 'Tab' && event.shiftKey) { focused = false; return }
+        if (event.key === 'Escape') {
+            event.preventDefault()
+            blurInput()
+            if (layoutState.mobile) searchState.hideSearch()
+            return
+        }
+        if ((event.key === 'Enter' || event.key === 'Tab') && focused && autocomplete.acceptSuggestion()) {
+            event.preventDefault()
+            return
+        }
+        if (event.key === 'Tab') { focused = false; return }
         if (event.key === 'Enter') {
             let searchTerm = event.currentTarget.value;
             if (domInput) {
                 domInput.blur();
             }
-            await guildState.changeThreadId(null)
+            await guildState.changeThreadId(null, null)
             searchState.setSearchPrompt(searchTerm);
             searchState.search(guildState.guildId);
             searchState.addToSearchHistory(searchTerm)
@@ -47,10 +60,11 @@
             focused = false;
         }
         else if (event.key === 'ArrowDown') {
-            autocomplete.arrowDown()
+            autocomplete.moveSuggestion(1)
 			event.preventDefault();
 		} else if (event.key === 'ArrowUp') {
-			autocomplete.arrowUp()
+			event.preventDefault()
+            autocomplete.moveSuggestion(-1)
 		}
     }
 
@@ -94,7 +108,7 @@
         if (!event.target) {
             return;
         }
-        if (event.target instanceof HTMLElement) {
+        if (event.target instanceof Element) {
             const siw = event.target.closest(".searchinput-wrapper")
             if (!siw) {
                 focused = false;
@@ -120,7 +134,7 @@
         onmouseup={updateSelection}
         onkeyup={inputOnKeyUp}
         type="text"
-        placeholder="Search"
+        aria-label="Search messages" placeholder="Search"
         value={searchPrompt}
         bind:this={domInput}
         oninput={searchPromptChanged}

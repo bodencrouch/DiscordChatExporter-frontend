@@ -13,7 +13,6 @@
 	import MessageReferenced from "./MessageReferenced.svelte";
 	import MessageStickers from "./MessageStickers.svelte";
 	import MessageTimestamp from "./MessageTimestamp.svelte";
-	import { onMessageRightClick } from "./messageRightClick";
 
 	export let message: Message;
 	export let messageState;
@@ -46,7 +45,7 @@
 				<MessageTimestamp channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} />
 			</div>
 		{/if}
-		<div class="message-accessories" on:contextmenu|preventDefault={(e) => onMessageRightClick(e, message)}>
+		<div class="message-accessories">
 			{#if (!messageState.messageContentIsLink || !message.content[0].content.includes("https://tenor.com/view/")) && (!pollMessage || message.content[0].content !== "")}
 				<div><MessageContent {message} /></div>
 			{/if}

@@ -1,9 +1,7 @@
 <script lang="ts">
-    import { copyTextToClipboard } from "../../js/helpers";
+    import { channelMenu } from "./channelMenu"
     import type { Channel } from "../../js/interfaces";
     import { getGuildState } from "../../js/stores/guildState.svelte";
-    import { contextMenuItems } from "../../js/stores/menuStore";
-    import { linkHandler } from "../../js/stores/settingsStore.svelte";
     import { getLayoutState } from "../../js/stores/layoutState.svelte";
 
 
@@ -12,45 +10,15 @@
     export let isLast: boolean
 
 
-    function onThreadRightClick(e, id: string, name: string) {
-		$contextMenuItems = [
-            {
-				"name": `Open thread in discord ${$linkHandler === 'app' ? "app" : "web"}`,
-				"action": () => {
-					window.open(($linkHandler === "app" ? "discord://" : "") + `https://discord.com/channels/${BigInt(guildState.guildId)}/${BigInt(id)}`,'_blank')
-				}
-			},
-			{
-				"name": "Copy thread ID",
-				"action": () => {
-					copyTextToClipboard(BigInt(id))
-				}
-			},
-			{
-				"name": "Copy thread name",
-				"action": () => {
-					copyTextToClipboard(name)
-				}
-			}
-		]
-	}
-
     async function changeThread(guildId: string, channelId: string, threadId: string) {
         await guildState.changeGuildId(guildId)
-        let changed = false
         if (guildState.channelId !== channelId) {
             await guildState.changeChannelId(channelId, "last")
-            changed = true
         }
         if (guildState.threadId !== threadId) {
             await guildState.changeThreadId(threadId, "last")
-            changed = true
         }
-        if (changed) {
-            if (layoutState.mobile) {
-                layoutState.hideSidePanel()
-            }
-        }
+        layoutState.hideSidePanel()
         await guildState.pushState()
     }
 
@@ -58,7 +26,7 @@
     const layoutState = getLayoutState()
 </script>
 
-<div class="thread" class:selected={thread._id == guildState.threadId} on:click={()=>changeThread(thread.guildId, parentChannelId, thread._id)} on:contextmenu|preventDefault={(e) => onThreadRightClick(e, thread._id, thread.name)}>
+<div data-context role="button" tabindex="0" class="thread" class:selected={thread._id == guildState.threadId} on:click={()=>changeThread(thread.guildId, parentChannelId, thread._id)} on:contextmenu|preventDefault={(e) => channelMenu(e, thread, true)}>
     <div class="thread-icon">
         {#if isLast}
             <svg class="up" width="12" height="11" viewBox="0 0 12 11" fill="none" aria-hidden="true">

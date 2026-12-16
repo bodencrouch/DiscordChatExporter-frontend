@@ -15,7 +15,7 @@
         {#if guildState.categories.length === 0}
             <div class="error">No channels found</div>
         {/if}
-        {#each guildState.categories as category}
+        {#each guildState.categories as category (JSON.stringify([guildState.guildId, category._id]))}
             <MenuCategory category={category} />
         {/each}
     </div>

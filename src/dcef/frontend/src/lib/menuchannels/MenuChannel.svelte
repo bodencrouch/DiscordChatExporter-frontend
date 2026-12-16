@@ -1,16 +1,14 @@
 <script lang="ts">
+    import { channelMenu } from "./channelMenu"
     import MenuThread from "./MenuThread.svelte";
-    import { copyTextToClipboard } from "../../js/helpers";
-    import { contextMenuItems } from "../../js/stores/menuStore";
     import type { Channel } from "../../js/interfaces";
     import { getGuildState } from "../../js/stores/guildState.svelte";
-    import { linkHandler } from "../../js/stores/settingsStore.svelte";
     import ChannelIcon from "./ChannelIcon.svelte";
     import { getLayoutState } from "../../js/stores/layoutState.svelte";
 
 
     interface MyProps {
-        channel: Channel;
+        channel: Channel & { threads: Channel[] };
     }
     let { channel }: MyProps = $props();
 
@@ -20,16 +18,15 @@
 
 
     async function toggle() {
-        isOpen = !isOpen
-        if (isOpen) {
-            if (guildState.channelId !== channel._id) {
-                await guildState.changeChannelId(channel._id, "last")
-                if (layoutState.mobile) {
-                    layoutState.hideSidePanel()
-                }
-            }
-            await guildState.pushState()
+        if (guildState.channelId !== channel._id) {
+            await guildState.changeChannelId(channel._id, 'last')
+        } else if (guildState.threadId) {
+            await guildState.changeThreadId(null, null)
+        } else if (!layoutState.mobile) {
+            isOpen = !isOpen
         }
+        layoutState.hideSidePanel()
+        await guildState.pushState()
     }
 
     $effect(() => {
@@ -41,31 +38,9 @@
         }
     })
 
-    function onChannelRightClick(e, id: string, name: string) {
-		$contextMenuItems = [
-            {
-				"name": `Open channel in discord ${$linkHandler === 'app' ? "app" : "web"}`,
-				"action": () => {
-					window.open(($linkHandler === "app" ? "discord://" : "") + `https://discord.com/channels/${BigInt(guildState.guildId)}/${BigInt(id)}`,'_blank')
-				}
-			},
-			{
-				"name": "Copy channel ID",
-				"action": () => {
-					copyTextToClipboard(BigInt(id))
-				}
-			},
-			{
-				"name": "Copy channel name",
-				"action": () => {
-					copyTextToClipboard(name)
-				}
-			}
-		]
-	}
 </script>
 
-<div class="channel" class:selected={guildState.channelId == channel._id} on:click={toggle} on:contextmenu|preventDefault={(e) => onChannelRightClick(e, channel._id, channel.name)}>
+<div data-context role="button" tabindex="0" class="channel" class:selected={guildState.channelId == channel._id} on:click={toggle} on:contextmenu|preventDefault={(e) => channelMenu(e, channel)}>
     <div class="channel-icon">
         {#if channel.type === 'DirectTextChat' || channel.type === 'DirectGroupTextChat'}
             <span class="initial">{channel.name.slice(0, 1).toUpperCase()}</span>

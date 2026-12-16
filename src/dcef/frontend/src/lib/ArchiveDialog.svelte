@@ -61,8 +61,8 @@
     async function jump(item: Destination) {
         close()
         search.hideSearch()
-        await guild.changeGuildId(item.guild)
         if (item.channel) {
+            await guild.changeGuildId(item.guild)
             const parent = guild.categories.flatMap(c => c.channels).find(c =>
                 c._id === item.channel || c.threads.some(t => t._id === item.channel))
             if (!parent) {
@@ -76,7 +76,7 @@
             if (thread) await guild.changeThreadId(item.channel, item.id || 'last')
             layout.hideSidePanel()
         } else {
-            layout.showSidePanel()
+            return guild.selectServer(item.guild)
         }
         await guild.pushState()
     }

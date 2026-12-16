@@ -28,6 +28,28 @@ Open [the local viewer](http://127.0.0.1:21011/) after import finishes. The repo
 - Hover over a message or tap **•••** to copy its text, copy its Discord link or save its location. The bookmark icon in the header opens saved messages. The browser stores IDs, author and channel names, and timestamps locally. Remove bookmarks on shared devices.
 - Use **Oldest**, **Latest** or a date to move through channel and thread history. Date jumps use local midnight and show nearby messages when that day is empty.
 
+## Controls
+
+Right-click a message, author, channel, category, thread, forum post or server to see its available actions. On touchscreens, tap **•••** on a message. The Discord links open the original content only if you still have access. Saving a message creates a local bookmark and leaves the original pins unchanged.
+
+Press **Ctrl + /** or choose **Keyboard Shortcuts** from the server name menu to see the controls. Use **⌘** in place of **Ctrl** on macOS. Some browser and operating system shortcuts may take precedence.
+
+| Action | Keys |
+| --- | --- |
+| Open the focused item's menu | Shift + F10 or Menu |
+| Navigate a menu | ↑, ↓, Home, End |
+| Choose an action or dismiss the menu | Enter or Esc |
+| Move between channels | Alt + ↑ or ↓ |
+| Move between servers and DMs | Ctrl + Alt + ↑ or ↓ |
+| Focus search | Ctrl + F |
+| Select a search suggestion | ↑ or ↓, then Enter or Tab |
+| Toggle pinned messages | Ctrl + Shift + P |
+| Toggle archived authors | Ctrl + U |
+| Open settings | Ctrl + , |
+| Browse images | ← or → |
+
+The viewer remembers your last channel per server until the page reloads. Esc closes the active overlay first. Live Discord actions such as sending messages, moderating users or changing server settings are unavailable in an export.
+
 ## Browser checks
 
 Run `npm ci && npm run build` in `src/dcef/frontend`. From the repository root, run `python3 -m http.server 5068 --bind 127.0.0.1 --directory src/_temp/frontend`. In a second terminal with Python Playwright and Chromium installed, run `python3 tests/archive_ui.py`. Set `CHROME_BIN` to use a local Chrome executable. The tests use synthetic API responses at desktop and phone widths.

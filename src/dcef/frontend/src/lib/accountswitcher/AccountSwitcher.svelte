@@ -16,9 +16,9 @@
     <div style="flex: 1; min-width: 0;">
         <AutocompleteUser photo={$currentUserPhoto} name1={$currentUserName1} name2={$currentUserName2} on:click={() => showUserSelectionModal = true}/>
     </div>
-    <div id="settings" on:click={layoutState.showSettings}>
+    <button title="User Settings" id="settings" on:click={layoutState.showSettings}>
         <Icon name="other/settings" width={20} />
-    </div>
+    </button>
 </div>
 <UserSelectionModal bind:showModal={showUserSelectionModal} guildId={guildState.guildId}/>
 

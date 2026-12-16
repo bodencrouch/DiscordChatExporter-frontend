@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { channelMenu } from "./menuchannels/channelMenu"
     import type { Channel } from '../js/interfaces'
     import { getGuildState } from '../js/stores/guildState.svelte'
     import { getLayoutState } from '../js/stores/layoutState.svelte'
@@ -23,7 +24,7 @@
         <button onclick={() => recent = !recent}>{recent ? 'Newest first' : 'Most messages'} ↕</button>
     </div>
     {#each matches as post (post._id)}
-        <button class="post" class:selected={guild.threadId === post._id} onclick={() => openPost(post._id)}>
+        <button data-context oncontextmenu={e => channelMenu(e, post, true)} class="post" class:selected={guild.threadId === post._id} onclick={() => openPost(post._id)}>
             {post.name}<small>{post.msg_count.toLocaleString()} messages</small>
         </button>
     {:else}

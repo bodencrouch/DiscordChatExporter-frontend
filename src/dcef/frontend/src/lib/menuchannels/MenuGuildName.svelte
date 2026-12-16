@@ -1,19 +1,31 @@
 <script lang="ts">
-    import { getGuildState } from "../../js/stores/guildState.svelte";
+    import { getGuildState } from "../../js/stores/guildState.svelte"
+    import { archive } from "../../js/stores/archive.svelte"
+    import { showMenu, copyItem, discordLink, type MenuItem } from "../../js/stores/menuStore"
+    import Icon from "../icons/Icon.svelte"
+
     const guildState = getGuildState()
+    function open(e: MouseEvent) {
+        const items: MenuItem[] = [
+            {name: 'Browse Channels', icon: 'search', action: () => archive.panel = 'switch'},
+            {name: 'Saved Messages', icon: 'saved', action: () => archive.panel = 'saved'},
+            {name: 'Keyboard Shortcuts', icon: 'info', action: () => archive.panel = 'shortcuts'}
+        ]
+        if (guildState.guildId) {
+            items.push(copyItem('Copy Server Link', discordLink(guildState.guildId), true),
+                copyItem('Copy Server ID', BigInt(guildState.guildId).toString()))
+        }
+        showMenu(e, items)
+    }
 </script>
 
-<div class="guild-name">{guildState.guild?.name ?? "Direct Messages"}</div>
+<button data-context class="guild-name" aria-haspopup="menu" on:click={open} on:contextmenu={open}>
+    <span>{guildState.guild?.name ?? "Direct Messages"}</span>
+    <Icon name="other/dropdown" width={17} />
+</button>
 
 <style>
-    .guild-name {
-        padding: 13px 14px 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; flex: none;
-        height: 47px;
-        font-weight: 600;
-        font-size: 16px;
-        top: 0;
-        background-color: var(--panel-channels-bg);
-        border-bottom: 1px solid var(--edge);
-        margin-bottom: 10px;
-    }
+    .guild-name { padding: 0 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; height: 46px; font-weight: 600; font-size: 16px; border-bottom: 1px solid var(--edge); margin-bottom: 10px; cursor: pointer; }
+    span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    button:hover { background: var(--hover); }
 </style>

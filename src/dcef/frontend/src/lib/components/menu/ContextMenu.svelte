@@ -1,48 +1,30 @@
-<script>
-	import Menu from './Menu.svelte';
-    import { contextMenuItems } from '../../../js/stores/menuStore';
+<script lang="ts">
+    import { onMount } from 'svelte'
+    import { contextMenu } from '../../../js/stores/menuStore'
+    import Menu from './Menu.svelte'
 
-	function closeMenu() {
-		$contextMenuItems = [];
-	}
+    // Keyboard invocation also works on browsers without a native Shift+F10 event.
+    function keyboard(event: KeyboardEvent) {
+        if ($contextMenu || event.defaultPrevented || !(event.target instanceof HTMLElement)) return
+        const target = event.target.closest<HTMLElement>('[data-context]')
+        if (!target || event.target.closest('input, textarea, [contenteditable=true]')) return
+        if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+            event.preventDefault()
+            target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+        } else if (event.target === target && target.matches('[role=button]') && ['Enter', ' '].includes(event.key)) {
+            event.preventDefault()
+            target.click()
+        }
+    }
 
-	function onClick(item) {
-		closeMenu()
-		item.action()
-	}
+    onMount(() => {
+        document.addEventListener('keydown', keyboard)
+        return () => document.removeEventListener('keydown', keyboard)
+    })
 </script>
 
-{#key $contextMenuItems}
-	{#if $contextMenuItems.length > 0}
-		<Menu on:click={closeMenu} on:clickoutside={closeMenu}>
-			{#each $contextMenuItems as item}
-				<div on:click={()=>onClick(item)} class="menu-option">
-					{item.name}
-				</div>
-			{/each}
-		</Menu>
-	{/if}
+{#key $contextMenu}
+    {#if $contextMenu}
+        <Menu menu={$contextMenu} />
+    {/if}
 {/key}
-
-
-<style>
-	div {
-		padding: 10px 20px;
-		cursor: default;
-		font-size: 14px;
-		display: flex;
-		align-items: center;
-		grid-gap: 5px;
-        color: #787A7E   ;
-	}
-	div:hover {
-		background: #4752C4;
-        color: white;
-	}
-	/* div.disabled {
-		color: #0006;
-	}
-	div.disabled:hover {
-		background: white;
-	} */
-</style>

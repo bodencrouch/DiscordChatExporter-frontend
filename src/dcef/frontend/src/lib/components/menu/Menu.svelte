@@ -1,51 +1,91 @@
 <script lang="ts">
-	import { onMount, setContext, createEventDispatcher } from 'svelte';
-	import { fade } from 'svelte/transition';
-    import { position } from '../../../js/stores/menuStore';
+    import { onMount } from 'svelte'
+    import { contextMenu, type MenuItem } from '../../../js/stores/menuStore'
+    import ArchiveIcon from '../../ArchiveIcon.svelte'
 
-	const key = {};
-    let x = $position.x;
-    let y = $position.y;
+    export let menu: { items: MenuItem[], x: number, y: number, trigger: HTMLElement | null }
+    let root: HTMLDivElement
+    let active = 0
+    const trigger = menu.trigger
 
-	// whenever x and y is changed, restrict box to be within bounds
-	$: (() => {
-		if (!menuEl) return;
+    function close(restore = false) {
+        contextMenu.set(null)
+        if (restore && trigger?.isConnected) trigger.focus({preventScroll: true})
+    }
 
-		const rect = menuEl.getBoundingClientRect();
-		x = Math.min(window.innerWidth - rect.width, x);
-		if (y > window.innerHeight - rect.height) y -= rect.height;
-	})(x, y);
+    function choose(item: MenuItem) {
+        close(true)
+        item.action()
+    }
 
-	const dispatch = createEventDispatcher();
+    function move(index: number) {
+        active = (index + menu.items.length) % menu.items.length
+        root.querySelectorAll('button')[active].focus({preventScroll: true})
+        root.querySelectorAll('button')[active].scrollIntoView({block: 'nearest'})
+    }
 
-	setContext(key, {
-		dispatchClick: () => dispatch('click')
-	});
-
-	let menuEl: HTMLElement;
-	function onPageClick(e) {
-        if (e.target.classList.contains("menu-option")) {
-            dispatch('clickoutside');
+    function keyboard(e: KeyboardEvent) {
+        if (e.ctrlKey || e.metaKey || e.altKey) {
+            close(true)
+            return
         }
-        else {
-		    dispatch('clickoutside');
+        if (e.key === 'Escape' || e.key === 'Tab') close(true)
+        else if (e.key === 'ArrowDown') move(active + 1)
+        else if (e.key === 'ArrowUp') move(active - 1)
+        else if (e.key === 'Home') move(0)
+        else if (e.key === 'End') move(menu.items.length - 1)
+        else if (e.key === 'Enter' || e.key === ' ') choose(menu.items[active])
+        else return
+        e.preventDefault()
+        e.stopImmediatePropagation()
+    }
+
+    function outside(event: Event) {
+        if (event.target instanceof Element && event.target.closest('.scrim')) return
+        if (!event.composedPath().includes(root)) close()
+    }
+
+    onMount(() => {
+        const {width, height} = root.getBoundingClientRect()
+        const x = menu.x + width + 6 > innerWidth ? menu.x - width : menu.x
+        const y = menu.y + height + 6 > innerHeight ? menu.y - height : menu.y
+        root.style.left = Math.max(6, Math.min(x, innerWidth - width - 6)) + 'px'
+        root.style.top = Math.max(6, Math.min(y, innerHeight - height - 6)) + 'px'
+        root.querySelector('button')?.focus({preventScroll: true})
+        const controller = new AbortController()
+        const options = { capture: true, signal: controller.signal }
+        window.addEventListener('keydown', keyboard, options)
+        for (const type of ['pointerdown', 'wheel', 'touchmove', 'contextmenu', 'resize', 'popstate']) {
+            window.addEventListener(type, outside, options)
         }
-	}
+        window.addEventListener('blur', () => close(), {signal: controller.signal})
+        return () => controller.abort()
+    })
 </script>
 
-<style>
-	div {
-		position: absolute;
-		display: grid;
-		border: 1px solid #0003;
-		box-shadow: 2px 2px 5px 0px #0002;
-		background: #18191C;
-		z-index: 99999;
-	}
-</style>
-
-<svelte:body on:click={onPageClick} />
-
-<div transition:fade={{ duration: 100 }} bind:this={menuEl} style="top: {y}px; left: {x}px;">
-	<slot />
+<button class="scrim" tabindex="-1" aria-label="Dismiss actions" on:click|stopPropagation={() => close(true)}></button>
+<div class="context" tabindex="-1" role="menu" aria-label="Actions" bind:this={root} on:contextmenu|preventDefault>
+    {#each menu.items as item, i}
+        {#if item.divider && i > 0}<hr />{/if}
+        <button role="menuitem" tabindex={active === i ? 0 : -1} class:active={active === i}
+            on:pointermove={() => { if (active !== i) move(i) }}
+            on:click|stopPropagation={() => choose(item)}>
+            {item.name}
+            {#if item.icon}<ArchiveIcon name={item.icon} size={17} />{/if}
+        </button>
+    {/each}
 </div>
+
+<style>
+    .scrim { display: none; }
+    .context { position: fixed; left: 0; top: 0; width: min(232px, calc(100vw - 12px)); max-height: calc(100dvh - 12px); overflow-y: auto; scrollbar-width: thin; padding: 6px; background: #19191c; border: 1px solid #ffffff1a; border-radius: 10px; box-shadow: 0 8px 24px #0006, 0 2px 6px #0004; z-index: 100000; }
+    button { display: flex; align-items: center; justify-content: space-between; width: 100%; box-sizing: border-box; min-height: 32px; padding: 6px 9px; border-radius: 5px; color: #dbdee1; font-weight: 500; font-size: 14px; cursor: pointer; user-select: none; }
+    button.active { color: white; background: #4752c4; outline: none; }
+    hr { height: 1px; border: 0; background: #ffffff18; margin: 5px 4px; }
+    @media (hover:none) {
+        .scrim { display: block; position: fixed; inset: 0; z-index: 99999; background: #0007; }
+        .context { inset: auto 6px 6px 6px !important; width: auto; max-height: 80dvh; padding: 8px 8px max(8px, env(safe-area-inset-bottom)); border-radius: 16px; box-shadow: 0 4px 24px #0008; }
+        button { min-height: 46px; padding-inline: 14px; font-size: 16px; }
+        button.active:not(:focus-visible) { background: transparent; }
+    }
+</style>

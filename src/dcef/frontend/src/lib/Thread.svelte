@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { channelMenu } from "./menuchannels/channelMenu"
     import HistoryBar from './HistoryBar.svelte'
     import { isDateDifferent } from "../js/helpers";
     import { fetchMessages } from "../js/stores/api";
@@ -13,7 +14,7 @@
     import Message from "./message/Message.svelte";
 
     function destroyThreadView() {
-        guildState.changeThreadId(null)
+        guildState.changeThreadId(null, null)
         guildState.pushState()
     }
 
@@ -52,21 +53,21 @@
     <div class="header-main">
         <div class="thread-name">
             {#if layoutState.mobile}
-                <button class="hamburger-icon" onclick={layoutState.toggleSidePanel}>
+                <button aria-label="Toggle channel list" class="hamburger-icon" onclick={layoutState.toggleSidePanel}>
                     <Icon name="other/hamburger" width={20} />
                 </button>
             {/if}
             {#if guildState.thread?.name}
-                <ChannelIcon channel={guildState.thread} width={20} /><span>{guildState.thread.name}</span>
+                <ChannelIcon channel={guildState.thread} width={20} /><button data-context oncontextmenu={e => guildState.thread && channelMenu(e, guildState.thread, true)} onclick={e => guildState.thread && channelMenu(e, guildState.thread, true)}>{guildState.thread.name}</button>
             {:else}
                 <span>Select a thread</span>
             {/if}
         </div>
-        <div class="pin-wrapper">
-            <div class="pin-btn" class:active={layoutState.threadpinnedshown} onclick={layoutState.toggleThreadPinned}>
+        <div class="pin-wrapper thread-pins">
+            <button aria-label="Pinned thread messages" class="pin-btn" class:active={layoutState.threadpinnedshown} onclick={layoutState.toggleThreadPinned}>
                 <Icon name="systemmessage/pinned" width={24} />
-            </div>
-            {#if layoutState.threadpinnedshown}
+            </button>
+            {#if layoutState.threadpinnedshown && guildState.threadId}
                 <div class="pin-messages">
                     {#key guildState.threadMessageId}
                         <Pinned channelId={guildState.threadId} />
@@ -74,9 +75,9 @@
                 </div>
             {/if}
         </div>
-        <div onclick={destroyThreadView} style="cursor:pointer; display: grid; place-items: center;">
+        <button aria-label="Close thread" onclick={destroyThreadView} style="cursor:pointer; display: grid; place-items: center;">
             <Icon name="modal/x" width={24} />
-        </div>
+        </button>
     </div>
     <div class="thread">
         <!-- TODO: support change of threadMessageId without rerender -->
@@ -161,7 +162,7 @@
         font-weight: 600;
         color: #F2F3F5;
         flex: 1; min-width: 0;
-        span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+        button { cursor: pointer; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
     }
 
     .thread {

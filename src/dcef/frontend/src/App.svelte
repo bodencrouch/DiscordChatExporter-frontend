@@ -1,20 +1,103 @@
 <script lang="ts">
+    import Shortcuts from './lib/Shortcuts.svelte'
     import ArchiveDialog from './lib/ArchiveDialog.svelte'
     import Authors from './lib/Authors.svelte'
     import { archive } from './js/stores/archive.svelte'
 
-    function shortcut(event: KeyboardEvent) {
-        if (layoutState.settingsshown || document.querySelector('dialog[open]')) return
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    import { getImagegalleryState } from './lib/imagegallery/imagegalleryState.svelte'
+    import { getViewUserState } from './lib/viewuser/viewUserState.svelte'
+    import { getSearchState } from './lib/search/searchState.svelte'
+    import { contextMenu } from './js/stores/menuStore'
+    import { tick } from 'svelte'
+
+    const gallery = getImagegalleryState()
+    const profile = getViewUserState()
+    const search = getSearchState()
+
+    function outsidePins(event: PointerEvent) {
+        if (!(event.target instanceof Element) || event.target.closest('[role=menu]')) return
+        if (!event.target.closest('.channel-pins')) layoutState.hideChannelPinned()
+        if (!event.target.closest('.thread-pins')) layoutState.hideThreadPinned()
+    }
+
+    async function shortcut(event: KeyboardEvent) {
+        if (event.defaultPrevented || event.isComposing || $contextMenu || archive.panel) return
+        const key = event.key.toLowerCase()
+        const mod = event.ctrlKey || event.metaKey
+        if (gallery.isGalleryShown) {
+            if (key === 'escape') gallery.closeGallery()
+            if (key === 'arrowleft') gallery.previousAsset()
+            if (key === 'arrowright') gallery.nextAsset()
+            return
+        }
+        if (profile.shown) {
+            if (key === 'escape') profile.setUser(null)
+            return
+        }
+        const modal = document.querySelector<HTMLElement>('.gallery-wrapper .gallery-closebtn')
+        if (modal || layoutState.settingsshown) {
+            if (key === 'escape') {
+                if (modal) modal.click()
+                else layoutState.hideSettings()
+            }
+            return
+        }
+        if (mod && key === '/') {
+            event.preventDefault()
+            archive.panel = 'shortcuts'
+        } else if (mod && key === 'k') {
             event.preventDefault()
             archive.panel = 'switch'
-        } else if (event.key === 'Escape') {
-            layoutState.hideChannelPinned()
-            archive.members = false
+        } else if (mod && key === 'f' && !event.shiftKey) {
+            event.preventDefault()
+            layoutState.hideSidePanel()
+            if (layoutState.mobile) {
+                await guildState.changeThreadId(null, null)
+                search.showSearch()
+            }
+            await tick()
+            const input = document.querySelector<HTMLInputElement>('.searchinput-wrapper input')
+            input?.focus()
+            input?.select()
+        } else if (mod && key === ',') {
+            event.preventDefault()
+            layoutState.showSettings()
+        } else if (mod && event.shiftKey && key === 'p') {
+            event.preventDefault()
+            if (guildState.threadId) layoutState.toggleThreadPinned()
+            else if (guildState.channelId) layoutState.toggleChannelPinned()
+        } else if (mod && key === 'u' && !layoutState.threadshown && !layoutState.searchshown) {
+            event.preventDefault()
+            archive.members = !archive.members
+        } else if (key === 'escape') {
+            if (layoutState.threadpinnedshown) layoutState.hideThreadPinned()
+            else if (layoutState.channelpinnedshown) layoutState.hideChannelPinned()
+            else if (archive.members && !layoutState.threadshown && !layoutState.searchshown) archive.members = false
+            else if (layoutState.mobile && layoutState.mobilesidepanelshown) layoutState.hideSidePanel()
+            else if (layoutState.threadshown) {
+                await guildState.changeThreadId(null, null)
+                await guildState.pushState()
+            } else if (layoutState.searchshown || layoutState.mobile) search.hideSearch()
+        } else if (event.altKey && mod && ['arrowup', 'arrowdown'].includes(key)) {
+            event.preventDefault()
+            const servers: (string | null)[] = [null, ...guildState.guilds.map((g: { _id: string }) => g._id).filter((id: string) => !/^0+$/.test(id))]
+            const next = servers.indexOf(guildState.guildId) + (key === 'arrowdown' ? 1 : -1)
+            await guildState.selectServer(servers[(next + servers.length) % servers.length])
+            document.querySelector('.guild.selected')?.scrollIntoView({block: 'nearest'})
+        } else if (event.altKey && !mod && !event.shiftKey && ['arrowup', 'arrowdown'].includes(key)) {
+            const channels = guildState.categories.flatMap(category => category.channels).filter(c => c._id !== '0')
+            if (!channels.length) return
+            event.preventDefault()
+            const index = channels.findIndex(c => c._id === guildState.channelId)
+            const next = key === 'arrowdown' ? index + 1 : (index < 0 ? channels.length : index) - 1
+            await guildState.changeThreadId(null, null)
+            await guildState.changeChannelId(channels[(next + channels.length) % channels.length]._id, 'last')
+            layoutState.hideSidePanel()
+            await guildState.pushState()
+            await tick()
+            document.querySelector('.categories-wrapper .channel.selected')?.scrollIntoView({block: 'nearest'})
         }
     }
-    // this file handles app layout
-    import {throttle} from 'lodash-es';
 
     import MenuCategories from "./lib/menuchannels/MenuCategories.svelte";
     import Guilds from "./lib/Guilds.svelte";
@@ -25,9 +108,8 @@
     import Settings from "./lib/settings/Settings.svelte";
     import ContextMenu from "./lib/components/menu/ContextMenu.svelte";
     import { onMount } from "svelte";
-    import { position } from "./js/stores/menuStore";
     import { font, hideSpoilers, theme } from './js/stores/settingsStore.svelte';
-    import { getGuildState, isChannel } from './js/stores/guildState.svelte';
+    import { getGuildState } from './js/stores/guildState.svelte';
     import { getLayoutState } from './js/stores/layoutState.svelte';
     import ViewUser from './lib/viewuser/ViewUser.svelte';
     import ImageGallery from './lib/imagegallery/ImageGallery.svelte';
@@ -55,13 +137,6 @@
     const guildState = getGuildState()
     const layoutState = getLayoutState()
 
-    /* capture mouse position for right click context menu */
-    function handleMousemove(event) {
-      $position = { x: event.clientX, y: event.clientY };
-    }
-    const handleThrottledMousemove = throttle(handleMousemove, 100, { leading: false, trailing: true });
-
-
     // called from parsed markdown channel and message links
     // window.globalSetGuild = async (guildId: string) => {
     //   await guildState.changeGuildId(guildId)
@@ -82,9 +157,9 @@
     <meta name="description" content="View your JSON DiscordChatExporter exports as if you were using Discord interface"/>
 </svelte:head>
 
-<svelte:window on:keydown={shortcut} />
-{#if archive.panel}<ArchiveDialog />{/if}
-{#if archive.notice}<div role="status" class="toast">{archive.notice}</div>{/if}
+<svelte:window on:keydown={shortcut} on:pointerdown={outsidePins} />
+{#if archive.panel === 'shortcuts'}<Shortcuts />{:else if archive.panel}<ArchiveDialog />{/if}
+{#if archive.notice && !$contextMenu}<div role="status" class="toast">{archive.notice}</div>{/if}
 <ViewUser />
 <ImageGallery />
 
@@ -94,7 +169,6 @@
     class:searchshown={layoutState.searchshown} class:searchhidden={!layoutState.searchshown}
     class:mobilesidepanelshown={layoutState.mobilesidepanelshown} class:mobilesidepanelhidden={!layoutState.mobilesidepanelshown}
     class:threadshown={layoutState.threadshown} class:threadhidden={!layoutState.threadshown}
-    on:mousemove={handleThrottledMousemove}
     >
       <div class="guilds"><Guilds /></div>
       <div class="channels"><MenuCategories /></div>
@@ -137,7 +211,7 @@
   .header-main {
     grid-area: header-main;
   }
-  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); border-radius: 8px; background: #111116; padding: 10px 16px; box-shadow: 0 5px 20px #0006; z-index: 800; }
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); border-radius: 8px; background: #111116; padding: 10px 16px; box-shadow: 0 5px 20px #0006; z-index: 100001; pointer-events: none; }
   .channel {
     display: flex;
     position: relative;

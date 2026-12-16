@@ -21,7 +21,7 @@
 		if (forceSpoiler !== null) {
 			return forceSpoiler
 		}
-		if (asset?.filenameWithoutHash.startsWith('SPOILER')) {
+		if (asset?.filenameWithoutHash?.startsWith('SPOILER')) {
 			return true
 		}
 		return false

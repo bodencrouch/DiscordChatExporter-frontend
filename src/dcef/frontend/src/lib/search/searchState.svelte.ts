@@ -12,6 +12,7 @@ let gotResults = $state(false);
 let searching = $state(false);
 let error = $state("");
 let searchHistory: string[] = $state([]);
+let requestId = 0
 let searchManuallyHidden = $state(true);
 
 if (localStorage.searchHistory) {
@@ -20,17 +21,16 @@ if (localStorage.searchHistory) {
 
 export function getSearchState() {
 
-    function clearSearch() {
-        if (!gotResults) {
-            return;
-        }
+    function clearSearch(push = true) {
+        const hadSearch = !!submittedSearchPrompt
+        requestId++
         searchPrompt = "";
         submittedSearchPrompt = "";
         searchResultsIds = [];
         gotResults = false;
         searching = false;
         error = "";
-        guildState.pushState();
+        if (push && hadSearch) guildState.pushState();
     }
 
     /*
@@ -56,6 +56,7 @@ export function getSearchState() {
         if (submittedSearchPrompt === searchPrompt) {
             return;
         }
+        const request = ++requestId
         submittedSearchPrompt = searchPrompt;
         guildState.pushState();
         searching = true;
@@ -64,16 +65,20 @@ export function getSearchState() {
         console.log("searchState - search", $state.snapshot(submittedSearchPrompt));
 
         try {
-            searchResultsIds = await fetchSearch(guildId, submittedSearchPrompt);
+            const result = await fetchSearch(guildId, submittedSearchPrompt);
+            if (request !== requestId) return
+            searchResultsIds = result
             console.log(`searchState - search - searchResultsIds count ${searchResultsIds.length}`);
         }
         catch (e) {
-            error = "Failed to fetch search results";
+            if (request === requestId) error = "Failed to fetch search results";
         }
         finally {
-            searching = false;
-            gotResults = true;
-            searchManuallyHidden = false;
+            if (request === requestId) {
+                searching = false
+                gotResults = true
+                searchManuallyHidden = false
+            }
         }
     }
 

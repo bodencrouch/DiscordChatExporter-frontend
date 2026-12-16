@@ -2,12 +2,12 @@
     import { checkUrl } from '../js/helpers'
     import { getGuildState } from '../js/stores/guildState.svelte'
     import { archive } from '../js/stores/archive.svelte'
-    import { getSearchState } from './search/searchState.svelte'
+    import { onUserRightClick, searchArchive } from './message/messageRightClick'
+    import type { Asset } from '../js/interfaces'
     import ArchiveIcon from './ArchiveIcon.svelte'
 
-    type AuthorResult = { id: string, key: string, description: string, description2: string, icon: unknown }
+    type AuthorResult = { id: string, key: string, description: string, description2: string, icon: Asset }
     const guild = getGuildState()
-    const search = getSearchState()
     let filter = $state('')
     let authors = $state<AuthorResult[]>([])
     let status = $state('')
@@ -34,12 +34,6 @@
         return () => { clearTimeout(timer); controller.abort() }
     })
 
-    function findMessages(id: string) {
-        archive.members = false
-        search.setSearchPrompt('from_id:' + BigInt(id))
-        search.showSearch()
-        search.search(guild.guildId)
-    }
 </script>
 
 <aside aria-label="Archived authors">
@@ -51,7 +45,9 @@
         <p role="status">{status}</p>
     {:else}
         {#each authors.slice(0, limit) as author (author.id)}
-            <button class="author" title={'Search messages from ' + author.key + ' · ' + author.description} onclick={() => findMessages(author.id)}>
+            <button class="author" data-context oncontextmenu={e => onUserRightClick(e, {
+                _id: author.id, name: author.key, nickname: author.key, avatar: author.icon, color: '', isBot: false
+            })} title={'Search messages from ' + author.key + ' · ' + author.description} onclick={() => searchArchive('from_id:' + BigInt(author.id))}>
                 {#if checkUrl(author.icon)}
                     <img loading="lazy" src={checkUrl(author.icon)} alt="" onerror={e => (e.currentTarget as HTMLImageElement).src = '/favicon.png'} />
                 {:else}
