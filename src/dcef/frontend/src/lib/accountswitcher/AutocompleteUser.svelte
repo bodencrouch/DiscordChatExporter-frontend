@@ -4,13 +4,13 @@
     export let name2: string;
 </script>
 
-<div class="user-switcher" on:click>
-    <img src={photo} alt="" on:error={e => e.target.src = '/favicon.png'} />
+<button class="user-switcher" type="button" on:click>
+    <img src={photo} alt="" on:error={e => (e.currentTarget as HTMLImageElement).src = '/favicon.png'} />
     <div>
         <div class="user-switcher-name1">{name1}</div>
         <div class="user-switcher-name2">{name2}</div>
     </div>
-</div>
+</button>
 
 
 <style>
@@ -23,6 +23,7 @@
 		border-radius: 4px;
 		cursor: pointer;
         overflow: hidden;
+        text-align: left;
 	}
 
 	.user-switcher img {

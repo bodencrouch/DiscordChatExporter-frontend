@@ -7,6 +7,7 @@
     import { getImagegalleryState } from './lib/imagegallery/imagegalleryState.svelte'
     import { getViewUserState } from './lib/viewuser/viewUserState.svelte'
     import { getSearchState } from './lib/search/searchState.svelte'
+    import { copyTextToClipboard } from './js/helpers'
     import { contextMenu } from './js/stores/menuStore'
     import { tick } from 'svelte'
 
@@ -18,6 +19,50 @@
         if (!(event.target instanceof Element) || event.target.closest('[role=menu]')) return
         if (!event.target.closest('.channel-pins')) layoutState.hideChannelPinned()
         if (!event.target.closest('.thread-pins')) layoutState.hideThreadPinned()
+    }
+
+    const navigationItems = '[data-keyboard-item]'
+    function isTextControl(target: EventTarget | null) {
+        return target instanceof Element && Boolean(target.closest('input, textarea, select, [contenteditable=true]'))
+    }
+
+    function jumpSection(direction: number) {
+        const groups = Array.from(document.querySelectorAll<HTMLElement>('[data-keyboard-section]'))
+            .filter(group => group.getClientRects().length && group.querySelector(navigationItems))
+        if (!groups.length) return
+        const current = groups.findIndex(group => group.contains(document.activeElement))
+        const index = current < 0 ? (direction > 0 ? 0 : groups.length - 1)
+            : (current + direction + groups.length) % groups.length
+        const group = groups[index]
+        const items = Array.from(group.querySelectorAll<HTMLElement>(navigationItems))
+            .filter(item => item.closest('[data-keyboard-section]') === group && item.getClientRects().length)
+        const selected = items.find(item => item.classList.contains('selected')) || items[0]
+        selected?.focus()
+    }
+
+    function listKeys(event: KeyboardEvent) {
+        const target = event.target
+        if (!(target instanceof HTMLElement) || !target.matches(navigationItems)) return
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c' && target.matches('.message[data-id]')) {
+            if (window.getSelection()?.toString()) return
+            const content = target.dataset.messageText
+            if (content) {
+                event.preventDefault()
+                copyTextToClipboard(content)
+            }
+            return
+        }
+        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+        const group = target.closest('[data-keyboard-section]')
+        if (!group) return
+        const items = Array.from(group.querySelectorAll<HTMLElement>(navigationItems))
+            .filter(item => item.closest('[data-keyboard-section]') === group && item.getClientRects().length)
+        const next = items[items.indexOf(target) + (event.key === 'ArrowUp' ? -1 : 1)]
+        if (next) {
+            event.preventDefault()
+            next.focus()
+        }
     }
 
     async function shortcut(event: KeyboardEvent) {
@@ -62,13 +107,27 @@
         } else if (mod && key === ',') {
             event.preventDefault()
             layoutState.showSettings()
-        } else if (mod && event.shiftKey && key === 'p') {
+        } else if (mod && !event.altKey && key === 'p') {
             event.preventDefault()
             if (guildState.threadId) layoutState.toggleThreadPinned()
             else if (guildState.channelId) layoutState.toggleChannelPinned()
+        } else if ((mod && key === 'b') || (event.altKey && !mod && key === 'arrowright')) {
+            event.preventDefault()
+            await guildState.returnToPreviousChannel()
         } else if (mod && key === 'u' && !layoutState.threadshown && !layoutState.searchshown) {
             event.preventDefault()
             archive.members = !archive.members
+        } else if (key === 'f6' && !layoutState.mobile) {
+            event.preventDefault()
+            jumpSection(event.shiftKey ? -1 : 1)
+        } else if (!mod && !event.altKey && (key === 'pageup' || key === 'pagedown') && !isTextControl(event.target)) {
+            const focusedScroller = document.activeElement?.closest('.scroll-container')
+            const activePanel = layoutState.searchshown ? '.search-results' : layoutState.threadshown ? 'main > .thread' : 'main > .channel'
+            const scroller = focusedScroller ?? document.querySelector(activePanel + ' .scroll-container')
+            if (scroller) {
+                event.preventDefault()
+                scroller.scrollBy({ top: scroller.clientHeight * (key === 'pageup' ? -0.9 : 0.9) })
+            }
         } else if (key === 'escape') {
             if (layoutState.threadpinnedshown) layoutState.hideThreadPinned()
             else if (layoutState.channelpinnedshown) layoutState.hideChannelPinned()
@@ -96,6 +155,8 @@
             await guildState.pushState()
             await tick()
             document.querySelector('.categories-wrapper .channel.selected')?.scrollIntoView({block: 'nearest'})
+        } else {
+            listKeys(event)
         }
     }
 
@@ -120,7 +181,7 @@
       });
 
       const unsubscribe2 = hideSpoilers.subscribe(value => {
-        document.documentElement.setAttribute('data-hidespoilers', value);
+        document.documentElement.setAttribute('data-hidespoilers', String(value));
       });
 
       const unsubscribe3 = font.subscribe(value => {
@@ -170,17 +231,17 @@
     class:mobilesidepanelshown={layoutState.mobilesidepanelshown} class:mobilesidepanelhidden={!layoutState.mobilesidepanelshown}
     class:threadshown={layoutState.threadshown} class:threadhidden={!layoutState.threadshown}
     >
-      <div class="guilds"><Guilds /></div>
-      <div class="channels"><MenuCategories /></div>
+      <div data-keyboard-section class="guilds"><Guilds /></div>
+      <div data-keyboard-section class="channels"><MenuCategories /></div>
       <div class="header-main"><HeaderMain /></div>
-      <div class="channel">
+      <div data-keyboard-section class="channel">
         <Channel />
         {#if archive.members && !layoutState.searchshown && !layoutState.threadshown}
           {#key guildState.guildId}<Authors />{/key}
         {/if}
       </div>
-      <div class="search-results"><SearchResults /></div>
-      <div class="thread"><Thread /></div>
+      <div data-keyboard-section class="search-results"><SearchResults /></div>
+      <div data-keyboard-section class="thread"><Thread /></div>
     </main>
   <div class="settings" class:settingsshown={layoutState.settingsshown}><Settings /></div>
   <ContextMenu />

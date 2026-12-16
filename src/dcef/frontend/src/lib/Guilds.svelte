@@ -24,7 +24,7 @@
 </script>
 
 <div class="guilds">
-	<div title="Direct Messages" data-context role="button" tabindex="0" class="guild" class:selected={!guildState.guildId} on:click={e => changeGuildId(null)}>
+	<div title="Direct Messages" data-context data-keyboard-item role="button" tabindex="0" class="guild" class:selected={!guildState.guildId} on:click={e => changeGuildId(null)}>
 		<div class="guild-selected-indicator" />
 		<div class="home-guild"><Icon name="dcef/filled" width={30} /></div>
 	</div>
@@ -33,7 +33,7 @@
 	{#if guildState.guilds}
 		{#each guildState.guilds as guild}
 			{#if guild._id !== "000000000000000000000000"}
-				<div title={guild.name} data-context role="button" tabindex="0" class="guild" on:contextmenu|preventDefault={e=>onRightClick(e, guild._id, guild.name)} class:selected={guildState.guildId === guild._id} on:click={e => changeGuildId(guild._id)}>
+				<div title={guild.name} data-context data-keyboard-item role="button" tabindex="0" class="guild" on:contextmenu|preventDefault={e=>onRightClick(e, guild._id, guild.name)} class:selected={guildState.guildId === guild._id} on:click={e => changeGuildId(guild._id)}>
 					<div class="guild-selected-indicator" />
 					<img src={checkUrl(guild.icon)} alt={guild.name} on:error={e => (e.target.src = "/favicon.png")} />
 				</div>

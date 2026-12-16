@@ -3,7 +3,7 @@
     import { archive, toggleBookmark, notify } from '../../js/stores/archive.svelte'
     import { copyTextToClipboard } from '../../js/helpers'
     import { onMessageRightClick } from './messageRightClick'
-    import { discordLink } from '../../js/stores/menuStore'
+    import { archiveMessageLink } from '../../js/stores/guildState.svelte'
     import ArchiveIcon from '../ArchiveIcon.svelte'
     let { message }: {message: Message} = $props()
     let saved = $derived(archive.bookmarks.some(item => item.id === message._id))
@@ -19,7 +19,7 @@
     {#if message.content[0]?.content}
     <button title="Copy message text" onclick={() => copy(message.content[0].content)}><ArchiveIcon name="copy" size={17} /></button>
     {/if}
-    <button title="Copy Discord message link" onclick={() => copy(discordLink(message.guildId, message.channelId, message._id))}><ArchiveIcon name="link" size={17} /></button>
+    <button title="Copy message link" onclick={() => copy(archiveMessageLink(message))}><ArchiveIcon name="link" size={17} /></button>
     <button class="more" title="Message actions" aria-haspopup="menu" onclick={e => onMessageRightClick(e, message)}>•••</button>
 </div>
 

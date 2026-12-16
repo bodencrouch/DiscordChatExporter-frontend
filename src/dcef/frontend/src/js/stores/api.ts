@@ -1,6 +1,6 @@
 import type { Category, Channel } from "../interfaces";
 
-export async function fetchMessages(guildId: string | null, channelId: string, direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit: number = 50) {
+export async function fetchMessages(guildId: string | null, channelId: string | null, direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit: number = 50) {
     if (channelId === null) {
         console.error("api - fetchMessageIds - channelId is null")
         return {
@@ -37,17 +37,13 @@ export async function fetchMessages(guildId: string | null, channelId: string, d
             response = await fetch(`/api/guild/messages?guild_id=${encodeURIComponent(guildId)}&channel_id=${encodeURIComponent(channelId)}&around_page_cursor=${encodeURIComponent(messageId)}&limit=${encodeURIComponent(limit)}`)
         }
 
+        if (!response.ok) throw new Error(`Messages request failed (${response.status})`)
         let retObj = await response.json()
         return retObj
     }
     catch (e) {
         console.error("api - Failed to fetch message ids", e)
-        return {
-            prev_page_cursor: null,
-            messageIds: [],
-            next_page_cursor: null,
-            messages: []
-        }
+        throw e
     }
 }
 
@@ -79,12 +75,13 @@ export async function fetchSearch(guildId: string | null, prompt: string, direct
             response = await fetch(`/api/guild/search?guild_id=${encodeURIComponent(guildId)}&prompt=${encodeURIComponent(prompt)}&around_page_cursor=${encodeURIComponent(messageId)}&limit=${encodeURIComponent(limit)}`)
         }
 
+        if (!response.ok) throw new Error(`Search request failed (${response.status})`)
         let messageIds = await response.json()
         return messageIds
     }
     catch (e) {
         console.error("api - Failed to fetch search", e)
-        return []
+        throw e
     }
 }
 

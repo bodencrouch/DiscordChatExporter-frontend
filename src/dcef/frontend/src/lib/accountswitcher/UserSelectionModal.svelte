@@ -1,20 +1,16 @@
 <script lang="ts">
+    import { onDestroy, tick } from 'svelte';
     import { checkUrl } from '../../js/helpers';
     import { currentUserId, setCurrentUser } from '../../js/stores/settingsStore.svelte';
 	import AutocompleteUser from './AutocompleteUser.svelte';
 
     export let showModal = false;
-    export let guildId: string;
+    export let guildId: string | null;
 
     let searchText = '';
     let inputDom: HTMLInputElement;
 
-    $: if (showModal) {
-        setTimeout(() => {
-            if (inputDom)
-                inputDom.focus()
-        }, 100);
-    }
+    $: if (showModal) tick().then(() => inputDom?.focus());
 
     interface AutocompletedUser {
         name1: string;
@@ -25,46 +21,72 @@
 
     let users: AutocompletedUser[] = []
 
-    async function autocompleteUsers(searchText: string, guildId: string, _: any) {
-        let response = await fetch(`/api/guild/search/autocomplete?guild_id=${encodeURIComponent(guildId)}&key=users&value=${encodeURIComponent(searchText)}`);
-        let json = await response.json();
+    let request: AbortController | undefined;
+    let status = '';
+    let trigger: HTMLElement | undefined;
 
-        let newUsers = [];
-        if ($currentUserId != '' && 'anonymous'.toLowerCase().includes(searchText)) {
-            newUsers.push({
-                name1: "Anonymous",
-                name2: "",
-                photo: "/favicon.png",
-                id: ""
-            })
+    export function restoreFocus(element: HTMLElement) {
+        trigger = element;
+    }
+
+    function close() {
+        showModal = false;
+        trigger?.focus({preventScroll: true});
+    }
+
+    async function updateUsers(open: boolean, search: string, server: string | null, userId: string) {
+        request?.abort();
+        if (!open) return;
+        request = new AbortController();
+        const { signal } = request;
+        status = 'Loading archived authors…';
+        users = [];
+        const normalized = search.trim();
+        const params = new URLSearchParams({
+            guild_id: server || '000000000000000000000000',
+            key: 'users',
+            value: normalized.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        });
+        const options: AutocompletedUser[] = [];
+        if (userId && 'anonymous'.includes(normalized.toLowerCase())) {
+            options.push({ name1: 'Anonymous', name2: '', photo: '/favicon.png', id: '' });
         }
-        for (let user of json) {
-            newUsers.push({
+        try {
+            const response = await fetch('/api/guild/search/autocomplete?' + params, { signal });
+            if (!response.ok) throw new Error('Author search failed');
+            const json = await response.json();
+            if (signal.aborted) return;
+            users = [...options, ...json.map((user: {key: string, description: string, icon: unknown, id: string}) => ({
                 name1: user.key,
                 name2: user.description,
                 photo: checkUrl(user.icon),
                 id: user.id
-            })
+            }))];
+            status = users.length ? '' : 'No matching archived authors';
+        } catch {
+            if (!signal.aborted) {
+                users = options;
+                status = 'Could not load archived authors';
+            }
         }
-        users = newUsers;
-        console.log('users', users);
     }
 
-    $: autocompleteUsers(searchText, guildId, $currentUserId);
+    $: updateUsers(showModal, searchText, guildId, $currentUserId);
+    onDestroy(() => request?.abort());
 
     function selectUser(user: AutocompletedUser) {
         console.log('selected user', user);
         // setCurrentUser(id: string, name1: string, name2: string, photo: string)
         setCurrentUser(user.id, user.name1, user.name2, user.photo);
-        showModal = false;
+        close();
     }
 </script>
 
 
 
 {#if showModal}
-    <div class="gallery-wrapper" on:click={()=>showModal=false}>
-        <div class="gallery-closebtn" on:click={()=>showModal=false}>&times;</div>
+    <div class="gallery-wrapper" on:click={close}>
+        <button aria-label="Close author selector" class="gallery-closebtn" on:click={close}>&times;</button>
         <div id="userselect" on:click|stopPropagation>
             <div id="userselect-inner">
                 <div id="input-wrapper">
@@ -73,8 +95,8 @@
                 {#each users as user}
                     <AutocompleteUser photo={user.photo} name1={user.name1} name2={user.name2} on:click={() => selectUser(user)}/>
                 {/each}
-                {#if users.length == 0}
-                    <div style="padding: 10px; color: #909297;">Select a server first to see available users</div>
+                {#if status}
+                    <div role="status" style="padding: 10px; color: #909297;">{status}</div>
                 {/if}
             </div>
         </div>

@@ -25,12 +25,12 @@ Open [the local viewer](http://127.0.0.1:21011/) after import finishes. The repo
 - Select a channel name to read its topic, find threads or search for images, files, video, links, embeds, sounds and stickers.
 - Open a forum to filter posts by title or sort by creation time and message count. This requires an exported forum and its posts.
 - Open **Archived authors** to find people who posted in the selected archive and search their messages. The export cannot show live presence or a complete membership list.
-- Hover over a message or tap **•••** to copy its text, copy its Discord link or save its location. The bookmark icon in the header opens saved messages. The browser stores IDs, author and channel names, and timestamps locally. Remove bookmarks on shared devices.
+- Hover over a message or tap **•••** to copy its text, copy a link to the archived message or save its location. The bookmark icon in the header opens saved messages. The browser stores IDs, author and channel names, and timestamps locally. Remove bookmarks on shared devices.
 - Use **Oldest**, **Latest** or a date to move through channel and thread history. Date jumps use local midnight and show nearby messages when that day is empty.
 
 ## Controls
 
-Right-click a message, author, channel, category, thread, forum post or server to see its available actions. On touchscreens, tap **•••** on a message. The Discord links open the original content only if you still have access. Saving a message creates a local bookmark and leaves the original pins unchanged.
+Right-click a message, author, channel, category, thread, forum post or server to see its available actions. On touchscreens, press and hold an item or tap **•••** on a message. Copy Message Link and the toolbar link icon point to this DCEF instance. Copy Original Discord Link and Open in Discord point to the source message. Saving a message creates a local bookmark and leaves the original pins unchanged.
 
 Press **Ctrl + /** or choose **Keyboard Shortcuts** from the server name menu to see the controls. Use **⌘** in place of **Ctrl** on macOS. Some browser and operating system shortcuts may take precedence.
 
@@ -43,7 +43,12 @@ Press **Ctrl + /** or choose **Keyboard Shortcuts** from the server name menu to
 | Move between servers and DMs | Ctrl + Alt + ↑ or ↓ |
 | Focus search | Ctrl + F |
 | Select a search suggestion | ↑ or ↓, then Enter or Tab |
-| Toggle pinned messages | Ctrl + Shift + P |
+| Toggle pinned messages | Ctrl + P |
+| Move between sections | F6 or Shift + F6 |
+| Move focus within a list | ↑ or ↓ |
+| Scroll messages | Page Up or Page Down |
+| Return to previous channel | Ctrl + B or Alt + → |
+| Copy a focused message | Ctrl + C |
 | Toggle archived authors | Ctrl + U |
 | Open settings | Ctrl + , |
 | Browse images | ← or → |
@@ -53,6 +58,8 @@ The viewer remembers your last channel per server until the page reloads. Esc cl
 ## Browser checks
 
 Run `npm ci && npm run build` in `src/dcef/frontend`. From the repository root, run `python3 -m http.server 5068 --bind 127.0.0.1 --directory src/_temp/frontend`. In a second terminal with Python Playwright and Chromium installed, run `python3 tests/archive_ui.py`. Set `CHROME_BIN` to use a local Chrome executable. The tests use synthetic API responses at desktop and phone widths.
+
+For a live backend check, start DCEF with the bundled example and run `python3 tests/archive_integration.py`. It uses the import, API and real asset responses without intercepting requests. To test pagination, create a separate export directory with `python3 tests/archive_integration.py --prepare /path/to/test-exports`, start DCEF with that export directory and a fresh cache, then run the test with `DCEF_LONG_FIXTURE=1`. Set `DCEF_URL` if the viewer runs on a different port.
 
 ---
 

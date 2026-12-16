@@ -40,7 +40,7 @@
 
 </script>
 
-<div data-context role="button" tabindex="0" class="channel" class:selected={guildState.channelId == channel._id} on:click={toggle} on:contextmenu|preventDefault={(e) => channelMenu(e, channel)}>
+<div data-context data-keyboard-item role="button" tabindex="0" class="channel" class:selected={guildState.channelId == channel._id} on:click={toggle} on:contextmenu|preventDefault={(e) => channelMenu(e, channel)}>
     <div class="channel-icon">
         {#if channel.type === 'DirectTextChat' || channel.type === 'DirectGroupTextChat'}
             <span class="initial">{channel.name.slice(0, 1).toUpperCase()}</span>

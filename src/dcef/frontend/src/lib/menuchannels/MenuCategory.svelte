@@ -47,7 +47,7 @@
 </script>
 
 
-<div data-context role="button" tabindex="0" aria-expanded={isOpen} class="category" on:click={toggle} on:contextmenu|preventDefault={(e) => onCategoryRightClick(e, category._id, category.name)}>
+<div data-context data-keyboard-item role="button" tabindex="0" aria-expanded={isOpen} class="category" on:click={toggle} on:contextmenu|preventDefault={(e) => onCategoryRightClick(e, category._id, category.name)}>
     <div  class="icon-dropdown {isOpen? '' : 'rotate'}">
 		<Icon name="other/dropdown" width={13} />
 	</div>

@@ -160,3 +160,7 @@ input {
 }
 
 button:focus-visible, input:focus-visible { outline: 2px solid #86b8ff; outline-offset: -2px; }
+
+@media (hover: none) {
+    [data-context] { -webkit-touch-callout: none; }
+}

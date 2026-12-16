@@ -1,0 +1,134 @@
+"""Run against a started DCEF server with a copy of the bundled example imported."""
+import argparse
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+from urllib.parse import urlencode
+from playwright.sync_api import expect, sync_playwright
+
+BASE = os.getenv('DCEF_URL', 'http://127.0.0.1:21011')
+EXAMPLE = 'DiscordChatExporter-frontend'
+EXTENDED = os.getenv('DCEF_LONG_FIXTURE') == '1'
+
+
+def create_fixture(destination):
+    source = Path(__file__).resolve().parents[1] / 'release/exports/example_guild'
+    example = destination / 'example_guild'
+    shutil.copytree(source, example)
+    path = next(example.glob('*.json'))
+    export = json.loads(path.read_text())
+    seed = export['messages'][0]
+    start = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    for number in range(1, 121):
+        timestamp = start + timedelta(minutes=10 * number)
+        snowflake = (int(timestamp.timestamp() * 1000) - 1420070400000) << 22
+        message = deepcopy(seed)
+        message.update(id=str(snowflake), timestamp=timestamp.isoformat(),
+                       content=f'Archive replay {number:03d}', isPinned=number == 80)
+        export['messages'].append(message)
+    export['messageCount'] = len(export['messages'])
+    path.write_text(json.dumps(export), encoding='utf-8')
+
+
+def verify(browser, width):
+    page = browser.new_page(viewport={'width': width, 'height': 780}, has_touch=width < 800)
+    chromium = browser.browser_type.name == 'chromium'
+    if chromium:
+        page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+    failures = []
+    page.on('pageerror', lambda error: failures.append(error.stack or str(error)))
+    page.on('response', lambda response: failures.append(f'{response.status} {response.url}')
+            if response.status >= 400 and response.url.startswith(BASE) else None)
+    page.goto(BASE)
+    servers = page.request.get(f'{BASE}/api/guilds').json()
+    guild = next(item for item in servers if item['name'] == 'Example server')
+    channels = page.request.get(f'{BASE}/api/guild/channels', params={'guild_id': guild['_id']}).json()
+    channel = next(item for item in channels if item['name'] == 'general')
+    page.goto(f"{BASE}/?guild={guild['_id']}&channel={channel['_id']}")
+    rows = page.locator('main > .channel .message[data-id]')
+    expect(rows.last).to_be_visible()
+    page.wait_for_function("Array.from(document.querySelectorAll('main > .channel .avatar')).some(img => img.naturalWidth > 0)")
+
+    if EXTENDED:
+        expect(rows.last).to_contain_text('Archive replay 120')
+        expect(rows).to_have_count(50)
+        scroller = page.locator('main > .channel .scroll-container')
+        assert scroller.evaluate('(el) => el.scrollTop > 0')
+        page.keyboard.press('PageUp')
+        page.wait_for_function("(old) => document.querySelector('main > .channel .scroll-container').scrollTop < old",
+                               arg=scroller.evaluate('(el) => el.scrollHeight - el.clientHeight'))
+        for size in [75, 100, 121]:
+            scroller.evaluate('(el) => el.scrollTop = 0')
+            expect(rows).to_have_count(size)
+        expect(rows.nth(1)).to_contain_text('Archive replay 001')
+        page.get_by_role('button', name='Oldest').click()
+        expect(rows.first).to_contain_text(EXAMPLE)
+        expect(rows).to_have_count(50)
+        scroller.evaluate('(el) => el.scrollTop = el.scrollHeight')
+        expect(rows).to_have_count(75)
+        page.get_by_role('button', name='Latest ↓').click()
+        expect(rows.last).to_contain_text('Archive replay 120')
+
+    page.get_by_title('Pinned messages', exact=True).click()
+    pin = page.locator('.pin-messages .message[data-id]').first
+    expect(pin).to_contain_text(EXAMPLE)
+    pin.click(button='right', position={'x': 8, 'y': 8})
+    page.get_by_role('menuitem', name='Jump to Message').click()
+    expect(page.locator('.pin-messages')).to_have_count(0)
+    selected = page.locator('.message.target .message[data-id]')
+    expect(selected).to_contain_text(EXAMPLE)
+
+    selected.focus()
+    page.keyboard.press('Shift+F10')
+    menu = page.get_by_role('menu')
+    expect(menu.get_by_role('menuitem', name='Copy Message Link')).to_be_visible()
+    if chromium:
+        menu.get_by_role('menuitem', name='Copy Message Link').click()
+        message_id = selected.get_attribute('data-id')
+        expected = f'{BASE}/?' + urlencode({
+            'guild': guild['_id'], 'channel': channel['_id'], 'channelmessage': message_id
+        })
+        page.wait_for_function('async expected => (await navigator.clipboard.readText()) === expected', arg=expected)
+        other = page.context.browser.new_page()
+        other.goto(expected)
+        expect(other.locator(f'.message.target [data-id="{message_id}"]')).to_contain_text(EXAMPLE)
+        other.close()
+        page.bring_to_front()
+    else:
+        page.keyboard.press('Escape')
+        expect(selected).to_be_focused()
+    selected.click(button='right', position={'x': 8, 'y': 8})
+    menu.get_by_role('menuitem', name='Save Message').click()
+    page.reload()
+    page.get_by_title('Saved messages', exact=True).click()
+    expect(page.get_by_role('dialog', name='Saved messages')).to_contain_text('Adam')
+    page.keyboard.press('Escape')
+
+    page.get_by_title('Archived authors', exact=True).click()
+    page.locator('aside .author').filter(has_text='Adam').click()
+    expect(page).to_have_url(re.compile('search=from_id%3A'))
+    expect(page.locator('.search-results .message[data-id]').first).to_be_visible()
+    assert not failures, failures
+    page.close()
+    print(f'{browser.browser_type.name} {width}px real server: import, media, pins, menus, bookmarks, author search'
+          + (', clipboard' if chromium else '')
+          + (', bidirectional pagination and history controls' if EXTENDED else ''))
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--prepare', type=Path, metavar='EXPORTS', help='Create an expanded fixture and exit')
+    options = parser.parse_args()
+    if options.prepare:
+        create_fixture(options.prepare)
+        raise SystemExit
+    with sync_playwright() as playwright:
+        browser_type = getattr(playwright, os.getenv('DCEF_BROWSER', 'chromium'))
+        browser = browser_type.launch(executable_path=os.getenv('CHROME_BIN'))
+        for width in (1280, 390):
+            verify(browser, width)
+        browser.close()

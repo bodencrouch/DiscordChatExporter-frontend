@@ -31,7 +31,7 @@
     }
 
     async function fetchMessagesWrapper(direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit: number) {
-        return fetchSearch(apiGuildId, searchState.searchPrompt, direction, messageId, limit)
+        return fetchSearch(apiGuildId, searchState.submittedSearchPrompt, direction, messageId, limit)
     }
 </script>
 
@@ -102,7 +102,6 @@
             <div class="scrollwrapper" class:ismobile={layoutState.mobile}>
                 <InfiniteScroll3
                     fetchMessages={fetchMessagesWrapper}
-                    guildId={apiGuildId}
                     scrollToMessageId={"last"}
                     snippetMessage={renderMessageSnippet2}
                     emptySnippet={emptySnippet}

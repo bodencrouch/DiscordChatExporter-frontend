@@ -26,7 +26,7 @@
     const layoutState = getLayoutState()
 </script>
 
-<div data-context role="button" tabindex="0" class="thread" class:selected={thread._id == guildState.threadId} on:click={()=>changeThread(thread.guildId, parentChannelId, thread._id)} on:contextmenu|preventDefault={(e) => channelMenu(e, thread, true)}>
+<div data-context data-keyboard-item role="button" tabindex="0" class="thread" class:selected={thread._id == guildState.threadId} on:click={()=>changeThread(thread.guildId, parentChannelId, thread._id)} on:contextmenu|preventDefault={(e) => channelMenu(e, thread, true)}>
     <div class="thread-icon">
         {#if isLast}
             <svg class="up" width="12" height="11" viewBox="0 0 12 11" fill="none" aria-hidden="true">

@@ -3,7 +3,7 @@ import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 from playwright.sync_api import sync_playwright, expect
 
 SERVER = '000001100000000000000001'
@@ -72,6 +72,23 @@ def api(route):
     }.get(url.path.split('/')[-1], []))
 
 
+def verify_permalink(page, channel, message_id, guild=SERVER, thread=False):
+    params = {'channel': channel, 'channelmessage': message_id}
+    if guild:
+        params['guild'] = guild
+    link = f'{BASE}/?' + urlencode(params)
+    page.wait_for_function('async link => (await navigator.clipboard.readText()) === link', arg=link)
+    other = page.context.browser.new_page()
+    other.route('**/api/**', api)
+    try:
+        other.goto(link)
+        panel = 'main > .thread' if thread else 'main > .channel'
+        expect(other.locator(f'{panel} .message.target [data-id="{message_id}"]')).to_be_visible()
+    finally:
+        other.close()
+    page.bring_to_front()
+
+
 def controls(page, width):
     menu = page.get_by_role('menu', name='Actions')
     item = lambda label: menu.get_by_role('menuitem', name=label, exact=True)
@@ -113,10 +130,36 @@ def controls(page, width):
     if os.getenv('SCREENSHOTS'):
         page.screenshot(path=f'{os.environ["SCREENSHOTS"]}/menu-{width}.png')
     item('Copy Message Link').click()
-    expected = f'https://discord.com/channels/{int(SERVER)}/{int(CHANNEL)}/{int(row.get_attribute("data-id"))}'
-    page.wait_for_function('async text => (await navigator.clipboard.readText()) === text', arg=expected)
+    message_id = row.get_attribute('data-id')
+    verify_permalink(page, CHANNEL, message_id)
+    row.click(button='right', position={'x': 6, 'y': 12})
+    item('Copy Original Discord Link').click()
+    original = f'https://discord.com/channels/{int(SERVER)}/{int(CHANNEL)}/{int(message_id)}'
+    page.wait_for_function('async text => (await navigator.clipboard.readText()) === text', arg=original)
     if width < 800:
+        client = page.context.new_cdp_session(page)
+        box = row.bounding_box()
+        touch = {'x': box['x'] + 10, 'y': box['y'] + 15}
+        client.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [touch]})
+        expect(item('Copy Message Link')).to_be_visible()
+        client.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+        expect(item('Copy Message Link')).to_be_visible()
+        page.get_by_label('Dismiss actions').tap(position={'x': 10, 'y': 10})
+        expect(menu).to_have_count(0)
+        client.detach()
         return
+    page.locator('.guild.selected').focus()
+    page.keyboard.press('F6')
+    expect(page.locator('.categories-wrapper .channel.selected')).to_be_focused()
+    page.keyboard.press('F6')
+    rows = page.locator('main > .channel .message[data-id]')
+    expect(rows.first).to_be_focused()
+    page.keyboard.press('ArrowDown')
+    expect(rows.nth(1)).to_be_focused()
+    page.keyboard.press('Control+c')
+    page.wait_for_function('async text => (await navigator.clipboard.readText()) === text', arg=bodies[1])
+    page.keyboard.press('Shift+F6')
+    expect(page.locator('.categories-wrapper .channel.selected')).to_be_focused()
     page.keyboard.press('Control+/')
     expect(page.get_by_role('dialog', name='Keyboard shortcuts')).to_be_visible()
     page.keyboard.press('Escape')
@@ -140,13 +183,13 @@ def controls(page, width):
     page.keyboard.press('Enter')
     expect(search).to_have_value('from:')
     page.keyboard.press('Escape')
-    page.keyboard.press('Control+Shift+p')
+    page.keyboard.press('Control+p')
     pin = page.locator('.pin-messages .message[data-id]').last
     pin.click(button='right')
     item('Jump to Message').click()
     expect(page.locator('.pin-messages')).to_have_count(0)
     expect(page.locator('.message.target')).to_have_count(1)
-    page.keyboard.press('Control+Shift+p')
+    page.keyboard.press('Control+p')
     expect(page.locator('.pin-messages')).to_be_visible()
     page.keyboard.press('Escape')
     expect(page.locator('.pin-messages')).to_have_count(0)
@@ -160,9 +203,17 @@ def controls(page, width):
     page.locator('.categories-wrapper .channel.selected').click(button='right')
     item('Copy Channel Link').click()
     page.wait_for_function('async text => (await navigator.clipboard.readText()) === text', arg=f'https://discord.com/channels/@me/{int(DM)}')
+    dm_row = page.locator('main > .channel .message[data-id]').last
+    dm_row.hover()
+    dm_row.get_by_title('Copy message link', exact=True).click()
+    verify_permalink(page, DM, dm_row.get_attribute('data-id'), guild=None)
     page.keyboard.press('Control+Alt+ArrowUp')
     expect(page).to_have_url(re.compile('channel=' + FORUM))
     page.keyboard.press('Alt+ArrowUp')
+    expect(page).to_have_url(re.compile('channel=' + CHANNEL))
+    page.keyboard.press('Control+b')
+    expect(page).to_have_url(re.compile('channel=' + FORUM))
+    page.keyboard.press('Alt+ArrowRight')
     expect(page).to_have_url(re.compile('channel=' + CHANNEL))
     page.reload()
 
@@ -178,6 +229,18 @@ with sync_playwright() as playwright:
         page.route('**/api/**', api)
         page.goto(f'{BASE}/?guild={SERVER}&channel={CHANNEL}&channelmessage=last')
         expect(page.get_by_text('Welcome everyone!').first).to_be_attached()
+        # A failed history request must show a retry action and recover in place.
+        def fail_once(route):
+            if not getattr(fail_once, 'failed', False):
+                fail_once.failed = True
+                route.fulfill(status=503, json={'detail': 'Test failure'})
+            else:
+                route.fallback()
+        page.route('**/api/guild/messages?*', fail_once)
+        page.reload()
+        page.get_by_role('button', name='Could not load messages. Retry').click()
+        expect(page.get_by_text('Welcome everyone!').first).to_be_attached()
+        page.unroute('**/api/guild/messages?*', fail_once)
         controls(page, width)
         page.get_by_title('Archived authors').click()
         expect(page.locator('aside .author').first).to_be_visible()
@@ -213,6 +276,10 @@ with sync_playwright() as playwright:
         page.get_by_label('Filter destinations').fill('Weekend')
         page.keyboard.press('Enter')
         expect(page).to_have_url(re.compile('thread=' + THREAD))
+        thread_row = page.locator('main > .thread .message[data-id]').last
+        thread_row.click(button='right', position={'x': 7, 'y': 9})
+        page.get_by_role('menuitem', name='Copy Message Link').click()
+        verify_permalink(page, THREAD, thread_row.get_attribute('data-id'), thread=True)
         page.go_back()
         page.get_by_title('Channel details and threads').last.click()
         page.get_by_role('button', name='image', exact=True).click()

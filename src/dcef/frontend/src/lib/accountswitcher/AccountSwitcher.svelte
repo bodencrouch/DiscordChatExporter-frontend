@@ -7,6 +7,7 @@
     import UserSelectionModal from "./UserSelectionModal.svelte";
 
     let showUserSelectionModal = false;
+    let modal: UserSelectionModal;
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
@@ -14,13 +15,16 @@
 
 <div id="bottom-bar">
     <div style="flex: 1; min-width: 0;">
-        <AutocompleteUser photo={$currentUserPhoto} name1={$currentUserName1} name2={$currentUserName2} on:click={() => showUserSelectionModal = true}/>
+        <AutocompleteUser photo={$currentUserPhoto} name1={$currentUserName1} name2={$currentUserName2} on:click={event => {
+            if (event.currentTarget instanceof HTMLElement) modal.restoreFocus(event.currentTarget);
+            showUserSelectionModal = true;
+        }}/>
     </div>
     <button title="User Settings" id="settings" on:click={layoutState.showSettings}>
         <Icon name="other/settings" width={20} />
     </button>
 </div>
-<UserSelectionModal bind:showModal={showUserSelectionModal} guildId={guildState.guildId}/>
+<UserSelectionModal bind:this={modal} bind:showModal={showUserSelectionModal} guildId={guildState.guildId}/>
 
 <style>
     #settings {

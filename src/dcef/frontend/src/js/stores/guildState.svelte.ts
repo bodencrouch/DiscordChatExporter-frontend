@@ -1,10 +1,19 @@
-import type { Category, Channel } from "../interfaces";
+import type { Category, Channel, Message } from "../interfaces";
 import { getSearchState } from "../../lib/search/searchState.svelte";
 import { isObjectEqual } from "../helpers";
 import { fetchCategoriesChannelsThreads, fetchGuilds } from "./api";
 import { getLayoutState } from "./layoutState.svelte";
 
 let guilds = $state(await fetchGuilds());
+let previousChannel: { guild: string | null, channel: string } | undefined
+export function archiveMessageLink(message: Pick<Message, 'guildId' | 'channelId' | '_id'>) {
+	const url = new URL(window.location.pathname, window.location.origin)
+	if (message.guildId && !/^0+$/.test(message.guildId)) url.searchParams.set('guild', message.guildId)
+	url.searchParams.set('channel', message.channelId)
+	url.searchParams.set('channelmessage', message._id)
+	return url.href
+}
+
 const lastChannels = new Map<string | null, string>()
 let guildRequest = 0
 let guildId = $state("nonExistingGuildId");  // will be changed before the first load
@@ -134,7 +143,7 @@ export function getGuildState() {
 			return
 		}
 		const getParams = stateToParams(state)
-		window.history.pushState(state, `${state.guildId} ${state.channelId}`, `/?${getParams}`)
+		window.history.pushState(state, `${state.guildId} ${state.channelId}`, `?${getParams}`)
 		console.log("router - pushed", state);
 	}
 
@@ -145,7 +154,7 @@ export function getGuildState() {
 	async function replaceState() {
 		const state: any = _getStateObject()
 		const getParams = stateToParams(state)
-		window.history.replaceState(state, "", `/?${getParams}`)
+		window.history.replaceState(state, "", `?${getParams}`)
 		console.log("router - replaced", state);
 	}
 
@@ -158,7 +167,10 @@ export function getGuildState() {
 			return;
 		}
 		const request = ++guildRequest
-		if (channelId) lastChannels.set(guildId, channelId)
+		if (channelId) {
+			lastChannels.set(guildId, channelId)
+			previousChannel = { guild: guildId, channel: channelId }
+		}
 		guildId = newGuildId
 		searchState.clearSearch(false)
 		searchState.hideSearch()
@@ -189,6 +201,7 @@ export function getGuildState() {
 		}
 
 		if (channelId !== newChannelId) {
+			if (channelId && newChannelId) previousChannel = { guild: guildId, channel: channelId }
 			await changeThreadId(null, null)
 			layoutState.hideChannelPinned()
 		}
@@ -297,6 +310,15 @@ export function getGuildState() {
 		},
 		changeGuildId,
 		selectServer,
+		async returnToPreviousChannel() {
+			if (!previousChannel) return
+			const destination = previousChannel
+			await changeGuildId(destination.guild)
+			if (guildId !== destination.guild || !isChannel(destination.channel)) return
+			await changeChannelId(destination.channel, 'last')
+			layoutState.hideSidePanel()
+			await pushState()
+		},
 		changeChannelId,
 		changeThreadId,
 		comboSetGuildChannel,
@@ -326,8 +348,17 @@ export function channelOrThreadIdToName(channelId: string) {
 
 async function restoreGuildState(state) {
 	await guildState.changeGuildId(state.guild);
-	await guildState.changeChannelId(state.channel, state.channelmessage);
-	await guildState.changeThreadId(state.thread, state.threadmessage);
+	// Message permalinks always carry the conversation ID. Resolve threads only
+	// after importing the selected server's channel list, including orphan threads.
+	if (state.channel && isThread(state.channel) && !state.thread) {
+		const parent = categories.flatMap(category => category.channels)
+			.find(channel => channel.threads.some(thread => thread._id === state.channel))
+		await guildState.changeChannelId(parent?._id ?? null, 'last')
+		await guildState.changeThreadId(state.channel, state.channelmessage)
+	} else {
+		await guildState.changeChannelId(state.channel, state.channelmessage);
+		await guildState.changeThreadId(state.thread, state.threadmessage);
+	}
 
 	await searchState.setSearchPrompt(state.search)
 	await searchState.search(guildState.guildId)

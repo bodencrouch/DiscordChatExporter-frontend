@@ -36,7 +36,7 @@
 
 </script>
 
-<aside aria-label="Archived authors">
+<aside data-keyboard-section aria-label="Archived authors">
     <header>Archived authors
         <button aria-label="Close author list" onclick={() => archive.members = false}><ArchiveIcon name="close" /></button>
     </header>
@@ -45,7 +45,7 @@
         <p role="status">{status}</p>
     {:else}
         {#each authors.slice(0, limit) as author (author.id)}
-            <button class="author" data-context oncontextmenu={e => onUserRightClick(e, {
+            <button class="author" data-context data-keyboard-item oncontextmenu={e => onUserRightClick(e, {
                 _id: author.id, name: author.key, nickname: author.key, avatar: author.icon, color: '', isBot: false
             })} title={'Search messages from ' + author.key + ' · ' + author.description} onclick={() => searchArchive('from_id:' + BigInt(author.id))}>
                 {#if checkUrl(author.icon)}

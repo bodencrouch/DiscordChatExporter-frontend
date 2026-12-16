@@ -1,175 +1,119 @@
 <script lang="ts">
-    import { onMount, tick, type Snippet } from "svelte";
-    import {throttle, debounce} from 'lodash-es';
+    import { onMount, tick, type Snippet } from 'svelte'
+    import type { Message } from '../js/interfaces'
 
-    interface MyProps {
-        fetchMessages: (direction: "before" | "after" | "around" , messageId: string, limit: number) => Promise<string[]>
-        snippetMessage: Snippet
-        scrollToMessageId: string
+    type Direction = 'before' | 'after' | 'around' | 'first' | 'last'
+    type Page = { messages: Message[], prevPage: string | null, nextPage: string | null }
+    interface Props {
+        fetchMessages: (direction: Direction, cursor: string | null, limit: number) => Promise<unknown>
+        snippetMessage: Snippet<[Message, Message | null]>
+        scrollToMessageId: string | null
         emptySnippet?: Snippet
-        channelStartSnippet?: Snippet
+        channelStartSnippet?: Snippet<[Message]>
     }
+    let { fetchMessages, snippetMessage, scrollToMessageId, emptySnippet, channelStartSnippet }: Props = $props()
 
-    let { fetchMessages, snippetMessage, scrollToMessageId, emptySnippet, channelStartSnippet}: MyProps = $props();
-
-    let SHOWDEBUG = false
     let scrollContainer: HTMLDivElement
-    let messages = $state<any[]>([])
+    let messages = $state<Message[]>([])
     let prevPage = $state<string | null>(null)
     let nextPage = $state<string | null>(null)
-    let loadIsThrottled = false
-    let scrollDisabled = $state(true)
-    let isLoading = $state(true)
+    let loading = $state(true)
+    let initialized = $state(false)
+    let failed = $state(false)
+    let mounted = false
 
-    const MSGCOUNT_INITIAL = 50
-    const MSGCOUNT_MORE = 25
-
-
-    let preMessagesMapping = new Map<string, any>()  // id (current) -> message (previous)
-    async function handleScroll(event: Event) {
-
-        if (loadIsThrottled) {
-            console.log('loadf throttled')
-            debouncedHandleScroll(event)
-            event.preventDefault()
-            return
-        }
-        if (scrollDisabled) {
-            event.preventDefault()
-            return
-        }
-        // if at the top of scroll container, load more messages before
-        if (prevPage && scrollContainer.scrollTop === 0) {
-            console.log('top reached')
-            loadIsThrottled = true
-            scrollDisabled = true
-            const bottomOffset = scrollContainer.scrollHeight - scrollContainer.clientHeight
-            const moreMessagesObj = await fetchMessages("before", prevPage, MSGCOUNT_MORE)
-            const moreMessages = moreMessagesObj.messages
-
-
-            // --- link previous messages ---
-            if (messages.length > 0 && moreMessages.length > 0) {
-                // link the first message of the last batch to the last message of the previous batch
-                preMessagesMapping.set(messages[0]._id, moreMessages[moreMessages.length - 1])
-            }
-            for (let i = 1; i < moreMessages.length; i++) {
-                preMessagesMapping.set(moreMessages[i]._id, moreMessages[i - 1])
-            }
-            // --- end of previous message linking ---
-
-            messages = [...moreMessages, ...messages]
-            prevPage = moreMessagesObj.prevPage
-            await tick();  // wait for render
-
-            // restore the same bottom offset
-            let newScrollTop = scrollContainer.scrollHeight - scrollContainer.clientHeight - bottomOffset
-            scrollContainer.scrollTop = newScrollTop
-            scrollDisabled = false
-            loadIsThrottled = false
-        }
-        // if at the bottom of scroll container, load more messages after
-        if (nextPage && scrollContainer.scrollTop + scrollContainer.clientHeight >= scrollContainer.scrollHeight - 1) {
-            console.log('bottom reached')
-            loadIsThrottled = true
-            scrollDisabled = true
-            const moreMessagesObj = await fetchMessages("after", nextPage, MSGCOUNT_MORE)
-            const moreMessages = moreMessagesObj.messages
-
-            // --- link previous messages ---
-            if (messages.length > 0 && moreMessages.length > 0) {
-                // link the last message of the last batch to the first message of the next batch
-                preMessagesMapping.set(moreMessages[0]._id, messages[messages.length - 1])
-            }
-            for (let i = 1; i < moreMessages.length; i++) {
-                preMessagesMapping.set(moreMessages[i]._id, moreMessages[i - 1])
-            }
-            // --- end of previous message linking ---
-
-            messages = [...messages, ...moreMessages]
-            nextPage = moreMessagesObj.nextPage
-            scrollDisabled = false
-            loadIsThrottled = false
-        }
+    async function request(direction: Direction, cursor: string | null, limit: number): Promise<Page> {
+        const response = await fetchMessages(direction, cursor, limit) as Page | null
+        if (!Array.isArray(response?.messages)) throw new Error('Invalid message response')
+        return response!
     }
-    // debounce handleScroll
-    const debouncedHandleScroll = debounce(handleScroll, 250)
 
-    function scrollToMessageIdF(messageId: string) {
-        if (!scrollContainer) {
-            return
-        }
-        if (messageId === "last") {
-            scrollContainer.scrollTop = scrollContainer.scrollHeight
-            return
-        }
-        const messageElement = scrollContainer.querySelector(`[data-messageid="${CSS.escape(messageId)}"]`)
-        if (!messageElement && /^\d+$/.test(messageId)) {
-            // A date cursor normally falls between messages. Select the first later post.
-            const nearest = messages.find(message => message._id >= messageId) ?? messages.at(-1)
-            if (nearest) scrollContainer.querySelector(`[data-messageid="${CSS.escape(nearest._id)}"]`)?.scrollIntoView({block: 'center'})
-        }
-        if (messageElement) {
-            messageElement.scrollIntoView({ behavior: "smooth", block: "center" })
+    async function initialize() {
+        loading = true
+        failed = false
+        const target = scrollToMessageId || 'last'
+        try {
+            const direction = target === 'first' || target === 'last' ? target : 'around'
+            const page = await request(direction, target, 50)
+            if (!mounted) return
+            messages = page.messages
+            prevPage = page.prevPage
+            nextPage = page.nextPage
+            initialized = true
+            await tick()
+            if (!mounted || !scrollContainer) return
+            if (target === 'last') {
+                scrollContainer.scrollTop = scrollContainer.scrollHeight
+            } else if (target !== 'first') {
+                const id = messages.find(message => message._id >= target)?._id ?? messages.at(-1)?._id
+                if (id) scrollContainer.querySelector(`[data-messageid="${CSS.escape(id)}"]`)?.scrollIntoView({block: 'center'})
+            }
+        } catch (error) {
+            if (mounted) failed = true
+            console.error(error)
+        } finally {
+            if (mounted) loading = false
         }
     }
 
-    onMount(async () => {
-        const newMessages = await fetchMessages("around", scrollToMessageId, MSGCOUNT_INITIAL)
-        messages = newMessages.messages
-
-        // --- link previous messages ---
-        for (let i = 1; i < messages.length; i++) {
-            preMessagesMapping.set(messages[i]._id, messages[i - 1])
+    async function loadAtEdge() {
+        if (loading || !initialized || !scrollContainer) return
+        const { scrollTop, scrollHeight, clientHeight } = scrollContainer
+        const older = prevPage && scrollTop <= 2
+        const cursor = older ? prevPage : (scrollHeight - scrollTop - clientHeight <= 2 ? nextPage : null)
+        if (!cursor) return
+        loading = true
+        failed = false
+        try {
+            const page = await request(older ? 'before' : 'after', cursor, 25)
+            if (!mounted) return
+            const seen = new Set(messages.map(message => message._id))
+            const added = page.messages.filter(message => !seen.has(message._id))
+            if (older) {
+                messages = [...added, ...messages]
+                prevPage = page.prevPage === cursor ? null : page.prevPage
+                const offset = scrollContainer.scrollTop
+                const height = scrollContainer.scrollHeight
+                await tick()
+                if (mounted) scrollContainer.scrollTop = offset + scrollContainer.scrollHeight - height
+            } else {
+                messages = [...messages, ...added]
+                nextPage = page.nextPage === cursor ? null : page.nextPage
+            }
+        } catch (error) {
+            if (mounted) failed = true
+            console.error(error)
+        } finally {
+            if (mounted) loading = false
         }
-        // --- end of previous message linking ---
+    }
 
-        prevPage = newMessages.prevPage
-        nextPage = newMessages.nextPage
-        await tick();  // wait for render
-        scrollToMessageIdF(scrollToMessageId)
-        setTimeout(() => {
-            scrollToMessageIdF(scrollToMessageId)
-        }, 200)
-        setTimeout(() => {
-            scrollToMessageIdF(scrollToMessageId)
-            scrollDisabled = false
-        }, 500)
-        isLoading = false
+    onMount(() => {
+        mounted = true
+        initialize()
+        return () => { mounted = false }
     })
 </script>
 
-{#if emptySnippet && !isLoading && messages.length === 0}
+{#if initialized && !loading && !failed && messages.length === 0 && emptySnippet}
     {@render emptySnippet()}
 {:else}
     <div class="wrapper">
-        {#if SHOWDEBUG}
-            <small class="debug-container">scrollToMessageId {scrollToMessageId}</small>
-        {/if}
-        <div class="scroll-container" onscroll={handleScroll} bind:this={scrollContainer}>
-            {#if !prevPage && channelStartSnippet && messages && messages.length > 0}
+        <div class="scroll-container" onscroll={loadAtEdge} bind:this={scrollContainer} aria-busy={loading}>
+            {#if !prevPage && channelStartSnippet && messages.length}
                 {@render channelStartSnippet(messages[0])}
             {/if}
             {#each messages as message, i (message._id)}
-                <!--
-                    - skip the render of the first message if it is not the true first message,
-                    else the message would render without a reference to the previous (not yet loaded) message
-
-                    - we could not rerender it later without causing a re-render of the whole list
-
-                    - this issue is not present in the other direction (for the last message), because at that point the previous message is already loaded
-                -->
-                {#if !(prevPage && i === 0)}
-                    <div class="message" class:target={message._id === scrollToMessageId} data-messageid={message._id}>
-                        {@render snippetMessage(message, preMessagesMapping.get(message._id, null))}
-                    </div>
-                {/if}
+                <div class="message" class:target={message._id === scrollToMessageId} data-messageid={message._id}>
+                    {@render snippetMessage(message, messages[i - 1] ?? null)}
+                </div>
             {/each}
         </div>
+        {#if failed}
+            <button class="retry" onclick={() => initialized ? loadAtEdge() : initialize()}>Could not load messages. Retry</button>
+        {/if}
     </div>
 {/if}
-
-
 
 <style>
     .wrapper {
@@ -181,7 +125,9 @@
         min-height: 22px;
     }
     .target { background: #5865f225; box-shadow: inset 2px 0 #8893ff; }
+    .retry { cursor: pointer; align-self: center; padding: 8px; border-radius: 6px; background: var(--hover); }
     .scroll-container {
+        overflow-anchor: none;
         padding-bottom: 20px;
         flex: 1;
         overflow-y: auto;
