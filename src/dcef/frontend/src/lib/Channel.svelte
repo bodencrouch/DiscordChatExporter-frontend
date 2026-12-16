@@ -1,4 +1,6 @@
 <script lang="ts">
+    import UnreadBar from './UnreadBar.svelte'
+    import UnreadDivider from './UnreadDivider.svelte'
     import HistoryBar from './HistoryBar.svelte'
     import Forum from './Forum.svelte'
     import { archive } from '../js/stores/archive.svelte'
@@ -40,10 +42,12 @@
         {:else if message._id === "last"}
             <div>channel end</div>
         {:else}
+            {@const unread = archive.unread[message.channelId]?.message === message._id}
             {#if isDateDifferent(previousMessage, message)}
                 <DateSeparator messageId={message._id} />
             {/if}
-            <Message message={message} previousMessage={previousMessage} />
+            {#if unread}<UnreadDivider />{/if}
+            <Message message={message} previousMessage={previousMessage} mergeMessages={!unread} />
         {/if}
     </div>
 {/snippet}
@@ -52,6 +56,7 @@
     <div class="empty">No messages available in this export.</div>
 {/snippet}
 <div class="channel-wrapper" class:threadshown={layoutState.threadshown}>
+    {#if apiChannelId}<UnreadBar channelId={apiChannelId} />{/if}
     <div class="channel" >
         {#if guildState.channel?.type === 'GuildForum'}
             {#key apiChannelId}<Forum posts={guildState.channel.threads} />{/key}

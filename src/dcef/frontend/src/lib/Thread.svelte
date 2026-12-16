@@ -1,6 +1,9 @@
 <script lang="ts">
     import { channelMenu } from "./menuchannels/channelMenu"
+    import UnreadBar from './UnreadBar.svelte'
+    import UnreadDivider from './UnreadDivider.svelte'
     import HistoryBar from './HistoryBar.svelte'
+    import { archive } from '../js/stores/archive.svelte'
     import { isDateDifferent } from "../js/helpers";
     import { fetchMessages } from "../js/stores/api";
     import { getGuildState } from "../js/stores/guildState.svelte";
@@ -40,10 +43,12 @@
         {:else if message._id === "last"}
             <div>thread end</div>
         {:else}
+            {@const unread = archive.unread[message.channelId]?.message === message._id}
             {#if isDateDifferent(previousMessage, message)}
                 <DateSeparator messageId={message._id} />
             {/if}
-            <Message message={message} previousMessage={previousMessage} />
+            {#if unread}<UnreadDivider />{/if}
+            <Message message={message} previousMessage={previousMessage} mergeMessages={!unread} />
         {/if}
     </div>
 {/snippet}
@@ -79,6 +84,7 @@
             <Icon name="modal/x" width={24} />
         </button>
     </div>
+    {#if apiThreadId}<UnreadBar channelId={apiThreadId} />{/if}
     <div class="thread">
         <!-- TODO: support change of threadMessageId without rerender -->
         {#if apiThreadId}

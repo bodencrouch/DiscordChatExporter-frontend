@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { archive } from '../../js/stores/archive.svelte'
     import { channelMenu } from "./channelMenu"
     import MenuThread from "./MenuThread.svelte";
     import type { Channel } from "../../js/interfaces";
@@ -15,11 +16,12 @@
     let isOpen: boolean = $state(false)
     const guildState = getGuildState()
     const layoutState = getLayoutState()
+    let unread = $derived(Boolean(archive.unread[channel._id]) || channel.threads.some(thread => archive.unread[thread._id]))
 
 
     async function toggle() {
         if (guildState.channelId !== channel._id) {
-            await guildState.changeChannelId(channel._id, 'last')
+            await guildState.changeChannelId(channel._id, archive.unread[channel._id]?.message || 'last')
         } else if (guildState.threadId) {
             await guildState.changeThreadId(null, null)
         } else if (!layoutState.mobile) {
@@ -40,7 +42,7 @@
 
 </script>
 
-<div data-context data-keyboard-item role="button" tabindex="0" class="channel" class:selected={guildState.channelId == channel._id} on:click={toggle} on:contextmenu|preventDefault={(e) => channelMenu(e, channel)}>
+<div data-context data-keyboard-item role="button" tabindex="0" class="channel" class:unread aria-describedby={unread ? 'archive-unread-status' : undefined} class:selected={guildState.channelId == channel._id} on:click={toggle} on:contextmenu|preventDefault={(e) => channelMenu(e, channel)}>
     <div class="channel-icon">
         {#if channel.type === 'DirectTextChat' || channel.type === 'DirectGroupTextChat'}
             <span class="initial">{channel.name.slice(0, 1).toUpperCase()}</span>
@@ -57,6 +59,7 @@
 
 <style>
 	.channel {
+        position: relative;
 		display: flex;
 		align-items: center;
 		border-radius: 7px;
@@ -76,6 +79,8 @@
 	}
 
 	.channel span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .channel.unread { color: #f2f3f5; font-weight: 650; }
+    .channel.unread::before { content: ''; position: absolute; left: -8px; width: 4px; height: 8px; border-radius: 0 4px 4px 0; background: #f2f3f5; }
     .channel.selected { background: #393940; }
     .initial { display: grid; place-items: center; border-radius: 50%; width: 27px; height: 27px; background: #535a97; color: white; font-size: 13px; }
     .channel-icon {

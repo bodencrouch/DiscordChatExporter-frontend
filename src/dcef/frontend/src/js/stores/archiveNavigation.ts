@@ -1,4 +1,4 @@
-import { notify } from './archive.svelte'
+import { archive, notify } from './archive.svelte'
 import { getGuildState } from './guildState.svelte'
 import { getLayoutState } from './layoutState.svelte'
 import { getSearchState } from '../../lib/search/searchState.svelte'
@@ -18,9 +18,10 @@ export async function openArchiveDestination(item: { guild: string | null; chann
         return
     }
     const thread = parent._id !== item.channel
+    const cursor = item.id || archive.unread[item.channel]?.message || 'last'
     await guild.changeThreadId(null, null)
-    await guild.changeChannelId(parent._id, thread ? 'last' : item.id || 'last')
-    if (thread) await guild.changeThreadId(item.channel, item.id || 'last')
+    await guild.changeChannelId(parent._id, thread ? 'last' : cursor)
+    if (thread) await guild.changeThreadId(item.channel, cursor)
     layout.hideSidePanel()
     await guild.pushState()
 }

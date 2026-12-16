@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { archive } from '../../js/stores/archive.svelte'
     import { channelMenu } from "./channelMenu"
     import type { Channel } from "../../js/interfaces";
     import { getGuildState } from "../../js/stores/guildState.svelte";
@@ -16,7 +17,7 @@
             await guildState.changeChannelId(channelId, "last")
         }
         if (guildState.threadId !== threadId) {
-            await guildState.changeThreadId(threadId, "last")
+            await guildState.changeThreadId(threadId, archive.unread[threadId]?.message || "last")
         }
         layoutState.hideSidePanel()
         await guildState.pushState()
@@ -26,7 +27,7 @@
     const layoutState = getLayoutState()
 </script>
 
-<div data-context data-keyboard-item role="button" tabindex="0" class="thread" class:selected={thread._id == guildState.threadId} on:click={()=>changeThread(thread.guildId, parentChannelId, thread._id)} on:contextmenu|preventDefault={(e) => channelMenu(e, thread, true)}>
+<div data-context data-keyboard-item role="button" tabindex="0" class="thread" class:unread={!!archive.unread[thread._id]} aria-describedby={archive.unread[thread._id] ? 'archive-unread-status' : undefined} class:selected={thread._id == guildState.threadId} on:click={()=>changeThread(thread.guildId, parentChannelId, thread._id)} on:contextmenu|preventDefault={(e) => channelMenu(e, thread, true)}>
     <div class="thread-icon">
         {#if isLast}
             <svg class="up" width="12" height="11" viewBox="0 0 12 11" fill="none" aria-hidden="true">
@@ -48,6 +49,7 @@
 
 <style>
     .thread {
+        position: relative;
         display: flex;
         height: 34px;
         margin: 0px 15px 0px 30px;
@@ -101,6 +103,8 @@
         height: 20px;
         overflow: hidden;
     }
+    .thread.unread::before { content: ''; position: absolute; left: -13px; width: 5px; height: 5px; border-radius: 50%; background: #f2f3f5; }
+    .unread .thread-name { color: #f2f3f5; font-weight: 650; }
     .selected .thread-name {
         color: white;
     }

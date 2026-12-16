@@ -28,7 +28,8 @@
                 <h2>Favorites</h2>
                 {#each favorites as { channel, thread } (channel._id)}
                     {@const selected = (thread ? guildState.threadId : !guildState.threadId && guildState.channelId) === channel._id}
-                    <button type="button" class="favorite" class:selected data-context data-keyboard-item
+                    <button type="button" class="favorite" class:selected class:unread={!!archive.unread[channel._id]}
+                        aria-describedby={archive.unread[channel._id] ? 'archive-unread-status' : undefined} data-context data-keyboard-item
                         aria-current={selected ? 'page' : undefined}
                         onclick={() => openArchiveDestination({guild: guildState.guildId, channel: channel._id})}
                         oncontextmenu={(event) => channelMenu(event, channel, thread, () => switchButton?.focus())}>
@@ -61,6 +62,7 @@
     .favorites h2 { font-size: 12px; color: #aaaab5; text-transform: uppercase; margin: 0 6px 3px; }
     .favorite { display: flex; align-items: center; gap: 9px; box-sizing: border-box; min-height: 34px; padding: 4px 7px; border-radius: 7px; color: #aaacb5; font-weight: 500; text-align: left; cursor: pointer; }
     .favorite:hover, .favorite.selected { background: var(--hover); color: white; }
+    .favorite.unread { color: #f2f3f5; font-weight: 650; }
     .favorite-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .initial { flex: none; display: grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; background: #535a97; color: white; font-size: 12px; }
     .categories-col { border-right: 1px solid var(--edge); }

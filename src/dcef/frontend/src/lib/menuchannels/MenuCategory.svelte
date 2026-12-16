@@ -1,10 +1,12 @@
 <script lang="ts">
+    import type { Category } from '../../js/interfaces'
+    import { archive, markRead } from '../../js/stores/archive.svelte'
     import MenuChannel from "./MenuChannel.svelte";
     import { showMenu, copyItem, type MenuItem } from "../../js/stores/menuStore";
     import { getGuildState } from "../../js/stores/guildState.svelte";
     import Icon from "../icons/Icon.svelte";
 
-	let { category } = $props();
+	let { category }: { category: Category & { msg_count?: number } } = $props();
 
 	let isOpen = $state(function() {
         /** returns true if category is not closed */
@@ -39,6 +41,10 @@
             {name: isOpen ? 'Collapse Category' : 'Expand Category', action: toggle},
             copyItem('Copy Category Name', name || 'Uncategorized', true)
         ]
+        const channels = category.channels.flatMap(channel => [channel._id, ...channel.threads.map(thread => thread._id)])
+        if (channels.some(channel => archive.unread[channel])) {
+            items.unshift({name: 'Mark as Read', action: () => markRead(...channels)})
+        }
         if (id && /^\d+$/.test(id) && BigInt(id)) items.push(copyItem('Copy Category ID', BigInt(id).toString()))
         showMenu(e, items)
     }
@@ -51,7 +57,7 @@
     <div  class="icon-dropdown {isOpen? '' : 'rotate'}">
 		<Icon name="other/dropdown" width={13} />
 	</div>
-    <span title="{category.msg_count} messages">{category.name || "Uncategorized"}</span>
+    <span title={category.msg_count === undefined ? undefined : `${category.msg_count} messages`}>{category.name || "Uncategorized"}</span>
 </div>
 {#each category.channels as channel}
     {#if isOpen || channel._id == guildState.channelId}

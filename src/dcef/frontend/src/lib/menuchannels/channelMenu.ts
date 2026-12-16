@@ -1,6 +1,6 @@
 import { archiveLink, originalDiscordChannelLink } from '../../js/helpers'
 import type { Channel } from '../../js/interfaces'
-import { archive, toggleFavorite } from '../../js/stores/archive.svelte'
+import { archive, markRead, toggleFavorite } from '../../js/stores/archive.svelte'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { searchArchive } from '../message/messageRightClick'
 
@@ -20,6 +20,9 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, aft
         }},
         copyItem('Copy ' + kind + ' Link', archiveLink(channel.guildId, channel._id), true)
     ]
+    if (archive.unread[channel._id]) {
+        items.unshift({name: 'Mark as Read', action: () => markRead(channel._id)})
+    }
     if (original) items.push(copyItem('Copy Original Discord Link', original))
     items.push(copyItem('Copy ' + kind + ' Name', channel.name), copyItem('Copy ' + kind + ' ID', id, true))
     showMenu(e, items)

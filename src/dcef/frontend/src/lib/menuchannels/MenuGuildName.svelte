@@ -1,7 +1,7 @@
 <script lang="ts">
     import { archiveLink } from "../../js/helpers"
     import { getGuildState } from "../../js/stores/guildState.svelte"
-    import { archive } from "../../js/stores/archive.svelte"
+    import { archive, markGuildRead } from "../../js/stores/archive.svelte"
     import { showMenu, copyItem, type MenuItem } from "../../js/stores/menuStore"
     import Icon from "../icons/Icon.svelte"
 
@@ -12,9 +12,13 @@
             {name: 'Saved Messages', icon: 'saved', action: () => archive.panel = 'saved'},
             {name: 'Keyboard Shortcuts', icon: 'info', action: () => archive.panel = 'shortcuts'}
         ]
-        if (guildState.guildId) {
-            items.push(copyItem('Copy Server Link', archiveLink(guildState.guildId), true),
-                copyItem('Copy Server ID', BigInt(guildState.guildId).toString()))
+        const id = guildState.guildId
+        if (id) {
+            if (Object.values(archive.unread).some(marker => marker.guild === id)) {
+                items.unshift({name: 'Mark as Read', action: () => markGuildRead(id)})
+            }
+            items.push(copyItem('Copy Server Link', archiveLink(id), true),
+                copyItem('Copy Server ID', BigInt(id).toString()))
         }
         showMenu(e, items)
     }

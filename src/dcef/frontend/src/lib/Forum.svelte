@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { archive } from '../js/stores/archive.svelte'
     import { channelMenu } from "./menuchannels/channelMenu"
     import type { Channel } from '../js/interfaces'
     import { getGuildState } from '../js/stores/guildState.svelte'
@@ -12,7 +13,7 @@
         .sort((a, b) => recent ? b._id.localeCompare(a._id) : b.msg_count - a.msg_count))
 
     async function openPost(id: string) {
-        await guild.changeThreadId(id, 'first')
+        await guild.changeThreadId(id, archive.unread[id]?.message || 'first')
         layout.hideSidePanel()
         await guild.pushState()
     }
@@ -24,7 +25,7 @@
         <button onclick={() => recent = !recent}>{recent ? 'Newest first' : 'Most messages'} ↕</button>
     </div>
     {#each matches as post (post._id)}
-        <button data-context data-keyboard-item oncontextmenu={e => channelMenu(e, post, true)} class="post" class:selected={guild.threadId === post._id} onclick={() => openPost(post._id)}>
+        <button data-context data-keyboard-item oncontextmenu={e => channelMenu(e, post, true)} class="post" class:unread={!!archive.unread[post._id]} aria-describedby={archive.unread[post._id] ? 'archive-unread-status' : undefined} class:selected={guild.threadId === post._id} onclick={() => openPost(post._id)}>
             {post.name}<small>{post.msg_count.toLocaleString()} messages</small>
         </button>
     {:else}
@@ -39,5 +40,6 @@
     button { cursor: pointer; }
     .post { display: block; width: 100%; box-sizing: border-box; padding: 16px; margin-bottom: 8px; background: #29292e; border-radius: 10px; border: 1px solid var(--edge); font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
     .post:hover, .selected { border-color: #8993ff; }
+    .post.unread small::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #e5e5ee; margin-right: 7px; vertical-align: 2px; }
     small { display: block; margin-top: 6px; color: #b5bac1; font-weight: 400; font-size: 14px; }
 </style>
