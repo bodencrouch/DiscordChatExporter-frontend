@@ -1,6 +1,8 @@
 <script lang="ts">
     import { archiveHref, checkUrl, isSpoilerAttachment } from "../../js/helpers";
-    import type { Embed } from "../../js/interfaces";
+    import type { Asset, Embed } from "../../js/interfaces";
+    import { tick } from 'svelte';
+    import { gifs, online } from '../../js/stores/settingsStore.svelte';
     import MediaSpoiler from "./MediaSpoiler.svelte";
     import MessageMarkdown from "./MessageMarkdown.svelte";
     import { renderTimestamp } from "../../js/time";
@@ -40,92 +42,110 @@
         return groups
     })
 
-    let playingVideo: boolean = $state(false)
+    let playing = $state(false)
+    let previewButton = $state<HTMLButtonElement>()
+    let closeButton = $state<HTMLButtonElement>()
+    let thumbnailFailed = $state(false)
+    let gifFailed = $state(false)
 
-    let authorIconFailedToLoad: boolean = $state(false)
-    let thumbnailFailedToLoad: boolean = $state(false)
-    let footerIconFailedToLoad: boolean = $state(false)
-
-    const spotifyRegex = /https:\/\/open\.spotify\.com\/track\/([a-zA-Z0-9]+)/
-    let embedHref = $derived(archiveHref(embed.url))
-    let authorHref = $derived(archiveHref(embed.author?.url))
-
-    let spotifyId = $derived(embed.url?.match(spotifyRegex)?.[1] ?? null)
-
-    const youtubeRegex = /^(?:https?:)?\/\/(?:www|m)\.(?:youtube(?:-nocookie)?\.com|youtu.be)\/(?:[\w\-]+\?v=|embed\/|live\/|v\/)?[\w\-]+/
-	let youtubeId = $derived(embed.url?.match(youtubeRegex)?.[0]?.split('v=')?.[1]?.split('&')?.[0] ?? null);
-
-    const twitchClipRegex = /(?:https:\/\/)?clips\.twitch\.tv\/(\S+)/i
-    let twitchClipId = $derived(embed.url?.match(twitchClipRegex)?.[1] ?? null)
-
-    const tenorRegex = /(?:https?:)?\/\/(?:www\.)?(?:tenor\.com)\/(?:view|watch)\/[%\w\-]+-(\d+)/
-    let tenorId = $derived(embed.url?.match(tenorRegex)?.[1] ?? null)
-
-    let smallThumbnail: boolean = $derived.by(() => {
-        if (spotifyId) {
-            return false
+    const embedHref = $derived(archiveHref(embed.url))
+    const authorHref = $derived(archiveHref(embed.author?.url))
+    const provider = $derived(mediaProvider(embed.url))
+    const thumbnail = $derived(availableAsset(embed.thumbnail, $online))
+    const videoAsset = $derived(availableAsset(embed.video, $online && (provider?.name !== 'Tenor' || $gifs)))
+    const video = $derived(gifFailed ? undefined : videoAsset)
+    const authorIcon = $derived(availableAsset(embed.author?.icon, $online))
+    const footerIcon = $derived(availableAsset(embed.footer?.icon, $online))
+    const images = $derived.by(() => {
+        const result = new Map<string, Asset>()
+        for (const asset of [...(embed.images ?? []), embed.image]) {
+            const image = availableAsset(asset, $online)
+            if (image && image.path !== thumbnail?.path) result.set(image.path, image)
         }
+        return [...result.values()]
+    })
+    const remotePlayer = $derived($online && (provider?.name !== 'Tenor' || $gifs) ? provider?.player : undefined)
+    const smallThumbnail = $derived(!provider && !video && !!embed.fields?.length)
+    const title = $derived(embed.title || provider?.name || '')
+    const hasThumbnail = $derived(!!thumbnail && !thumbnailFailed)
+    const playLabel = $derived(video ? 'Play archived video' : `Play from ${provider?.name ?? 'source'}`)
+    const inlinePlayer = $derived(playing && (!!video || !!remotePlayer))
 
-        if (embed.hasOwnProperty('video')) {
-            return false
-        }
-
-        if (embed.fields && embed.fields.length > 0) {
-            return true
-        }
-
-        return false
+    $effect(() => {
+        if (thumbnail) thumbnailFailed = false
+    })
+    $effect(() => {
+        if (videoAsset) gifFailed = false
+    })
+    $effect(() => {
+        if (!video && !remotePlayer) playing = false
     })
 
-    function playVideo() {
-        playingVideo = true
+    function availableAsset(asset: Asset | undefined, allowRemote: boolean) {
+        const url = checkUrl(asset)
+        return url && (allowRemote || new URL(url, window.location.href).origin === window.location.origin)
+            ? asset : undefined
     }
 
-    function onAuthorIconError(e: Event) {
-        console.log('author icon error', e)
-        authorIconFailedToLoad = true
+    function mediaProvider(value: string) {
+        const url = URL.canParse(value) ? new URL(value) : null
+        if (!url || !['https:', 'http:'].includes(url.protocol)) return undefined
+        const host = url.hostname.toLowerCase()
+        const [route, routeId] = url.pathname.split('/').filter(Boolean)
+        if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'www.youtu.be',
+            'youtube-nocookie.com', 'www.youtube-nocookie.com'].includes(host)) {
+            const id = host.endsWith('youtu.be') ? route
+                : route === 'watch' ? url.searchParams.get('v')
+                : ['embed', 'shorts', 'live', 'v'].includes(route) ? routeId : null
+            if (id && /^[A-Za-z0-9_-]{11}$/.test(id)) {
+                return { name: 'YouTube', player: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1` }
+            }
+        }
+        if (host === 'clips.twitch.tv' && route && /^[A-Za-z0-9_-]+$/.test(route) && route !== 'embed') {
+            const params = new URLSearchParams({clip: route, parent: window.location.hostname, autoplay: 'true'})
+            return { name: 'Twitch', player: `https://clips.twitch.tv/embed?${params}` }
+        }
+        if (host === 'open.spotify.com' && route === 'track' && routeId && /^[A-Za-z0-9]+$/.test(routeId)) {
+            return { name: 'Spotify', player: `https://open.spotify.com/embed/track/${routeId}` }
+        }
+        if (['tenor.com', 'www.tenor.com'].includes(host) && ['view', 'watch'].includes(route)) {
+            const id = routeId?.match(/-(\d+)$/)?.[1]
+            if (id) return { name: 'Tenor', player: `https://tenor.com/embed/${id}` }
+        }
+        return undefined
     }
 
-    function onThumbnailError(e: Event) {
-        console.log('thumbnail error', e)
-        thumbnailFailedToLoad = true
+    async function play() {
+        playing = true
+        await tick()
+        closeButton?.focus()
     }
 
-    function onFooterIconError(e: Event) {
-        console.log('footer icon error', e)
-        footerIconFailedToLoad = true
+    async function showPreview() {
+        playing = false
+        await tick()
+        previewButton?.focus()
     }
 </script>
 
 <MediaSpoiler spoiler={spoiler || isSpoilerAttachment(embed.video) || isSpoilerAttachment(embed.thumbnail)}
     label="Reveal spoiler embed">
 <div class="main-wrapper">
-    {#if tenorId}
-        {#if embed.hasOwnProperty('video')}
-            <video class="videogif" src="{checkUrl(embed.video)}" autoplay loop muted playsinline/>
-        {:else}
-            <!-- workaround for older exports (embed tenor iframe) -->
-            <div class="embed-tenor-container">
-                <iframe class="embed-tenor" src="https://tenor.com/embed/{tenorId}" frameBorder="0" allowfullscreen style="aspect-ratio: {embed.thumbnail?.width ?? 1} / {embed.thumbnail?.height ?? 1};"></iframe>
-            </div>
-        {/if}
-    {:else if spotifyId}
-        <iframe class="spotify-iframe" src={`https://open.spotify.com/embed/track/${spotifyId}`} frameborder="0" sandbox="allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts" style="width: 400px; height: 80px;"></iframe>
-    {:else if embed.video && embed.title === "" && embed.description === ""}
-        <MessageVideo attachment={embed.video} />
+    {#if provider?.name === 'Tenor' && video}
+        <video class="videogif" src={checkUrl(video)} autoplay loop muted playsinline aria-label={title} onerror={() => gifFailed = true}></video>
+    {:else if video && !hasThumbnail && !title && !embed.description && !embed.fields?.length}
+        <MessageVideo attachment={video} />
     {:else}
-        <div class="embed" class:smallthumbnail={smallThumbnail} style="border-left: {embed.color} 4px solid;">
+        <div class="embed" class:smallthumbnail={smallThumbnail} style:border-left-color={embed.color}>
             <div class="header-row">
                 <div class="header-col">
-                    {#if youtubeId}
-                        <div class="website-name">YouTube</div>
-                    {:else if twitchClipId}
-                        <div class="website-name">Twitch</div>
+                    {#if provider && title !== provider.name}
+                        <div class="website-name">{provider.name}</div>
                     {/if}
                     {#if embed.author}
                         <div class="author-name">
-                            {#if embed.author.icon && !authorIconFailedToLoad}
-                                <img class="author-icon" src={checkUrl(embed.author.icon)} alt="" width="24" height="24" onerror={onAuthorIconError} />
+                            {#if authorIcon}
+                                <img class="author-icon" src={checkUrl(authorIcon)} alt="" width="24" height="24" onerror={e => e.currentTarget.setAttribute('hidden', '')} />
                             {/if}
                             {#if authorHref}
                                 <a href={authorHref} data-original-discord-link={authorHref !== embed.author.url ? embed.author.url : undefined}
@@ -136,18 +156,19 @@
                         </div>
                     {/if}
 
-                    <div class="title">
-                        {#if embedHref}
-                            <a href={embedHref} data-original-discord-link={embedHref !== embed.url ? embed.url : undefined}
-                                target="_blank" rel="noopener noreferrer">{embed.title}</a>
-                        {:else}
-                            {embed.title}
-                        {/if}
-                    </div>
-
-                    {#if !twitchClipId}
+                    {#if title}
+                        <div class="title">
+                            {#if embedHref}
+                                <a href={embedHref} data-original-discord-link={embedHref !== embed.url ? embed.url : undefined}
+                                    target="_blank" rel="noopener noreferrer">{title}</a>
+                            {:else}
+                                {title}
+                            {/if}
+                        </div>
+                    {/if}
+                    {#if embed.description}
                         <div class="description">
-                            <MessageMarkdown content={embed.description ?? ""} emotes={embed.emotes ?? []} />
+                            <MessageMarkdown content={embed.description} emotes={embed.emotes ?? []} />
                         </div>
                     {/if}
 
@@ -165,70 +186,59 @@
                     {/if}
                 </div>
 
-                {#if embed.thumbnail && !playingVideo}
+                {#if inlinePlayer}
+                    <div class="player">
+                        {#if video}
+                            <MessageVideo attachment={video} autoplay />
+                        {:else}
+                            <iframe title={`${provider?.name} player`} src={remotePlayer}
+                                class:spotify={provider?.name === 'Spotify'}
+                                allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+                                sandbox="allow-forms allow-modals allow-popups allow-same-origin allow-scripts"
+                                referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+                        {/if}
+                        <button type="button" class="preview-control" bind:this={closeButton} onclick={showPreview}>Show preview</button>
+                    </div>
+                {:else if thumbnail && hasThumbnail}
                     <div class="thumb-col">
                         <div class="thumbnail-wrapper">
-                            {#if thumbnailFailedToLoad}
-                                <Icon name="placeholder/poop" width={smallThumbnail ? 80 : 200} height={smallThumbnail ? 42 : 104} />
-                            {:else}
-                                <Image asset={embed.thumbnail} onerror={onThumbnailError} class="global-embedthumb" />
-                                {#if embed.video}
-                                    <div class="pill">
-                                        {#if twitchClipId || youtubeId}
-                                            <button class="icon" onclick={playVideo}>
-                                                <Icon name="player/play" width={24} />
-                                            </button>
-                                        {/if}
-                                        {#if embedHref}
-                                            <a class="icon" href={embedHref} data-original-discord-link={embedHref !== embed.url ? embed.url : undefined}
-                                                target="_blank" rel="noopener noreferrer">
-                                                <Icon name="player/openLink" width={24} />
-                                            </a>
-                                        {/if}
-                                    </div>
-                                {/if}
+                            <Image asset={thumbnail} onerror={() => thumbnailFailed = true} class="global-embedthumb" />
+                            {#if video || remotePlayer}
+                                <div class="pill">
+                                    <button type="button" class="icon" aria-label={playLabel} bind:this={previewButton} onclick={play}>
+                                        <Icon name="player/play" width={24} />
+                                    </button>
+                                    {#if embedHref}
+                                        <a class="icon" href={embedHref} aria-label="Open source"
+                                            data-original-discord-link={embedHref !== embed.url ? embed.url : undefined}
+                                            target="_blank" rel="noopener noreferrer">
+                                            <Icon name="player/openLink" width={24} />
+                                        </a>
+                                    {/if}
+                                </div>
                             {/if}
                         </div>
                     </div>
-                {/if}
-
-                {#if !embed.thumbnail && embed.video}
-                    <div class="embed-video-2">
-                        <MessageVideo attachment={embed.video} />
-                    </div>
-                {/if}
-
-                {#if playingVideo}
-                    {#if twitchClipId}
-                        <iframe
-                            class="twitch-iframe"
-                            allow="autoplay" frameborder="0" scrolling="no" sandbox="allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts" provider="Twitch"
-                            src="https://clips.twitch.tv/embed?clip={twitchClipId}&parent={window.location.hostname}"
-                            width="400" height="232" allowfullscreen="">
-                        </iframe>
-                    {:else if youtubeId}
-                        <!-- won't autoplay with sponsorblock browser extension for some reason -->
-                        <div class="youtube-video-container">
-                            <iframe class="chatlog__embed-youtube" src="http://www.youtube.com/embed/{youtubeId}?rel=0&modestbranding=1&autohide=1&mute=0&showinfo=0&controls=1&autoplay=1" width="400" height="225" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen frameborder="0" scrolling="no" sandbox="allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-scripts"></iframe>
-                        </div>
-                    {/if}
+                {:else if video}
+                    <div class="player"><MessageVideo attachment={video} /></div>
+                {:else if remotePlayer}
+                    <button type="button" class="preview-control" bind:this={previewButton} onclick={play}>{playLabel}</button>
                 {/if}
             </div>
 
-            {#if embed.images?.length}
+            {#if images.length}
                 <div class="image-embeds-wrapper">
-                    <MessageTiledImages images={embed.images} isAttachment={false} />
+                    <MessageTiledImages {images} isAttachment={false} />
                 </div>
             {/if}
-
 
             {#if embed.footer}
                 <div class="footer">
                     <div class="footer-row">
-                        {#if embed.footer.icon && !footerIconFailedToLoad}
-                            <img class="footer-icon" src={checkUrl(embed.footer.icon)} alt="" width="20" height="20" onerror={onFooterIconError} />
+                        {#if footerIcon}
+                            <img class="footer-icon" src={checkUrl(footerIcon)} alt="" width="20" height="20" onerror={e => e.currentTarget.setAttribute('hidden', '')} />
                         {/if}
-                        <span class="footer-text">{embed.footer?.text}</span><span class="footer-separator">•</span><span class="footer-timestamp">{renderTimestamp(embed.timestamp)}</span>
+                        <span class="footer-text">{embed.footer?.text}</span>{#if embed.timestamp}<span class="footer-separator">•</span><span class="footer-timestamp">{renderTimestamp(embed.timestamp)}</span>{/if}
                     </div>
                 </div>
             {/if}
@@ -238,39 +248,27 @@
 </MediaSpoiler>
 
 <style>
-    .youtube-video-container {
-        margin-top: 16px;
-		position: relative;
-		width: 100%;
-		height: 0;
-		padding-bottom: 56.25%;
-	}
-
-	.youtube-video-container iframe {
-		position: absolute;
-		top: 0;
-		left: 0;
-		width: 100%;
-		height: 100%;
-	}
-    .videogif {
-        max-width: 550px;
+    .videogif { max-width: 550px; width: 100%; }
+    .player { margin-top: 12px; }
+    .player iframe {
+        display: block;
+        border: 0;
         width: 100%;
+        max-width: 400px;
+        aspect-ratio: 16 / 9;
+        border-radius: 4px;
     }
-    .embed-tenor-container {
-		pointer-events: none;
-
-        .embed-tenor {
-            width: 300px;
-            height: auto;
-            max-width: 100%;
-            max-height: 100%;
-        }
-	}
-
-    .spotify-iframe {
-        max-width: 100%;
+    .player iframe.spotify { aspect-ratio: auto; height: 152px; }
+    .preview-control {
+        display: inline-block;
+        margin-top: 8px;
+        padding: 6px 10px;
+        border-radius: 4px;
+        background: var(--surface-selected);
+        color: var(--text);
+        cursor: pointer;
     }
+    .preview-control:hover { background: var(--hover); }
 
     .main-wrapper {
         padding: 2px 0;
@@ -281,6 +279,8 @@
         border-radius: 4px;
         padding: 8px 16px 16px 12px;
         max-width: 432px;
+        border-left: 4px solid var(--edge-strong);
+        overflow-wrap: anywhere;
 
         &.smallthumbnail .header-row {
             display: flex;
@@ -297,12 +297,13 @@
 
         .header-row .header-col {
             flex: 1;
+            min-width: 0;
 
             .website-name {
                 margin-top: 8px;
                 font-weight: 400;
                 font-size: 12px;
-                color: #b6bac1;
+                color: var(--muted);
             }
 
             .author-name {
@@ -389,14 +390,6 @@
                     }
                 }
             }
-        }
-
-        .twitch-iframe {
-            margin-top: 16px;
-            width: 100%;
-            border-radius: 3px;
-            max-width: 400px;
-            max-height: 232px;
         }
 
         .fields {

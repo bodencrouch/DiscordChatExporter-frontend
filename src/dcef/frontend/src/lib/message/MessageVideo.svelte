@@ -3,7 +3,7 @@
     import AttachmentDownload from "./AttachmentDownload.svelte";
     import type { Asset } from "../../js/interfaces";
 
-    let { attachment }: { attachment: Asset } = $props();
+    let { attachment, autoplay = false }: { attachment: Asset; autoplay?: boolean } = $props();
     const url = $derived(checkUrl(attachment))
     let failed = $state(false)
     $effect(() => {
@@ -14,7 +14,7 @@
 
 <div class="video-wrapper">
     {#if url && !failed}
-        <video class="message-video" controls playsinline preload="metadata"
+        <video class="message-video" controls playsinline {autoplay} preload="metadata"
             src={url} onerror={() => failed = true} aria-label={attachment.filenameWithoutHash}
             style:aspect-ratio={attachment.width && attachment.height ? attachment.width / attachment.height : undefined}></video>
     {:else}

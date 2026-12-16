@@ -28,7 +28,7 @@
 	$: links = /\|\||discord(?:app)?\.com\/invite|discord\.gg/i.test(content) ? markdownLinks(content) : { visible: [], hidden: [] };
 	$: embedSpoiler = embedSpoilerSource(links);
 	$: invites = archivedInvites(links);
-	$: showContent = (!messageState.messageContentIsLink || !content.includes("https://tenor.com/view/")) && (!poll || content !== "");
+	$: showContent = !poll || content !== "";
 
 </script>
 
