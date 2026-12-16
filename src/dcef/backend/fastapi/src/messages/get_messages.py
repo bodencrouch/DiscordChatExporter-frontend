@@ -11,6 +11,7 @@ from ..common.helpers import pad_id
 from ..common.cursor_pagination import cursor_pagination
 from ..common.enrich_messages import enrich_messages_with_referenced, filter_mentioned_users
 from ..common.media_query import media_kind_conditions
+from ..common.component_query import component_file_conditions, component_link_conditions
 
 
 from ..common.Database import Database
@@ -102,11 +103,12 @@ def get_shared_messages(
 	collection = Database.get_guild_collection(pad_id(guild_id), "messages")
 	prefixes = ("", "forwardedMessage.")
 	if kind == "files":
-		matches = [{f"{prefix}attachments.0": {"$exists": True}} for prefix in prefixes]
+		matches = [{f"{prefix}attachments.0": {"$exists": True}} for prefix in prefixes] + component_file_conditions()
 	elif kind == "links":
+		pattern = {"$regex": r"https?://", "$options": "i"}
 		matches = [
-			{field: {"$regex": r"https?://", "$options": "i"}}
-			for field in ("content.content", "forwardedMessage.content", "embeds.url", "forwardedMessage.embeds.url")
+			*[{field: pattern} for field in ("content.content", "forwardedMessage.content", "embeds.url", "forwardedMessage.embeds.url")],
+			*component_link_conditions(pattern),
 		]
 	else:
 		matches = media_kind_conditions(("image", "video"))
@@ -118,7 +120,7 @@ def get_shared_messages(
 	if before:
 		query["_id"] = {"$lt": pad_id(before)}
 
-	fields = {field: 1 for field in ("author.name", "author.nickname", "timestamp", "channelId", "guildId")}
+	fields = {field: 1 for field in ("author.name", "author.nickname", "timestamp", "channelId", "guildId", "components", "forwardedMessage.components")}
 	if kind == "links":
 		fields.update({
 			"content": {"$slice": 1}, "embeds.url": 1, "embeds.title": 1,

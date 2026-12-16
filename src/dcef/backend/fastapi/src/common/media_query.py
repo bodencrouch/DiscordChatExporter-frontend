@@ -1,5 +1,7 @@
 import re
 
+from .component_query import component_media_conditions, prefix_fields
+
 # Keep these suffixes aligned with the renderer in attachment.ts.
 MEDIA_EXTENSIONS = {
 	"image": ("png", "jpg", "jpeg", "gif", "webp", "avif", "bmp"),
@@ -8,8 +10,12 @@ MEDIA_EXTENSIONS = {
 }
 
 
+def extension_pattern(extensions):
+	return "(?:" + "|".join(re.escape(extension) for extension in extensions) + ")"
+
+
 def asset_extension_filter(extensions):
-	suffix = "(?:" + "|".join(re.escape(extension) for extension in extensions) + ")"
+	suffix = extension_pattern(extensions)
 	return {"$or": [
 		{"extension": {"$regex": rf"^\.?{suffix}$", "$options": "i"}},
 		{"extension": {"$in": [None, ""]},
@@ -37,10 +43,18 @@ def media_kind_conditions(kinds):
 			conditions.append({f"{prefix}embeds.video.path": {"$exists": True}})
 		# Some older imports recorded any embed media in the thumbnail field.
 		conditions.append({f"{prefix}embeds.thumbnail.type": {"$in": list(kinds)}})
-	return conditions
+	mime_pattern = r"^(?:" + "|".join(kinds) + r")/"
+	any_media_mime = {"$regex": r"^(?:audio|video|image)/", "$options": "i"}
+	component_media = {"$or": [
+		{"content_type": {"$regex": mime_pattern, "$options": "i"}},
+		{"contentType": {"$regex": mime_pattern, "$options": "i"}},
+		{"content_type": {"$not": any_media_mime}, "contentType": {"$not": any_media_mime},
+		 "url": {"$regex": rf"^[^?#]*\.{extension_pattern(extensions)}(?:[?#].*)?$", "$options": "i"}},
+	]}
+	return conditions + component_media_conditions(attachment, component_media)
 
 
-def asset_conditions(criteria):
+def asset_conditions(criteria, *, component_url_pattern=None):
 	"""Apply the whole filter to one asset, including nested embed image arrays."""
 	conditions = []
 	for prefix in ("", "forwardedMessage."):
@@ -48,15 +62,12 @@ def asset_conditions(criteria):
 			{f"{prefix}attachments": {"$elemMatch": criteria}},
 			{f"{prefix}embeds": {"$elemMatch": {"$or": [
 				{"images": {"$elemMatch": criteria}},
-				*[_prefix_fields(criteria, field) for field in ("thumbnail", "image", "video")],
+				*[prefix_fields(criteria, field) for field in ("thumbnail", "image", "video")],
 			]}}},
 		])
+	if component_url_pattern:
+		conditions.extend(component_media_conditions(
+			criteria, {"url": {"$regex": component_url_pattern, "$options": "i"}},
+		))
+
 	return conditions
-
-
-def _prefix_fields(criteria, prefix):
-	return {
-		(field if field == "$or" else f"{prefix}.{field}"):
-			[_prefix_fields(branch, prefix) for branch in value] if field == "$or" else value
-		for field, value in criteria.items()
-	}

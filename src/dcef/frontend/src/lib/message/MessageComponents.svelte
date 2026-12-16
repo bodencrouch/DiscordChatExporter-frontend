@@ -2,7 +2,7 @@
     import { attachmentKind } from '../../js/attachment'
     import { checkUrl, isSpoilerAttachment } from '../../js/helpers'
     import type { Asset, Message } from '../../js/interfaces'
-    import { componentGallery, componentKind, componentLink, componentList, componentMedia, type MessageComponent } from '../../js/messageComponents'
+    import { componentButtonLink, componentGallery, componentKind, componentList, componentMedia, type MessageComponent } from '../../js/messageComponents'
     import { online } from '../../js/stores/settingsStore.svelte'
     import AudioPlayer from '../audioplayer/AudioPlayer.svelte'
     import Image from '../imagegallery/Image.svelte'
@@ -58,7 +58,7 @@
             </div>
         {:else if kind === 2}
             {@const style = Number(component.style)}
-            {@const link = !component.disabled && (style === 5 || component.style === 'Link' || component.style === undefined) ? componentLink(component.url) : ''}
+            {@const link = componentButtonLink(component)}
             {@const label = component.label || component.emoji?.name || 'Archived action'}
             <span class="button-slot">
                 {#if link}

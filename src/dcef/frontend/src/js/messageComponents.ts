@@ -54,7 +54,7 @@ export function componentList(value: unknown): MessageComponent[] {
     return value.filter((item): item is MessageComponent => !!item && typeof item === 'object' && !Array.isArray(item))
 }
 
-function* componentTree(components: unknown, depth = 0): Generator<MessageComponent> {
+export function* componentTree(components: unknown, depth = 0): Generator<MessageComponent> {
     if (depth > 8) return
     for (const component of componentList(components)) {
         yield component
@@ -72,6 +72,11 @@ export function componentText(components: unknown) {
 export function componentLink(value: unknown) {
     if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return ''
     return importedConversationLink(value) ?? allowedMediaUrl(value, true)
+}
+
+export function componentButtonLink(component: MessageComponent) {
+    const style = String(component.style ?? '5').toLowerCase()
+    return !component.disabled && (style === '5' || style === 'link') ? componentLink(component.url) : ''
 }
 
 function nameFromUrl(value: string) {
@@ -98,10 +103,28 @@ export function componentGallery(component: MessageComponent) {
     return Array.isArray(component.items) ? component.items.filter(item => item && typeof item === 'object') : []
 }
 
+function mediaEntries(component: MessageComponent): GalleryItem[] {
+    const kind = componentKind(component)
+    if (kind === 11) return [component]
+    if (kind === 12) return componentGallery(component)
+    if (kind === 13) return [{media: component.file, spoiler: component.spoiler, description: component.name}]
+    return []
+}
+
+export function* componentAssets(components: unknown, attachments: Asset[]) {
+    for (const component of componentTree(components)) {
+        const file = componentKind(component) === 13
+        for (const entry of mediaEntries(component)) {
+            const asset = componentMedia(entry.media, attachments, file ? entry.description : undefined, entry.spoiler)
+            if (asset) yield {asset, file, label: entry.description}
+        }
+    }
+}
+
 export function remainingAttachments(components: unknown, attachments: Asset[]) {
     const displayed = new Set<Asset>()
     for (const component of componentTree(components)) {
-        for (const media of [component.media, component.file, ...componentGallery(component).map(item => item.media)]) {
+        for (const {media} of mediaEntries(component)) {
             const asset = media && attachmentFor(media, attachments)
             if (asset) displayed.add(asset)
         }
@@ -115,7 +138,8 @@ export function componentMedia(media: ComponentMedia | undefined, attachments: A
     if (archived) return spoiler ? {...archived, spoiler: true} : archived
     const url = media.url
     if (typeof url !== 'string' || !/^https?:\/\//i.test(url) || !allowedMediaUrl(url, true)) return undefined
-    const mime = (media.content_type ?? media.contentType)?.split('/')[0]
+    const contentType = media.content_type ?? media.contentType
+    const mime = typeof contentType === 'string' ? contentType.split('/')[0].toLowerCase() : ''
     const filename = name || nameFromUrl(url) || 'Archived media'
     return {
         path: url, type: mime === 'image' || mime === 'audio' || mime === 'video' ? mime : 'unknown',

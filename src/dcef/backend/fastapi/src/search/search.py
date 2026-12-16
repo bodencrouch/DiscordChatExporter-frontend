@@ -9,7 +9,8 @@ from ..common.cursor_pagination import cursor_pagination
 
 from ..common.enrich_messages import enrich_messages_with_referenced
 from ..common.helpers import pad_id, print_json
-from ..common.media_query import asset_conditions, asset_extension_filter, media_kind_conditions
+from ..common.media_query import asset_conditions, asset_extension_filter, extension_pattern, media_kind_conditions
+from ..common.component_query import FILE, component_conditions, component_file_conditions, component_link_conditions
 from ..common.Database import Database
 
 from fastapi import APIRouter, Query
@@ -428,11 +429,17 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 			query["mentions._id"] = {"$in": mentions_user_ids}
 
 		if extensions:
-			query["$and"].append({"$or": asset_conditions(asset_extension_filter(extensions))})
+			query["$and"].append({"$or": asset_conditions(
+				asset_extension_filter(extensions),
+				component_url_pattern=rf"^[^?#]*\.{extension_pattern(extensions)}(?:[?#].*)?$",
+			)})
 		if filenames:
-			query["$and"].append({"$or": asset_conditions({"$or": [
-				{"filenameWithoutHash": {"$regex": filename, "$options": "i"}} for filename in filenames
-			]})})
+			name_pattern = {"$regex": "(?:" + "|".join(filenames) + ")", "$options": "i"}
+			query["$and"].append({"$or": [
+				*asset_conditions({"$or": [{"filenameWithoutHash": name_pattern}, {"fileName": name_pattern}]},
+					component_url_pattern=rf"^(?:[^?#]*/)?[^/?#]*{name_pattern['$regex']}[^/?#]*(?:[?#].*)?$"),
+				*component_conditions({"type": {"$in": FILE}, "name": name_pattern}),
+			]})
 
 
 		if filter_channels:
@@ -450,9 +457,10 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 			query["$and"].append({"$or": media_kind_conditions(media_kinds)})
 
 		if containing_links:
+			pattern = {"$regex": r"\b(?:https?://|www\.)[^\s<>]+", "$options": "i"}
 			query["$and"].append({"$or": [
-				{path: {"$regex": r"\b(?:https?://|www\.)[^\s<>]+", "$options": "i"}}
-				for path in ("content.content", "forwardedMessage.content", "embeds.url", "forwardedMessage.embeds.url")
+				*[{path: pattern} for path in ("content.content", "forwardedMessage.content", "embeds.url", "forwardedMessage.embeds.url")],
+				*component_link_conditions(pattern),
 			]})
 
 		if search["containing_polls"]:
@@ -481,6 +489,7 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		):
 			if enabled:
 				query["$and"].append({"$or": [
+					*(component_file_conditions() if field == "attachments" else []),
 					{f"{field}.0": {"$exists": True}},
 					{f"forwardedMessage.{field}.0": {"$exists": True}}
 				]})

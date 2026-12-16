@@ -115,7 +115,8 @@
                         {#if item.kind === 'link'}
                             <a href={item.href} data-original-discord-link={item.original} data-context
                                 oncontextmenu={event => showMenu(event, linkMenuItems(event.currentTarget))}
-                                target="_blank" rel="noopener noreferrer" class="link">
+                                target={item.original && new URL(item.href).origin === window.location.origin ? undefined : '_blank'}
+                                rel="noopener noreferrer" class="link">
                                 <ArchiveIcon name="link" size={17} /><span>{item.label}<small>{new URL(item.href).hostname}</small></span>
                             </a>
                         {:else}
@@ -132,7 +133,7 @@
                                     {:else if isTextAttachment(item.asset)}
                                         <MessageAttachmentTxt attachment={item.asset} />
                                     {:else}
-                                        <a href={url} download={item.label} class="link">
+                                        <a href={url} download={item.asset.filenameWithoutHash || item.label} class="link">
                                             <ArchiveIcon name="media" size={17} />
                                             <span>{item.label}{#if Number.isFinite(item.asset.sizeBytes)}<small>{humanFileSize(item.asset.sizeBytes, 1)}</small>{/if}</span>
                                         </a>

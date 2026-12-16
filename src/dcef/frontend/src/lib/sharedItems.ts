@@ -1,10 +1,11 @@
-import { archiveHref, checkUrl } from '../js/helpers'
+import { archiveHref, checkUrl, isSpoilerAttachment } from '../js/helpers'
 import { attachmentKind, voicePlayback, type VoicePlayback } from '../js/attachment'
+import { componentAssets, componentButtonLink, componentKind, componentTree } from '../js/messageComponents'
 import type { Asset, Message } from '../js/interfaces'
 import { embedSpoilerForText, embedSpoilerSource, markdownLinks, type MarkdownLink } from '../js/markdownLinks'
 
 export type SharedKind = 'media' | 'files' | 'links'
-type SharedBody = { flags?: Message['flags']; attachments?: Asset[] | null; embeds?: Message['embeds'] }
+type SharedBody = { components?: Message['components']; flags?: Message['flags']; attachments?: Asset[] | null; embeds?: Message['embeds'] }
 export type SharedMessage = Pick<Message, '_id' | 'guildId' | 'channelId' | 'timestamp'> & SharedBody & {
     author: Pick<Message['author'], 'name' | 'nickname'>
     content?: Pick<Message['content'][number], 'content'>[]
@@ -23,16 +24,25 @@ export function sharedAssetUrl(asset: Asset) {
 export function sharedItems(message: SharedMessage, kind: SharedKind, hideSpoilers: boolean): SharedItem[] {
     const items: SharedItem[] = []
     const seen = new Set<string>()
-    const addAsset = (asset: Asset | undefined, type: AssetItem['kind'], spoiler = false, voice?: VoicePlayback) => {
+    const mediaByKey = new Map<string, AssetItem>()
+    const assetKey = (asset: Asset) => checkUrl(asset, true) || asset._id || asset.filenameWithoutHash
+    const addAsset = (asset: Asset | undefined, type: AssetItem['kind'], spoiler = false, voice?: VoicePlayback, label?: string) => {
         if (!asset) return
-        const url = checkUrl(asset)
-        const key = url || asset._id || asset.filenameWithoutHash
-        if (!key || seen.has(key)) return
-        seen.add(key)
-        items.push({
-            key: message._id + ':' + key, label: asset.filenameWithoutHash || 'Attachment',
-            asset: spoiler ? { ...asset, spoiler: true } : asset, voice, kind: type, message
-        })
+        const key = assetKey(asset)
+        if (!key) return
+        const concealed = spoiler || isSpoilerAttachment(asset)
+        const existing = mediaByKey.get(key)
+        if (existing) {
+            if (concealed && !isSpoilerAttachment(existing.asset)) existing.asset = { ...existing.asset, spoiler: true }
+            if (label) existing.label = label
+            return
+        }
+        const item: AssetItem = {
+            key: message._id + ':' + key, label: label || asset.filenameWithoutHash || 'Attachment',
+            asset: concealed ? { ...asset, spoiler: true } : asset, voice, kind: type, message
+        }
+        items.push(item)
+        mediaByKey.set(key, item)
     }
     const addLink = ({href, label, original, image}: MarkdownLink) => {
         if (image) return
@@ -49,8 +59,19 @@ export function sharedItems(message: SharedMessage, kind: SharedKind, hideSpoile
         const text = typeof body.content === 'string' ? body.content : body.content?.[0]?.content || ''
         if (kind === 'links') {
             const links = markdownLinks(text)
-            links.visible.forEach(addLink)
-            if (!hideSpoilers) links.hidden.forEach(addLink)
+            const addMarkdownLinks = (content: ReturnType<typeof markdownLinks>) => {
+                content.visible.forEach(addLink)
+                if (!hideSpoilers) content.hidden.forEach(addLink)
+            }
+            addMarkdownLinks(links)
+            for (const component of componentTree(body.components)) {
+                const kind = componentKind(component)
+                if (kind === 10 && typeof component.content === 'string') addMarkdownLinks(markdownLinks(component.content))
+                if (kind === 2) {
+                    const href = componentButtonLink(component)
+                    if (href) addLink({href, label: component.label || '', original: href !== component.url ? component.url : undefined})
+                }
+            }
             const embedSpoiler = embedSpoilerSource(links)
             for (const embed of body.embeds ?? []) {
                 if (!hideSpoilers || !embedSpoiler(embed.url)) addLink({href: embed.url, label: embed.title})
@@ -61,6 +82,14 @@ export function sharedItems(message: SharedMessage, kind: SharedKind, hideSpoile
             const type = attachmentKind(asset)
             if (kind === 'files') addAsset(asset, 'file', false, voicePlayback(asset, body.flags))
             else if (type === 'image' || type === 'video') addAsset(asset, type)
+        }
+        for (const {asset, file, label} of componentAssets(body.components, body.attachments ?? [])) {
+            const type = attachmentKind(asset)
+            if (kind === 'files' && (file || mediaByKey.has(assetKey(asset)))) {
+                addAsset(asset, 'file', false, voicePlayback(asset, body.flags), file ? label : undefined)
+            } else if (kind === 'media' && (type === 'image' || type === 'video')) {
+                addAsset(asset, type, false, undefined, label)
+            }
         }
         if (kind === 'media') {
             const embedSpoiler = embedSpoilerForText(text)
