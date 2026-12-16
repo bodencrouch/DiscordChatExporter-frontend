@@ -36,6 +36,21 @@ export async function fetchMessages(guildId: string | null, channelId: string | 
 
 type SearchPage = { messages: Message[], prevPage: string | null, nextPage: string | null }
 
+export async function fetchArchivePins(guildId: string | null, channelId: string,
+    overrides: Record<string, boolean> | undefined, before: string | undefined, signal: AbortSignal): Promise<SearchPage> {
+    if (!overrides || !Object.keys(overrides).length) {
+        return fetchMessages(guildId, channelId, before ? 'before' : 'last', before, 20, {pinned: true, signal})
+    }
+    const response = await fetch('/api/guild/pins', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({guild_id: guildId ?? '0', channel_id: channelId, before, overrides}),
+        signal,
+    })
+    if (!response.ok) throw new Error(`Pins request failed (${response.status})`)
+    return response.json()
+}
+
 export async function fetchSearch(guildId: string, prompt: string,
     direction: "before" | "after", cursor: string, limit: number, signal: AbortSignal, relevance = false): Promise<SearchPage> {
     const params = new URLSearchParams({ guild_id: guildId, prompt, limit: String(limit) })

@@ -1,7 +1,8 @@
 <script lang="ts">
-    import { onMount, tick } from 'svelte'
+    import { onMount, tick, untrack } from 'svelte'
     import type { Message as ArchivedMessage } from '../js/interfaces'
-    import { fetchMessages } from '../js/stores/api'
+    import { fetchArchivePins } from '../js/stores/api'
+    import { messageIsPinned, pinOverrides } from '../js/stores/pins.svelte'
     import { getGuildState } from '../js/stores/guildState.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Icon from './icons/Icon.svelte'
@@ -15,30 +16,32 @@
     let older = $state<string | null>(null)
     let loading = $state(true)
     let failed = $state(false)
-    const lifetime = new AbortController()
+    let activeRequest: AbortController | undefined
 
     async function load(cursor?: string) {
+        activeRequest?.abort()
+        const request = new AbortController()
+        activeRequest = request
         loading = true
         failed = false
         try {
-            const page = await fetchMessages(guild.guildId, channelId, cursor ? 'before' : 'last', cursor, 20,
-                {pinned: true, signal: lifetime.signal})
+            const page = await fetchArchivePins(guild.guildId, channelId, pinOverrides(channelId), cursor, request.signal)
             if (!Array.isArray(page.messages)) throw new Error('Invalid pinned messages response')
-            if (lifetime.signal.aborted) return
+            if (request.signal.aborted) return
             const seen = new Set(messages.map(message => message._id))
             const added: ArchivedMessage[] = page.messages.filter((message: ArchivedMessage) =>
-                message.channelId === channelId && message.isPinned && !seen.has(message._id)).reverse()
+                message.channelId === channelId && messageIsPinned(message) && !seen.has(message._id)).reverse()
             messages = [...messages, ...added]
             older = page.prevPage && page.prevPage !== cursor ? page.prevPage : null
             if (cursor && added.length) {
                 await tick()
                 const row = list?.querySelector<HTMLElement>(`.message[data-id="${CSS.escape(added[0]._id)}"]`)
-                row?.focus()
+                if (!request.signal.aborted) row?.focus()
             }
         } catch {
-            if (!lifetime.signal.aborted) failed = true
+            if (!request.signal.aborted) failed = true
         } finally {
-            if (!lifetime.signal.aborted) loading = false
+            if (!request.signal.aborted) loading = false
         }
     }
 
@@ -52,8 +55,17 @@
 
     onMount(() => {
         closeButton.focus({preventScroll: true})
-        void load()
-        return () => lifetime.abort()
+    })
+
+    $effect(() => {
+        pinOverrides(channelId)
+        untrack(() => {
+            if (list?.contains(document.activeElement)) closeButton.focus({preventScroll: true})
+            messages = []
+            older = null
+            void load()
+        })
+        return () => activeRequest?.abort()
     })
 </script>
 

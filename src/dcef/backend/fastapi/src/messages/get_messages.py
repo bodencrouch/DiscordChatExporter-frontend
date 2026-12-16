@@ -31,6 +31,28 @@ class SavedMessageRequest(BaseModel):
 	targets: list[SavedMessageTarget] = Field(max_length=20)
 
 
+class ArchivePinsRequest(BaseModel):
+	guild_id: str = Field(pattern=r"^\d{1,24}$")
+	channel_id: str = Field(pattern=r"^\d{1,24}$")
+	before: str | None = Field(default=None, pattern=r"^\d{1,24}$")
+	overrides: dict[str, bool]
+
+
+@router.post("/guild/pins")
+def get_archive_pins(request: ArchivePinsRequest):
+	"""Page through archived pins with the browser's local changes applied."""
+	guild_id = pad_id(request.guild_id)
+	collection = Database.get_guild_collection(guild_id, "messages")
+	included = [pad_id(id) for id, value in request.overrides.items() if value and re.fullmatch(r"\d{1,24}", id)]
+	excluded = [pad_id(id) for id, value in request.overrides.items() if not value and re.fullmatch(r"\d{1,24}", id)]
+	query = {
+		"channelId": pad_id(request.channel_id),
+		"author._id": {"$nin": Database.get_denylisted_user_ids()},
+		"$or": [{"isPinned": True, "_id": {"$nin": excluded}}, {"_id": {"$in": included}}],
+	}
+	return cursor_pagination(collection, query, request.before or "9" * 24, limit=20, guild_id=guild_id)
+
+
 @router.post("/messages/saved")
 def get_saved_messages(request: SavedMessageRequest):
 	"""Return only the archived messages at the requested bookmark locations."""

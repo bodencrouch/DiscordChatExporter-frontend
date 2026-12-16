@@ -4,6 +4,7 @@ import type { Author, ForwardedMessage, Message, ReactionUser } from '../../js/i
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { setCurrentUser } from '../../js/stores/settingsStore.svelte'
 import { archive, markUnread, toggleBookmark } from '../../js/stores/archive.svelte'
+import { messageIsPinned, toggleMessagePin } from '../../js/stores/pins.svelte'
 import { getGuildState, isThread } from '../../js/stores/guildState.svelte'
 import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
@@ -103,6 +104,7 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     if (text) items.push(copyItem('Copy Text', text, true))
     const reaction = target?.closest<HTMLElement>('.message-reaction') ?? row?.querySelector<HTMLElement>('.message-reaction')
     if (reaction) items.push({name: 'View Reactions', action: () => reaction.click()})
+    items.push({name: messageIsPinned(message) ? 'Unpin Message' : 'Pin Message', action: () => toggleMessagePin(message)})
     const saved = archive.bookmarks.some(item => item.id === message._id)
     items.push({name: saved ? 'Remove Bookmark' : 'Save Message', icon: 'saved', action: () => toggleBookmark(message)})
     items.push({name: 'Mark Unread', action: () => markUnread(message)})
