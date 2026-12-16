@@ -134,7 +134,7 @@
     </button>
 {/snippet}
 
-<div class="guilds">
+<div class="guilds" data-sidebar-scroll>
 	<button type="button" title="Direct Messages" aria-label="Direct Messages" data-context data-keyboard-item class="guild" class:selected={!guildState.guildId} class:unread={unreadGuilds.has(null)} aria-describedby={unreadGuilds.has(null) ? 'archive-unread-status' : undefined} onclick={() => changeGuildId(null)} oncontextmenu={event => showMenu(event, [hideMutedMenuItem(null)])}>
 		<span class="guild-selected-indicator"></span>
 		<span class="home-guild"><Icon name="dcef/filled" width={30} /></span>
@@ -192,6 +192,7 @@
 
 <style>
 	.guilds {
+        box-sizing: border-box;
 		width: 100%;
         height: 100%;
 		cursor: pointer;

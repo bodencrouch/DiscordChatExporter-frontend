@@ -26,7 +26,7 @@
 <div class="categories-col">
     <MenuGuildName />
     <button bind:this={switchButton} class="switch" onclick={() => archive.panel = 'switch'}>Find a conversation <kbd>Ctrl K</kbd></button>
-    <div class="categories-wrapper">
+    <div class="categories-wrapper" data-sidebar-scroll>
         {#if favorites.length}
             <section aria-label="Favorites" class="favorites">
                 <h2>Favorites</h2>

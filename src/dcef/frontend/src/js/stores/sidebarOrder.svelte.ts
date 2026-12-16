@@ -89,18 +89,24 @@ export function startSidebarDrag(event: PointerEvent, group: string, id: string,
     const handlers = new AbortController()
     pointerListeners = handlers
     const options = { capture: true, signal: handlers.signal }
+    const scroller = event.currentTarget instanceof Element
+        ? event.currentTarget.closest<HTMLElement>('[data-sidebar-scroll]') : null
+    let frame = 0
+    let lastFrame = 0
+    let x = event.clientX
+    let y = event.clientY
+
+    handlers.signal.addEventListener('abort', () => cancelAnimationFrame(frame), {once: true})
 
     function cancel() {
         sidebarDrag.current = null
         handlers.abort()
     }
 
-    function track(pointer: PointerEvent) {
-        if (pointer.pointerId !== event.pointerId) return
-        if (!sidebarDrag.current && Math.hypot(pointer.clientX - event.clientX, pointer.clientY - event.clientY) < 6) return
-        if (!sidebarDrag.current) sidebarDrag.current = {group, id, over: null, after: false, center: false}
+    function updateTarget() {
         const drag = sidebarDrag.current
-        const target = document.elementFromPoint(pointer.clientX, pointer.clientY)
+        if (!drag) return
+        const target = document.elementFromPoint(x, y)
             ?.closest<HTMLElement>('[data-sidebar-group]')
         if (!target || target.dataset.sidebarGroup !== group || target.dataset.sidebarId === id) {
             drag.over = null
@@ -108,14 +114,55 @@ export function startSidebarDrag(event: PointerEvent, group: string, id: string,
         }
         const rect = target.getBoundingClientRect()
         drag.over = target.dataset.sidebarId || null
-        const position = (pointer.clientY - rect.top) / rect.height
+        const position = (y - rect.top) / rect.height
         drag.after = position > 0.5
         drag.center = Boolean(onDrop && position >= 0.3 && position <= 0.7)
+    }
+
+    function scrollSpeed() {
+        if (!scroller) return 0
+        const {top: scrollTop, bottom: scrollBottom, left, right} = scroller.getBoundingClientRect()
+        const top = Math.max(0, scrollTop)
+        const bottom = Math.min(window.innerHeight, scrollBottom)
+        if (x < left || x > right || y < top || y > bottom) return 0
+        const edge = Math.min(48, (bottom - top) / 4)
+        if (y < top + edge && scroller.scrollTop > 0) return -(1 - (y - top) / edge)
+        if (y > bottom - edge && scroller.scrollTop < scroller.scrollHeight - scroller.clientHeight - 1) {
+            return 1 - (bottom - y) / edge
+        }
+        return 0
+    }
+
+    function autoScroll(time: number) {
+        frame = 0
+        const speed = scrollSpeed()
+        if (!scroller || !sidebarDrag.current || !speed) return
+        const elapsed = lastFrame ? Math.min(time - lastFrame, 34) : 16
+        lastFrame = time
+        scroller.scrollTop += Math.sign(speed) * Math.max(1, Math.round(Math.abs(speed) * elapsed))
+        updateTarget()
+        frame = requestAnimationFrame(autoScroll)
+    }
+
+    function track(pointer: PointerEvent) {
+        if (pointer.pointerId !== event.pointerId) return
+        x = pointer.clientX
+        y = pointer.clientY
+        if (!sidebarDrag.current && Math.hypot(x - event.clientX, y - event.clientY) < 6) return
+        if (!sidebarDrag.current) sidebarDrag.current = {group, id, over: null, after: false, center: false}
+        updateTarget()
+        if (!frame && scrollSpeed()) {
+            lastFrame = 0
+            frame = requestAnimationFrame(autoScroll)
+        }
         pointer.preventDefault()
     }
 
     function drop(pointer: PointerEvent) {
         if (pointer.pointerId !== event.pointerId) return
+        x = pointer.clientX
+        y = pointer.clientY
+        updateTarget()
         const drag = sidebarDrag.current
         cancel()
         if (!drag) return
