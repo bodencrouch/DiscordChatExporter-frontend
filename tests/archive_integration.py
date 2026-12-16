@@ -33,6 +33,27 @@ def create_fixture(destination):
     export['messageCount'] = len(export['messages'])
     path.write_text(json.dumps(export), encoding='utf-8')
 
+    forum_id = '1200000000000000100'
+    thread_id = '1200000000000000110'
+    dm_id = '1200000000000000120'
+    for channel_id, kind, name, parent in (
+        (forum_id, 'GuildForum', 'Reading list', export['channel']['categoryId']),
+        (thread_id, 'GuildPublicThread', 'First forum post', forum_id),
+        (dm_id, 'DirectTextChat', 'Adam', None),
+    ):
+        extra = deepcopy(export)
+        extra['channel'].update(id=channel_id, type=kind, name=name, categoryId=parent)
+        if parent == forum_id:
+            extra['channel']['category'] = 'Reading list'
+        if kind == 'DirectTextChat':
+            extra['guild'].update(id='0', name='Direct Messages')
+        message = deepcopy(seed)
+        message.update(id=str(int(channel_id) + 1000), content=f'Message in {name}', isPinned=False)
+        extra['messages'] = [message]
+        extra['messageCount'] = len(extra['messages'])
+        (example / f'{name}.json').write_text(json.dumps(extra), encoding='utf-8')
+
+
 
 def verify(browser, width):
     page = browser.new_page(viewport={'width': width, 'height': 780}, has_touch=width < 800)
@@ -112,11 +133,42 @@ def verify(browser, width):
     page.locator('aside .author').filter(has_text='Adam').click()
     expect(page).to_have_url(re.compile('search=from_id%3A'))
     expect(page.locator('.search-results .message[data-id]').first).to_be_visible()
+    if EXTENDED:
+        page.goto(f"{BASE}/?guild={guild['_id']}")
+        if width < 800:
+            # The sidebar starts open when the URL specifies only a server.
+            expect(page.locator('.categories-wrapper')).to_be_visible()
+        page.locator('.categories-wrapper .channel').filter(has_text='Reading list').click()
+        page.locator('main > .channel .post').filter(has_text='First forum post').click()
+        thread_row = page.locator('main > .thread .message[data-id]').first
+        expect(thread_row).to_contain_text('Message in First forum post')
+        if chromium:
+            thread_row.click(button='right', position={'x': 8, 'y': 8})
+            page.get_by_role('menuitem', name='Copy Message Link', exact=True).click()
+            link = page.evaluate('navigator.clipboard.readText()')
+            assert link.startswith(BASE)
+            page.goto(link)
+            expect(page.locator('main > .thread .message.target')).to_contain_text('Message in First forum post')
+
+        home = '0' * 24
+        dms = page.request.get(f'{BASE}/api/guild/channels', params={'guild_id': home}).json()
+        dm = next(item for item in dms if item['name'] == 'Adam')
+        page.goto(f"{BASE}/?channel={dm['_id']}")
+        dm_row = page.locator('main > .channel .message[data-id]').first
+        expect(dm_row).to_contain_text('Message in Adam')
+        if chromium:
+            dm_row.click(button='right', position={'x': 8, 'y': 8})
+            page.get_by_role('menuitem', name='Copy Message Link', exact=True).click()
+            link = page.evaluate('navigator.clipboard.readText()')
+            assert link.startswith(BASE + '/?channel=')
+            page.goto(link)
+            expect(page.locator('main > .channel .message.target')).to_contain_text('Message in Adam')
+
     assert not failures, failures
     page.close()
     print(f'{browser.browser_type.name} {width}px real server: import, media, pins, menus, bookmarks, author search'
           + (', clipboard' if chromium else '')
-          + (', bidirectional pagination and history controls' if EXTENDED else ''))
+          + (', bidirectional pagination, forum and DM navigation' if EXTENDED else ''))
 
 
 if __name__ == '__main__':

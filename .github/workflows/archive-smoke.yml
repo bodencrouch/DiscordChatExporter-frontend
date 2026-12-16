@@ -1,0 +1,70 @@
+name: Verify archive viewer
+
+on:
+  workflow_dispatch:
+    inputs:
+      mongodb:
+        description: MongoDB image to test
+        type: choice
+        options:
+          - default
+          - mongo7
+        default: default
+  pull_request:
+    paths:
+      - Dockerfile
+      - src/dcef/**
+      - tests/**
+      - .github/workflows/archive-smoke.yml
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install Chromium for the browser tests
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Build archive viewer
+        env:
+          DCEF_TEST_MONGODB: ${{ inputs.mongodb }}
+        run: |
+          args=()
+          if [ "$DCEF_TEST_MONGODB" = mongo7 ]; then
+            args+=(--build-arg DCEF_MONGO_IMAGE=docker.io/library/mongo:7.0.50-jammy)
+          fi
+          docker build "${args[@]}" -t dcef-smoke .
+      - name: Start viewer with a fresh archive
+        run: |
+          export_dir="$RUNNER_TEMP/dcef-exports"
+          python tests/archive_integration.py --prepare "$export_dir"
+          docker run --detach --name dcef-smoke --publish 127.0.0.1:21011:21011 \
+            --mount "type=bind,source=$export_dir,target=/dcef/exports,readonly" dcef-smoke
+          for attempt in {1..60}; do
+            if curl --silent --fail http://127.0.0.1:21011/api/ | python -c 'import json,sys; sys.exit(json.load(sys.stdin)["database"] != "online")' 2>/dev/null; then
+              exit 0
+            fi
+            if [ "$(docker inspect --format '{{.State.Running}}' dcef-smoke)" != true ]; then
+              break
+            fi
+            sleep 2
+          done
+          exit 1
+      - name: Verify controls and real archive import
+        env:
+          DCEF_LONG_FIXTURE: '1'
+          DCEF_URL: http://127.0.0.1:21011
+        run: |
+          python tests/archive_ui.py
+          python tests/archive_integration.py
+      - name: Show container logs on failure
+        if: failure()
+        run: docker logs dcef-smoke || true

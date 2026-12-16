@@ -1,5 +1,5 @@
 import functools
-import glob
+from pathlib import Path
 import re
 import os
 
@@ -11,13 +11,14 @@ class FileFinder():
 	Find all files in a directory
 	"""
 	def __init__(self, directory: str):
-		self.base_directory = self.normalize_path(directory)
+		self.base_directory = Path(directory).absolute().as_posix().rstrip("/") + "/"
 
 	def find_channel_exports(self):
 		print("finding channel exports in " + self.base_directory)
 		directory = self.base_directory
 		files = []
-		for filename in glob.glob(directory + '**/*.json', recursive=True, include_hidden=True):
+		for export_path in Path(directory).rglob('*.json'):
+			filename = export_path.as_posix()
 			if filename.endswith('.json'):
 				# ignore attachment files - they are made by users, not DiscordChatExporter
 				if re.search(r"-([a-fA-F0-9]{5}|[a-f0-9]{16})\.json$", filename) != None:
@@ -45,8 +46,8 @@ class FileFinder():
 		#  - `bird-thumbnail-43c70443ab5ddf0a.png`
 		#  - `D8ADB`
 		regex_pattern = re.compile(r'.+(\-|\/)(?:[a-fA-F0-9]{5}|[a-fA-F0-9]{16})(?:\..+)?$')
-		for path in glob.glob(input_directory + '**/*', recursive=True, include_hidden=True):
-			path = path.replace('\\', '/')
+		for asset_path in Path(input_directory).rglob('*'):
+			path = asset_path.as_posix()
 			if regex_pattern.match(path):
 				filename = os.path.basename(path)
 				all_files[filename] = path

@@ -2,17 +2,19 @@
 # docker build -t dcef .
 # ----------------------
 
-# build sveltekit static app
-FROM node:24.22.1-alpine3.24 as build
+ARG DCEF_MONGO_IMAGE=docker.io/library/mongo:9.0.9-resolute
+
+# Build the static frontend
+FROM docker.io/library/node:24.22.1-alpine3.24 AS build
 RUN mkdir -p /app/dcef/frontend
 WORKDIR /app/dcef/frontend
 COPY src/dcef/frontend/package.json src/dcef/frontend/package-lock.json ./
-RUN npm install
+RUN npm ci
 COPY src/dcef/frontend/ .
 RUN npm run build
 
 # main image
-FROM mongo:9.0.4-resolute
+FROM ${DCEF_MONGO_IMAGE}
 WORKDIR /dcef
 RUN apt-get update && apt-get install python3 python3-venv nginx -y
 # Ubuntu doesn't allow pip to install into the system Python, use a virtual environment

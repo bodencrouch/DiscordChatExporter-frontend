@@ -19,6 +19,14 @@ docker run --rm --name dcef-local -p 127.0.0.1:21011:21011 \
 
 Open [the local viewer](http://127.0.0.1:21011/) after import finishes. The repository includes a small example. To browse your own exports, replace the host side of the first volume with the absolute path to your export folder. Keep the viewer bound to localhost unless you add authentication. Use a separate cache for each archive.
 
+If MongoDB reports the Linux kernel incompatibility tracked in [SERVER-121912](https://jira.mongodb.org/browse/SERVER-121912), build with MongoDB 7 and use a separate cache volume for that image.
+
+```bash
+docker build --build-arg DCEF_MONGO_IMAGE=docker.io/library/mongo:7.0.50-jammy -t dcef-local-mongo7 .
+```
+
+Use `dcef-local-mongo7` in the run command above and replace `dcef_local_cache` with a fresh volume name such as `dcef_mongo7_cache`. If a cache belongs to another MongoDB major version, startup stops before importing. Start the original image with that cache or reimport the exports into a fresh volume.
+
 ## Browse an archive
 
 - Press **Ctrl K** or **⌘ K** to find a server or jump to a channel, DM or thread in the current view. Use the arrow keys and Enter to open a result.
