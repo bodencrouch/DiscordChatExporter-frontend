@@ -1,17 +1,17 @@
 import { archiveHref, checkUrl } from '../js/helpers'
-import { attachmentKind } from '../js/attachment'
+import { attachmentKind, voicePlayback, type VoicePlayback } from '../js/attachment'
 import type { Asset, Message } from '../js/interfaces'
 import { embedSpoilerForText, embedSpoilerSource, markdownLinks, type MarkdownLink } from '../js/markdownLinks'
 
 export type SharedKind = 'media' | 'files' | 'links'
-type SharedBody = { attachments?: Asset[] | null; embeds?: Message['embeds'] }
+type SharedBody = { flags?: Message['flags']; attachments?: Asset[] | null; embeds?: Message['embeds'] }
 export type SharedMessage = Pick<Message, '_id' | 'guildId' | 'channelId' | 'timestamp'> & SharedBody & {
     author: Pick<Message['author'], 'name' | 'nickname'>
     content?: Pick<Message['content'][number], 'content'>[]
     forwardedMessage?: SharedBody & { content?: string }
 }
 
-type AssetItem = { key: string; label: string; message: SharedMessage; asset: Asset; kind: 'image' | 'video' | 'file' }
+type AssetItem = { key: string; label: string; message: SharedMessage; asset: Asset; voice?: VoicePlayback; kind: 'image' | 'video' | 'file' }
 type LinkItem = MarkdownLink & { key: string; message: SharedMessage; kind: 'link' }
 export type SharedItem = AssetItem | LinkItem
 
@@ -23,7 +23,7 @@ export function sharedAssetUrl(asset: Asset) {
 export function sharedItems(message: SharedMessage, kind: SharedKind, hideSpoilers: boolean): SharedItem[] {
     const items: SharedItem[] = []
     const seen = new Set<string>()
-    const addAsset = (asset: Asset | undefined, type: AssetItem['kind'], spoiler = false) => {
+    const addAsset = (asset: Asset | undefined, type: AssetItem['kind'], spoiler = false, voice?: VoicePlayback) => {
         if (!asset) return
         const url = checkUrl(asset)
         const key = url || asset._id || asset.filenameWithoutHash
@@ -31,7 +31,7 @@ export function sharedItems(message: SharedMessage, kind: SharedKind, hideSpoile
         seen.add(key)
         items.push({
             key: message._id + ':' + key, label: asset.filenameWithoutHash || 'Attachment',
-            asset: spoiler ? { ...asset, spoiler: true } : asset, kind: type, message
+            asset: spoiler ? { ...asset, spoiler: true } : asset, voice, kind: type, message
         })
     }
     const addLink = ({href, label, original, image}: MarkdownLink) => {
@@ -59,7 +59,7 @@ export function sharedItems(message: SharedMessage, kind: SharedKind, hideSpoile
         }
         for (const asset of body.attachments ?? []) {
             const type = attachmentKind(asset)
-            if (kind === 'files') addAsset(asset, 'file')
+            if (kind === 'files') addAsset(asset, 'file', false, voicePlayback(asset, body.flags))
             else if (type === 'image' || type === 'video') addAsset(asset, type)
         }
         if (kind === 'media') {

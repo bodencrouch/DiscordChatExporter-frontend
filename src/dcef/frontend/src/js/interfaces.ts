@@ -22,6 +22,8 @@ export interface Category {
 }
 
 export interface Asset {
+	durationSecs?: number;
+	waveform?: string;
 	spoiler?: boolean;
 	_id: string;
 	originalPath: string;
@@ -187,6 +189,7 @@ export interface Poll {
 }
 
 export interface ForwardedMessage {
+	flags?: number | string;
 	poll?: Poll | null;
 	timestamp?: string | null;
 	timestampEdited?: string | null;
@@ -204,6 +207,7 @@ export interface MessageContent {
 
 
 export interface Message {
+	flags?: number | string;
 	_id: string;
 	type: string | number;
 	timestamp: string;

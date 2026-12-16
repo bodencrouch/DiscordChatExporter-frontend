@@ -24,3 +24,35 @@ export function attachmentKind(asset: Asset): Asset['type'] {
 export function isTextAttachment(asset: Asset) {
     return attachmentKind(asset) === 'unknown' && textExtensions.has(attachmentExtension(asset))
 }
+
+
+export type VoicePlayback = { duration?: number; samples: number[] }
+
+function waveformSamples(waveform?: string) {
+    if (typeof waveform !== 'string' || !waveform || waveform.length > 344) return []
+    try {
+        const raw = atob(waveform)
+        if (raw.length > 256) return []
+        const count = Math.min(40, raw.length)
+        return Array.from({length: count}, (_, index) => {
+            const start = Math.floor(index * raw.length / count)
+            const end = Math.floor((index + 1) * raw.length / count)
+            let peak = 0
+            for (let i = start; i < end; i++) peak = Math.max(peak, raw.charCodeAt(i))
+            return peak / 255
+        })
+    } catch {
+        return []
+    }
+}
+
+export function voicePlayback(asset: Asset, flags?: number | string): VoicePlayback | undefined {
+    if (attachmentKind(asset) !== 'audio') return undefined
+    const samples = waveformSamples(asset.waveform)
+    // Older exports retain only the recording filename.
+    const legacy = /^voice-message\.(?:ogg|oga|opus)$/i.test(asset.filenameWithoutHash ?? '')
+    const flagged = (Number(flags) & (1 << 13)) !== 0
+    if (!flagged && !legacy && !samples.length) return undefined
+    const seconds = asset.durationSecs
+    return { duration: typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? seconds : undefined, samples }
+}

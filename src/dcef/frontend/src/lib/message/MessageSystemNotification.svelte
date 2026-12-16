@@ -97,7 +97,7 @@
                 roles={message.roles ?? []} channels={message.channels ?? []} />
         {/if}
         {#each message.embeds ?? [] as embed}<MessageEmbed {embed} spoiler={embedSpoiler(embed.url)} />{/each}
-        {#if message.attachments?.length}<MessageAttachments attachments={message.attachments} />{/if}
+        {#if message.attachments?.length}<MessageAttachments attachments={message.attachments} flags={message.flags} />{/if}
         {#if message.stickers?.length}<MessageStickers stickers={message.stickers} />{/if}
         {#if message.reactions?.length}<MessageReactions reactions={message.reactions} />{/if}
     </div>

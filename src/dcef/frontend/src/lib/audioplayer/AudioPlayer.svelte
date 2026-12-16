@@ -1,8 +1,9 @@
 <script lang="ts">
+    import type { VoicePlayback } from '../../js/attachment'
     import Icon from '../icons/Icon.svelte'
     import { getAudioplayerState } from './audioplayerState.svelte'
 
-    let { src }: { src: string } = $props()
+    let { src, voice }: { src: string; voice?: VoicePlayback } = $props()
     const settings = getAudioplayerState()
     const speeds = [1, 1.25, 1.5, 2, 0.5, 0.75]
     let audio = $state<HTMLAudioElement>()
@@ -17,7 +18,9 @@
     let speed = $derived(speeds[speedIndex])
     let volume = $derived(muted ? 0 : settings.volume)
     let canSeek = $derived(Number.isFinite(duration) && duration > 0)
-    let playLabel = $derived(ended ? 'Replay audio' : paused ? 'Play audio' : 'Pause audio')
+    let displayDuration = $derived(canSeek ? duration : voice?.duration)
+    let playLabel = $derived((ended ? 'Replay ' : paused ? 'Play ' : 'Pause ') + (voice ? 'voice message' : 'audio'))
+    const progress = $derived(canSeek ? currentTime / duration : 0)
 
     function formatTime(seconds: number) {
         if (!Number.isFinite(seconds)) return '–:––'
@@ -56,31 +59,52 @@
 </script>
 
 {#if !src || failed}
-    <div class="status" role="status">Audio unavailable</div>
+    <div class="status" class:voice role="status">
+        {voice ? 'Voice message unavailable' : 'Audio unavailable'}
+        {#if voice?.duration}<span class="time"> · {formatTime(voice.duration)}</span>{/if}
+    </div>
 {:else}
-    <div class="audioplayer" role="group" aria-label="Audio player">
+    <div class="audioplayer" class:voice role="group" aria-label={voice ? 'Voice message' : 'Audio player'}>
         <button type="button" class="play" aria-label={playLabel} title={playLabel} onclick={togglePlayback}>
             <Icon name={ended ? 'player/restart' : paused ? 'player/play' : 'player/pause'} width={22} />
         </button>
         <div class="position">
-            <input type="range" min="0" max={canSeek ? duration : 1} step="0.1" value={canSeek ? currentTime : 0}
-                aria-label="Seek audio" aria-valuetext={formatTime(currentTime)} disabled={!canSeek}
-                oninput={(event) => { currentTime = event.currentTarget.valueAsNumber }} />
-            <span class="time">{formatTime(currentTime)} / {canSeek ? formatTime(duration) : '–:––'}</span>
+            <div class="seek" class:with-waveform={!!voice?.samples.length}>
+                {#if voice?.samples.length}
+                    <span class="waveform" aria-hidden="true">
+                        {#each voice.samples as amplitude, index}
+                            <span class="bar" class:played={(index + 0.5) / voice.samples.length <= progress}
+                                style:height={`${3 + amplitude * 21}px`}></span>
+                        {/each}
+                    </span>
+                {/if}
+                <input type="range" min="0" max={canSeek ? duration : 1} step="0.1" value={canSeek ? currentTime : 0}
+                    aria-label={voice ? 'Seek voice message' : 'Seek audio'} aria-valuetext={formatTime(currentTime)}
+                    disabled={!canSeek} oninput={event => { currentTime = event.currentTarget.valueAsNumber }} />
+            </div>
+            {#if voice}
+                <span class="time">{displayDuration === undefined ? '–:––' : formatTime(Math.max(0, displayDuration - currentTime))}</span>
+            {:else}
+                <span class="time">{formatTime(currentTime)} / {canSeek ? formatTime(duration) : '–:––'}</span>
+            {/if}
         </div>
         <button type="button" class="speed" title="Change playback speed" aria-label={`Playback speed ${speed}×`}
             onclick={() => { speedIndex = (speedIndex + 1) % speeds.length }}>
             {speed}×
         </button>
-        <button type="button" aria-label={volume ? 'Mute audio' : 'Unmute audio'}
-            title={volume ? 'Mute audio' : 'Unmute audio'} onclick={toggleMute}>
-            <Icon name={volume === 0 ? 'player/volumeMuted' : volume < .5 ? 'player/volumeLow' : 'player/volumeHigh'} width={20} />
-        </button>
-        <input class="volume" type="range" min="0" max="1" step="0.05" value={volume}
-            aria-label="Audio volume" aria-valuetext={`${Math.round(volume * 100)}%`}
-            oninput={(event) => setVolume(event.currentTarget.valueAsNumber)} />
+        <div class="volume-controls">
+            <button type="button" aria-label={volume ? 'Mute audio' : 'Unmute audio'}
+                title={volume ? 'Mute audio' : 'Unmute audio'} onclick={toggleMute}>
+                <Icon name={volume === 0 ? 'player/volumeMuted' : volume < .5 ? 'player/volumeLow' : 'player/volumeHigh'} width={20} />
+            </button>
+            {#if !voice}
+            <input class="volume" type="range" min="0" max="1" step="0.05" value={volume}
+                aria-label="Audio volume" aria-valuetext={`${Math.round(volume * 100)}%`}
+                oninput={(event) => setVolume(event.currentTarget.valueAsNumber)} />
+            {/if}
+        </div>
     </div>
-    {#if playRejected}<div class="status" role="status">Audio could not play. Try again.</div>{/if}
+    {#if playRejected}<div class="status" role="status">{voice ? 'Voice message could not play. Try again.' : 'Audio could not play. Try again.'}</div>{/if}
     <audio bind:this={audio} bind:currentTime bind:duration bind:paused bind:ended bind:muted
         bind:volume={() => settings.volume, () => {}} bind:playbackRate={() => speed, () => {}}
         {src} preload="metadata" onerror={() => { failed = true }}></audio>
@@ -129,7 +153,20 @@
         accent-color: #9aa6ff;
     }
 
-    .volume { flex: 0 1 56px; }
+    .audioplayer:not(.voice) { flex-wrap: wrap; }
+    .audioplayer:not(.voice) .position { min-width: min(85px, 40%); }
+    .volume-controls { display: flex; align-items: center; gap: 6px; flex: none; }
+    .voice.audioplayer { gap: 4px; }
+    .voice button.play { border-radius: 50%; color: var(--text); }
+    .voice.status { padding: 7px 9px; }
+    .seek { display: grid; min-width: 0; align-items: center; }
+    .with-waveform { position: relative; min-height: 28px; }
+    .with-waveform input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
+    .with-waveform:focus-within { outline: 2px solid var(--focus-ring); border-radius: 3px; }
+    .waveform { display: flex; align-items: center; gap: 1px; min-width: 0; height: 26px; overflow: hidden; }
+    .bar { flex: 1; min-width: 0; border-radius: 2px; background: var(--muted); opacity: .7; }
+    .bar.played { background: var(--link); opacity: 1; }
+    .volume { width: 56px; }
     .time, .status { font-size: 12px; }
     .time { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .status { padding: 4px 0; }

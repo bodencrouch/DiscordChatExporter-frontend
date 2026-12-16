@@ -33,7 +33,7 @@
         {#each media.embeds as embed}
             {#if embed !== poll?.summaryEmbed}<MessageEmbed {embed} spoiler={embedSpoiler(embed.url)} />{/if}
         {/each}
-        {#if media.attachments.length}<MessageAttachments attachments={media.attachments} />{/if}
+        {#if media.attachments.length}<MessageAttachments attachments={media.attachments} flags={forward.flags} />{/if}
         {#if media.stickers.length}<MessageStickers stickers={media.stickers} />{/if}
         {#if forward.timestamp || source}
             <footer>

@@ -1,7 +1,7 @@
 <script lang="ts">
     import { online } from "../../js/stores/settingsStore.svelte"
     import { checkUrl, humanFileSize, isSpoilerAttachment } from "../../js/helpers";
-    import { attachmentExtension, attachmentKind, isTextAttachment } from "../../js/attachment";
+    import { attachmentExtension, attachmentKind, isTextAttachment, voicePlayback } from "../../js/attachment";
     import AttachmentDownload from "./AttachmentDownload.svelte";
     import type { Asset } from "../../js/interfaces";
     import MessageAttachmentTxt from "./MessageAttachmentTxt.svelte";
@@ -13,8 +13,9 @@
 
 	interface MyProps {
         attachments: Asset[];
+        flags?: number | string;
     }
-    let { attachments}: MyProps = $props();
+    let { attachments, flags }: MyProps = $props();
 
     function canPreviewImage(attachment: Asset, allowRemote: boolean) {
         return attachmentKind(attachment) === 'image' && Boolean(checkUrl(attachment, allowRemote))
@@ -34,11 +35,17 @@
 	{#each otherAttachments as attachment, index (`${attachment._id}:${index}`)}
 		{@const extension = attachmentExtension(attachment)}
 		{@const kind = attachmentKind(attachment)}
+		{@const voice = voicePlayback(attachment, flags)}
 		{@const isAudio = kind === 'audio'}
 		{@const url = checkUrl(attachment, $online)}
         <MediaSpoiler spoiler={isSpoilerAttachment(attachment)} label="Reveal spoiler attachment"
             aspectRatio={kind === 'video' && attachment.width && attachment.height ? attachment.width / attachment.height : undefined}>
-			{#if kind === 'video' && url}
+			{#if voice}
+                <div class="voice-attachment">
+                    {#key url}<AudioPlayer src={url} {voice} />{/key}
+                    <AttachmentDownload {attachment} />
+                </div>
+			{:else if kind === 'video' && url}
 				<MessageVideo attachment={attachment} />
 			{:else if isTextAttachment(attachment) && url}
 				<MessageAttachmentTxt attachment={attachment} />
@@ -90,6 +97,17 @@
 		max-width: 550px;
 		width: 100%;
 	}
+    .voice-attachment {
+        display: flex;
+        align-items: center;
+        width: min(100%, 360px);
+        border-radius: 10px;
+        border: 1px solid var(--edge);
+        background: var(--sidebar);
+        padding-inline-end: 3px;
+    }
+    .voice-attachment :global(.audioplayer), .voice-attachment :global(.status) { flex: 1; min-width: 0; }
+
 	.attachment-container {
 		display: flex;
 		flex-direction: column;

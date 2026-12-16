@@ -72,7 +72,7 @@
 				{#if embed !== poll?.summaryEmbed}<div><MessageEmbed {embed} spoiler={embedSpoiler(embed.url)} /></div>{/if}
 			{/each}
 			{#if message.attachments}
-				<div><MessageAttachments attachments={message.attachments} /></div>
+				<div><MessageAttachments attachments={message.attachments} flags={message.flags} /></div>
 			{/if}
 			{#if message.stickers}
 				<MessageStickers stickers={message.stickers} />

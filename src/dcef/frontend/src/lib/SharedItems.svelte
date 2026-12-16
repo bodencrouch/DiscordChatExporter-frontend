@@ -137,7 +137,7 @@
                                             <span>{item.label}{#if Number.isFinite(item.asset.sizeBytes)}<small>{humanFileSize(item.asset.sizeBytes, 1)}</small>{/if}</span>
                                         </a>
                                         {#if attachmentKind(item.asset) === 'audio'}
-                                            <AudioPlayer src={url} />
+                                            <AudioPlayer src={url} voice={item.voice} />
                                         {/if}
                                     {/if}
                                 </MediaSpoiler>

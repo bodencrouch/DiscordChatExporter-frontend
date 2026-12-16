@@ -1,9 +1,12 @@
 
 
+import base64
+import binascii
 import copy
 import functools
 import hashlib
 from itertools import zip_longest
+import math
 import os
 import ijson
 from pprint import pprint
@@ -173,6 +176,7 @@ class JsonProcessor:
 					asset["sizeBytes"] = attachment["fileSizeBytes"]
 				if attachment.get("id") is not None:
 					asset["id"] = Formatters.pad_id(attachment["id"])
+				asset.update(self.audio_metadata(attachment))
 				attachments.append(asset)
 			payload["attachments"] = attachments
 
@@ -180,6 +184,30 @@ class JsonProcessor:
 			if sticker.get("id") is not None:
 				sticker["_id"] = Formatters.pad_id(sticker.pop("id"))
 			sticker["source"] = self.asset_processor.process(sticker.pop("sourceUrl", None), is_searchable=False)
+
+	@staticmethod
+	def audio_metadata(attachment):
+		metadata = {}
+		content_type = attachment.get("contentType") or attachment.get("content_type")
+		if isinstance(content_type, str) and content_type.lower().startswith("audio/"):
+			metadata["type"] = "audio"
+		duration = attachment.get("durationSecs", attachment.get("duration_secs"))
+		# ijson can return Decimal values, whereas BSON needs a native number.
+		if not isinstance(duration, bool):
+			try:
+				seconds = float(duration)
+				if math.isfinite(seconds) and seconds > 0:
+					metadata["durationSecs"] = seconds
+			except (TypeError, ValueError, OverflowError):
+				pass
+		waveform = attachment.get("waveform")
+		if isinstance(waveform, str) and 0 < len(waveform) <= 344:
+			try:
+				if 0 < len(base64.b64decode(waveform, validate=True)) <= 256:
+					metadata["waveform"] = waveform
+			except (ValueError, binascii.Error):
+				pass
+		return metadata
 
 	def process_authors(self, messages: list, guild_id: str) -> list:
 		"""

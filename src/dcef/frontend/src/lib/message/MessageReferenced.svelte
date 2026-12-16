@@ -1,5 +1,6 @@
 <script lang="ts">
     import { archiveMessageLink, checkUrl, originalDiscordMessageLink, referencedArchiveMessage } from "../../js/helpers";
+    import { voicePlayback } from '../../js/attachment'
     import type { Message } from "../../js/interfaces";
     import { getViewUserState } from "../viewuser/viewUserState.svelte";
     import MessageAuthorName from "./MessageAuthorName.svelte";
@@ -36,7 +37,7 @@
                     <MessageMarkdown content={preview} emotes={original.emotes ?? []} mentions={original.mentions ?? []}
                         roles={original.roles ?? []} channels={original.channels ?? []} plainPreview />
                 {:else if original.attachments?.length}
-                    <span class="attachment-preview"><Icon name="reply/attachment" width={15} /> Attachment</span>
+                    <span class="attachment-preview"><Icon name="reply/attachment" width={15} /> {original.attachments.some(asset => voicePlayback(asset, original?.flags)) ? 'Voice message' : 'Attachment'}</span>
                 {:else if original.stickers?.length}
                     Sticker
                 {:else if original.forwardedMessage}
