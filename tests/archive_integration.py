@@ -33,6 +33,8 @@ def create_fixture(destination):
     export['messageCount'] = len(export['messages'])
     path.write_text(json.dumps(export), encoding='utf-8')
 
+    attachment = example / 'Map #1 % crop-A7E1C.png'
+    shutil.copyfile(next(example.glob('*_Files/*.png')), attachment)
     forum_id = '1200000000000000100'
     thread_id = '1200000000000000110'
     dm_id = '1200000000000000120'
@@ -49,6 +51,13 @@ def create_fixture(destination):
             extra['guild'].update(id='0', name='Direct Messages')
         message = deepcopy(seed)
         message.update(id=str(int(channel_id) + 1000), content=f'Message in {name}', isPinned=False)
+        if channel_id == thread_id:
+            message['attachments'] = [{
+                'id': '1200000000000000250',
+                'url': attachment.name,
+                'fileName': attachment.name,
+                'fileSizeBytes': attachment.stat().st_size,
+            }]
         extra['messages'] = [message]
         extra['messageCount'] = len(extra['messages'])
         (example / f'{name}.json').write_text(json.dumps(extra), encoding='utf-8')
@@ -142,6 +151,13 @@ def verify(browser, width):
         page.locator('main > .channel .post').filter(has_text='First forum post').click()
         thread_row = page.locator('main > .thread .message[data-id]').first
         expect(thread_row).to_contain_text('Message in First forum post')
+        image = thread_row.locator('.image-attachments-wrapper img')
+        expect(image).to_have_attribute('src', re.compile(r'Map%20%231%20%25%20crop'))
+        page.wait_for_function("document.querySelector('.image-attachments-wrapper img')?.naturalWidth > 0")
+        image.click()
+        expect(page.locator('.gallery-wrapper .imgbox img')).to_be_visible()
+        page.keyboard.press('Escape')
+        expect(page.locator('.gallery-wrapper .imgbox img')).to_have_count(0)
         if chromium:
             thread_row.click(button='right', position={'x': 8, 'y': 8})
             page.get_by_role('menuitem', name='Copy Message Link', exact=True).click()

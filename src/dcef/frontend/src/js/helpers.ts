@@ -1,17 +1,12 @@
 import type { Message } from "./interfaces";
 import { snowflakeToDate } from "./time";
 
-export function checkUrl(asset) {
-	if (!asset)
-		return "";
-	const url = asset.path;
-    if (!url)
-        return "";
-    if (url.startsWith('https') || url.startsWith('http')) {
-        console.warn('online url', url);
-        return url;
-    }
-    return "/input/" + encodeURI(url)
+export function checkUrl(asset: unknown): string {
+    if (!asset || typeof asset !== 'object' || !('path' in asset)) return '';
+    const path = asset.path;
+    if (typeof path !== 'string' || !path) return '';
+    if (/^https?:\/\//i.test(path)) return path;
+    return '/input/' + path.split('/').map(encodeURIComponent).join('/');
 }
 
 
