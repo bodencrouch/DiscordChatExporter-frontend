@@ -1,23 +1,14 @@
 export function getAudioplayerState() {
-    let volume = $state(1);      // each audio player has its own volume, we persist only the last set volume
-    function setVolume(newVolume: number) {
-        volume = newVolume;
-        localStorage.setItem("audiovolume", volume.toString());
-    }
-
-    const savedVolume = localStorage.getItem("audiovolume");
-    if (savedVolume) {
-        volume = parseFloat(savedVolume);
-    }
+    const savedVolume = Number.parseFloat(localStorage.getItem('audiovolume') ?? '')
+    let volume = $state(Number.isFinite(savedVolume) ? Math.min(1, Math.max(0, savedVolume)) : 1)
 
     return {
         get volume() {
-            return volume;
+            return volume
         },
-        set volume(newVolume: number) {  // required for bind:volume
-            console.debug("setting volume ignored, use audioplayerState.setVolume instead (required for bind:volume)");
-        },
-        setVolume
-    };
+        setVolume(value: number) {
+            volume = value
+            localStorage.setItem('audiovolume', String(value))
+        }
+    }
 }
-

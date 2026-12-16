@@ -16,7 +16,7 @@
 	let imageAttachments = $derived(attachments.filter(a => a.type === 'image' || (a.type === 'unknown' && !a.filenameWithoutHash.includes('.'))));
 	let otherAttachments = $derived(attachments.filter(a => a.type !== 'image' && (a.type !== 'unknown' || a.filenameWithoutHash.includes('.'))));
 
-	const audioExtensions = ['mp3', 'ogg', 'wav', 'm4a', 'flac'];
+	const audioExtensions = ['mp3', 'ogg', 'opus', 'oga', 'wav', 'm4a', 'flac', 'aac'];
 
 </script>
 
@@ -30,6 +30,8 @@
 <div class="attachment-container">
 	{#each otherAttachments as attachment, index (`${attachment._id}:${index}`)}
 		{@const attachmentExtension: string = attachment?.filenameWithoutHash.toLowerCase().split('.').pop() ?? 'invalid-fileextension'}
+		{@const isAudio = attachment.type === 'audio' || audioExtensions.includes(attachmentExtension)}
+		{@const url = checkUrl(attachment)}
         <MediaSpoiler spoiler={isSpoilerAttachment(attachment)} label="Reveal spoiler attachment"
             aspectRatio={attachment.type === 'video' && attachment.width && attachment.height ? attachment.width / attachment.height : undefined}>
 			{#if attachment.type == 'video'}
@@ -47,28 +49,32 @@
 							<Icon name="filetype/spreadsheet" width={24} height={32} />
 						{:else if ['ppt', 'pptx', 'doc', 'docx'].includes(attachmentExtension)}
 							<Icon name="filetype/document" width={24} height={32} />
-						{:else if audioExtensions.includes(attachmentExtension)}
+						{:else if isAudio}
 							<Icon name="filetype/audio" width={24} height={32} />
 						{:else}
 							<Icon name="filetype/unknown" width={24} height={32} />
 						{/if}
 
 						<div>
-							<a class="attachment-filename" href={checkUrl(attachment)} target="_blank" rel="noreferrer">{attachment.filenameWithoutHash}</a>
+							{#if url}
+								<a class="attachment-filename" href={url} target="_blank" rel="noreferrer">{attachment.filenameWithoutHash}</a>
+							{:else}
+								<span>{attachment.filenameWithoutHash}</span>
+							{/if}
 							<div class="attachment-filesize">{humanFileSize(attachment.sizeBytes, 2)}</div>
 						</div>
 					</div>
-					{#if audioExtensions.includes(attachmentExtension)}
-						<div style="width: 100%;padding: 0 15px 15px 15px; margin-top: -5px;">
-							<AudioPlayer
-								src="{checkUrl(attachment)}"
-							></AudioPlayer>
+					{#if isAudio}
+						<div class="audio-attachment">
+							{#key url}<AudioPlayer src={url} />{/key}
 						</div>
 					{/if}
 
-					<a class="download-attachment" href={checkUrl(attachment)} target="_blank" rel="noreferrer">
-						<Icon name="other/download" width={20}/>
-					</a>
+					{#if url}
+						<a class="download-attachment" href={url} target="_blank" rel="noreferrer" aria-label="Open attachment">
+							<Icon name="other/download" width={20}/>
+						</a>
+					{/if}
 				</div>
 			{/if}
         </MediaSpoiler>
@@ -84,6 +90,10 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
+	}
+
+	.audio-attachment {
+		padding: 0 8px 8px;
 	}
 
 	.attachment-wrapper {
@@ -133,6 +143,7 @@
 	}
 
 	.attachment-filename {
+		overflow-wrap: anywhere;
 		color: #00a8fc;
 		font-size: 16px;
 		font-weight: 400;
