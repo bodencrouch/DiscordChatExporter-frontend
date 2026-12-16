@@ -30,11 +30,17 @@ export const gifs = writable(true);
 export const channelScrollPosition = writable("bottom");
 export const hideSpoilers = writable(true);
 export const font = writable("ggsans");
+export const messageDisplay = writable<"cozy" | "compact">("cozy");
+export const chatFontSize = writable(16);
+export const messageGroupSpacing = writable(17);
 
-function withLocalStorage(store, localstorageKey: string, type = "string") {
+function withLocalStorage(store, localstorageKey: string, type = "string", normalize?: (value: string) => unknown) {
     const restoredValue = localStorage.getItem(localstorageKey);
     if (restoredValue) {
-        if (type === "int") {
+        if (normalize) {
+            store.set(normalize(restoredValue));
+        }
+        else if (type === "int") {
             store.set(parseInt(restoredValue));
         }
         else if (type === "bool") {
@@ -58,11 +64,20 @@ withLocalStorage(locale, "locale", "string");
 withLocalStorage(dateFormat, "dateFormat2", "string");
 withLocalStorage(timeFormat, "timeFormat2", "string");
 withLocalStorage(developerMode, "developerMode", "bool");
-withLocalStorage(theme, "theme", "string");
+withLocalStorage(theme, "theme", "string", value => value === "midnight" ? value : "dark");
 withLocalStorage(online, "online", "bool");
 withLocalStorage(channelScrollPosition, "channelScrollPosition", "string");
 withLocalStorage(hideSpoilers, "hideSpoilers", "bool");
 withLocalStorage(font, "font", "string");
+withLocalStorage(messageDisplay, "messageDisplay", "string", value => value === "compact" ? value : "cozy");
+withLocalStorage(chatFontSize, "chatFontSize", "int", value => {
+    const size = Number(value);
+    return Number.isInteger(size) && size >= 12 && size <= 24 ? size : 16;
+});
+withLocalStorage(messageGroupSpacing, "messageGroupSpacing", "int", value => {
+    const spacing = Number(value);
+    return Number.isInteger(spacing) && spacing >= 0 && spacing <= 24 ? spacing : 17;
+});
 withLocalStorage(currentUserId, "currentUserId", "string");
 withLocalStorage(currentUserName1, "currentUserName1", "string");
 withLocalStorage(currentUserName2, "currentUserName2", "string");

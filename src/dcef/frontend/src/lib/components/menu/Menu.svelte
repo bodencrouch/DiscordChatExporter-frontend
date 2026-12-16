@@ -78,7 +78,7 @@
 
 <style>
     .scrim { display: none; }
-    .context { position: fixed; left: 0; top: 0; width: min(232px, calc(100vw - 12px)); max-height: calc(100dvh - 12px); overflow-y: auto; scrollbar-width: thin; padding: 6px; background: #19191c; border: 1px solid #ffffff1a; border-radius: 10px; box-shadow: 0 8px 24px #0006, 0 2px 6px #0004; z-index: 100000; }
+    .context { position: fixed; left: 0; top: 0; width: min(232px, calc(100vw - 12px)); max-height: calc(100dvh - 12px); overflow-y: auto; scrollbar-width: thin; padding: 6px; background: var(--sidebar); border: 1px solid var(--edge); border-radius: 10px; box-shadow: 0 8px 24px #0006, 0 2px 6px #0004; z-index: 100000; }
     button { display: flex; align-items: center; justify-content: space-between; width: 100%; box-sizing: border-box; min-height: 32px; padding: 6px 9px; border-radius: 5px; color: #dbdee1; font-weight: 500; font-size: 14px; cursor: pointer; user-select: none; }
     button.active { color: white; background: #4752c4; outline: none; }
     hr { height: 1px; border: 0; background: #ffffff18; margin: 5px 4px; }

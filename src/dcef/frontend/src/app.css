@@ -156,7 +156,21 @@ input {
     --chat: #202024;
     --edge: #ffffff17;
     --hover: #ffffff10;
+    --chat-font-size: 16px;
+    --chat-group-spacing: 17px;
     color-scheme: dark;
+}
+
+:root[data-theme="midnight"] {
+    --rail: #08080b;
+    --sidebar: #111115;
+    --chat: #151519;
+    --edge: #ffffff20;
+    --hover: #ffffff14;
+}
+
+:root[data-message-display="compact"] {
+    --message-heading-spacing: calc(var(--chat-group-spacing) * 0.4);
 }
 
 button:focus-visible, input:focus-visible { outline: 2px solid #86b8ff; outline-offset: -2px; }

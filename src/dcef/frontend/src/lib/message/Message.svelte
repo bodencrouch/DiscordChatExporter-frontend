@@ -116,6 +116,7 @@
 <style>
     .message {
         margin-top: 0;
+        font-size: var(--chat-font-size);
         &:hover, &:focus-within { background: #ffffff08; }
         padding: 0 20px;
         position: relative;
@@ -123,7 +124,7 @@
         &.mentioned { background: #f0b23212; box-shadow: inset 2px 0 #f0b232; }
         &.mentioned:hover { background: #f0b23220; }
         &.notgrouped {
-            margin-top: 17px;
+            margin-top: var(--message-heading-spacing, var(--chat-group-spacing));
         }
 
         .jump-btn {

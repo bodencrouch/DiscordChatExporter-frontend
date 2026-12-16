@@ -167,22 +167,22 @@
     :global(.message-heading.h1) {
         margin-top: 8px;
         margin-bottom: 8px;
-        line-height: 33px;
-        font-size: 24px;
+        line-height: 1.375;
+        font-size: 1.5em;
     }
     :global(.message-heading.h2) {
         margin-top: 16px;
         margin-bottom: 8px;
-        font-size: 20px;
+        font-size: 1.25em;
     }
     :global(.message-heading.h3) {
         margin-top: 16px;
         margin-bottom: 8px;
-        font-size: 16px;
+        font-size: 1em;
     }
     :global(.message-subtext) {
         color: #c5c6ca;
-        font-size: 14px;
+        font-size: 0.875em;
     }
 
     :global(.message-emoji),

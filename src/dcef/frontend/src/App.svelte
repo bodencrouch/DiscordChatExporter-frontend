@@ -181,7 +181,7 @@
     import Settings from "./lib/settings/Settings.svelte";
     import ContextMenu from "./lib/components/menu/ContextMenu.svelte";
     import { onMount } from "svelte";
-    import { font, theme } from './js/stores/settingsStore.svelte';
+    import { chatFontSize, font, messageDisplay, messageGroupSpacing, theme } from './js/stores/settingsStore.svelte';
     import { getGuildState } from './js/stores/guildState.svelte';
     import { getLayoutState } from './js/stores/layoutState.svelte';
     import ViewUser from './lib/viewuser/ViewUser.svelte';
@@ -195,10 +195,22 @@
       const unsubscribeFont = font.subscribe(value => {
         document.documentElement.setAttribute('data-font', value);
       });
+      const unsubscribeDisplay = messageDisplay.subscribe(value => {
+        document.documentElement.setAttribute('data-message-display', value);
+      });
+      const unsubscribeSize = chatFontSize.subscribe(value => {
+        document.documentElement.style.setProperty('--chat-font-size', value + 'px');
+      });
+      const unsubscribeSpacing = messageGroupSpacing.subscribe(value => {
+        document.documentElement.style.setProperty('--chat-group-spacing', value + 'px');
+      });
 
       return () => {
         unsubscribeTheme()
         unsubscribeFont()
+        unsubscribeDisplay()
+        unsubscribeSize()
+        unsubscribeSpacing()
       }
     })
 
@@ -221,6 +233,7 @@
 
 <div style="width: 100%;height: 100%;">
   <main
+    inert={layoutState.settingsshown}
     class:mobile={layoutState.mobile} class:desktop={!layoutState.mobile}
     class:searchshown={layoutState.searchshown} class:searchhidden={!layoutState.searchshown}
     class:mobilesidepanelshown={layoutState.mobilesidepanelshown} class:mobilesidepanelhidden={!layoutState.mobilesidepanelshown}

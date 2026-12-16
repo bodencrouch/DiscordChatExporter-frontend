@@ -4,7 +4,9 @@
 	const layoutState = getLayoutState()
 </script>
 
-<div id="menu-open-overlay" style={"left:" + String(leftOffset) + "px"} class:hidden={!layoutState.settingssidemenushown} on:click={layoutState.hideSettingsSideMenu}/>
+<button id="menu-open-overlay" type="button" tabindex="-1" aria-label="Dismiss settings sections"
+    style:left={leftOffset + 'px'} class:hidden={!layoutState.settingssidemenushown}
+    onclick={layoutState.hideSettingsSideMenu}></button>
 
 <style>
     #menu-open-overlay {

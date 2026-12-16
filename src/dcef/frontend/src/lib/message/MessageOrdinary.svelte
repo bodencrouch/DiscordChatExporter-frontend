@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Message } from "../../js/interfaces";
 	import { getViewUserState } from "../viewuser/viewUserState.svelte";
+	import { messageDisplay } from "../../js/stores/settingsStore.svelte";
 	import MessageCommandContext from "./MessageCommandContext.svelte";
 	import { buildPoll } from "./messagePollData";
 	import MessageAttachments from "./MessageAttachments.svelte";
@@ -19,7 +20,7 @@
 	import MessageTimestamp from "./MessageTimestamp.svelte";
 
 	export let message: Message;
-	export let messageState;
+	export let messageState: { shouldMerge: boolean; messageContentIsLink: boolean; messageIsFromDifferentGuild: boolean };
 	const viewUserState = getViewUserState();
 
 	$: poll = buildPoll(message);
@@ -27,28 +28,40 @@
 	$: links = /\|\||discord(?:app)?\.com\/invite|discord\.gg/i.test(content) ? markdownLinks(content) : { visible: [], hidden: [] };
 	$: embedSpoiler = embedSpoilerSource(links);
 	$: invites = archivedInvites(links);
+	$: showContent = (!messageState.messageContentIsLink || !content.includes("https://tenor.com/view/")) && (!poll || content !== "");
 
 </script>
+
+{#snippet authorName()}
+	<MessageAuthorName author={message.author} on:click={() => viewUserState.setUser(message.author)} {messageState} />
+{/snippet}
 
 {#if !message.forwardedMessage && message.reference?.type !== "Forward"}
 	<MessageReferenced {message} />
 {/if}
 {#if message.interaction}<MessageCommandContext interaction={message.interaction} />{/if}
-<div class="avatar-row">
-	{#if !messageState.shouldMerge}
+<div class="avatar-row" class:compact={$messageDisplay === 'compact'}>
+	{#if $messageDisplay === 'compact'}
+		<MessageTimestamp guildId={message.guildId} channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} compact />
+	{:else if !messageState.shouldMerge}
 		<MessageAvatar author={message.author} on:click={() => viewUserState.setUser(message.author)} {messageState} />
 	{:else}
         <time datetime={message.timestamp} title={message.timestamp}>{new Date(message.timestamp).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false})}</time>
 	{/if}
 	<div on:click style="width: 100%;">
-		{#if !messageState.shouldMerge}
+		{#if $messageDisplay !== 'compact' && !messageState.shouldMerge}
 			<div class="authorline">
-				<MessageAuthorName author={message.author} on:click={() => viewUserState.setUser(message.author)} {messageState} />
+				{@render authorName()}
 				<MessageTimestamp guildId={message.guildId} channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} />
 			</div>
 		{/if}
 		<div class="message-accessories">
-			{#if (!messageState.messageContentIsLink || !content.includes("https://tenor.com/view/")) && (!poll || content !== "")}
+			{#if $messageDisplay === 'compact'}
+				<div class="compact-lead">
+					{#if !messageState.shouldMerge}<span class="compact-author">{@render authorName()}</span>{/if}
+					{#if showContent}<MessageContent {message} />{/if}
+				</div>
+			{:else if showContent}
 				<div><MessageContent {message} /></div>
 			{/if}
 			{#each invites as [inviteId, spoiler] (inviteId)}
@@ -86,6 +99,16 @@
 		gap: 15px;
 		grid-template-columns: 40px minmax(0, 1fr);
 		width: 100%;
+	}
+	.avatar-row.compact {
+		grid-template-columns: 4.5rem minmax(0, 1fr);
+		gap: 9px;
+		line-height: 1.375;
+	}
+	.compact-author { margin-inline-end: 6px; }
+	.compact-lead :global(.message-markdown > .paragraph:first-child) { display: inline; }
+	@media (max-width: 500px) {
+		.avatar-row.compact { grid-template-columns: 3.7rem minmax(0, 1fr); gap: 6px; }
 	}
 
 	.message-accessories {

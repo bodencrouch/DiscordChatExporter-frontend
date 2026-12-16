@@ -7,7 +7,7 @@
 {#if description}
     <p class="description">{description}</p>
 {/if}
-<div class="radios">
+<div class="radios" role="group" aria-label={title}>
     <slot />
 </div>
 
