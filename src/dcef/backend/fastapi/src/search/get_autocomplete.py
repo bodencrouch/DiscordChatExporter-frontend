@@ -9,14 +9,14 @@ router = APIRouter(
 
 
 @router.get("/guild/search/autocomplete")
-def search_autocomplete(guild_id: str, key: str = None, value: str = None, limit: int = 100):
+def search_autocomplete(guild_id: str, key: str = None, value: str = None, limit: int = 100, include_profile: bool = False):
 	if (key == None or value == None):
 		return []
 
 	padded_guild_id = pad_id(guild_id)
 
 	if (key == "users"):
-		return Autocomplete.autocomplete_users(padded_guild_id, value, limit)
+		return Autocomplete.autocomplete_users(padded_guild_id, value, limit, include_profile)
 	elif (key == "filenames"):
 		return Autocomplete.autocomplete_filenames(padded_guild_id, value, limit)
 	elif (key == "extensions"):

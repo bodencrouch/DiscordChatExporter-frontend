@@ -198,7 +198,7 @@ def autocomplete_extensions(guild_id: str, partial_extension: str, limit: int):
 	return extensions
 
 
-def autocomplete_users(guild_id: str, partial_user_name: str, limit: int):
+def autocomplete_users(guild_id: str, partial_user_name: str, limit: int, include_profile: bool = False):
 	"""
 	Searches for users by name.
 	limited to {limit} results
@@ -226,15 +226,15 @@ def autocomplete_users(guild_id: str, partial_user_name: str, limit: int):
 			"$nin": denylisted_user_ids
 		}
 	}
-	cursor = collection_authors.find(query, {
-		"names": 1,
-		"nicknames": 1,
-		"msg_count": 1,
-		"avatar": 1
-	}).limit(limit).sort([
+	projection = {"names": 1, "nicknames": 1, "msg_count": 1, "avatar": 1}
+	if include_profile:
+		projection.update({"color": 1, "isBot": 1, "roles": 1})
+	cursor = collection_authors.find(query, projection).limit(limit).sort([
 		("msg_count", -1),
-		("names", 1)
+		("names", 1),
+		("_id", 1),
 	])
+
 	authors= []
 	for author in cursor:
 		author_key = author['names'][0]
@@ -247,6 +247,14 @@ def autocomplete_users(guild_id: str, partial_user_name: str, limit: int):
 			"icon": author['avatar'],
 			"id": author['_id']
 		}
+		if include_profile:
+			new_author["profile"] = {
+				"nickname": next((name for name in author["nicknames"] if name), author_key),
+				"color": author.get("color") or "",
+				"isBot": bool(author.get("isBot")),
+			}
+			if isinstance(author.get("roles"), list):
+				new_author["profile"]["roles"] = author["roles"]
 		authors.append(new_author)
 	return authors
 

@@ -1,12 +1,21 @@
 <script lang="ts">
-    import Image from '../imagegallery/Image.svelte';
-    import { getViewUserState } from './viewUserState.svelte';
+    import { checkUrl } from '../../js/helpers'
+    import ArchiveIcon from '../ArchiveIcon.svelte'
+    import Image from '../imagegallery/Image.svelte'
+    import { searchArchive } from '../message/messageRightClick'
+    import { getViewUserState } from './viewUserState.svelte'
 
     const viewUserState = getViewUserState()
     let dialog: HTMLDialogElement
     let closeButton = $state<HTMLButtonElement>()
-    let user = $derived(viewUserState.user)
-    let roles = $derived(user && 'roles' in user ? user.roles : undefined)
+    const user = $derived(viewUserState.user)
+    const name = $derived(user?.nickname || user?.name || '')
+    const avatar = $derived(checkUrl(user?.avatar))
+    const color = $derived(user && 'color' in user ? user.color : '')
+    const roles = $derived(user && 'roles' in user && Array.isArray(user.roles)
+        ? user.roles.slice().sort((left, right) => (right.position ?? 0) - (left.position ?? 0))
+        : undefined)
+    const canSearch = $derived(/^\d+$/.test(user?._id ?? ''))
 
     $effect(() => {
         if (user && !dialog.open) {
@@ -16,187 +25,140 @@
             dialog.close()
         }
     })
+
+    function findMessages() {
+        if (!user || !canSearch) return
+        const id = BigInt(user._id)
+        dialog.close()
+        void searchArchive('from_id:' + id)
+    }
 </script>
 
-
-
-<dialog class="gallery-wrapper" bind:this={dialog} aria-label="Archived profile"
+<dialog bind:this={dialog} aria-label="Archived profile"
     onclose={() => viewUserState.setUser(null)} onclick={event => { if (event.target === dialog) dialog.close() }}>
     {#if user}
-        <button type="button" aria-label="Close profile" class="gallery-closebtn" bind:this={closeButton} onclick={() => dialog.close()}>×</button>
         <div id="profile">
-            {#if user.avatar}<Image asset={user.avatar} class="profile-avatar" />{/if}
-            <div class="profile-background"></div>
+            <div class="profile-banner" style:background-color={color || null}></div>
+            <button type="button" aria-label="Close profile" class="gallery-closebtn" bind:this={closeButton} onclick={() => dialog.close()}>
+                <ArchiveIcon name="close" />
+            </button>
+            {#if avatar && user.avatar}
+                <Image asset={user.avatar} class="profile-avatar" alt={`${name}’s avatar`} />
+            {:else}
+                <span class="profile-avatar initials" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>
+            {/if}
             <div class="profile-inner">
-                <div class="profile-header">
-                    <div class="profile-nickname">{user.nickname}</div>
-                    <div class="profile-name">{user.name}</div>
-                </div>
-                <div class="profile-scroll">
-                    <div class="mini-title">ROLES</div>
-                    <div class="roles-wrapper">
-                        {#if roles}
+                <header>
+                    <h2>{name}
+                        {#if user.isBot}<span class="app-tag">APP</span>{/if}
+                    </h2>
+                    {#if user.name && user.name !== name}<p>{user.name}</p>{/if}
+                </header>
+                {#if roles?.length}
+                    <section aria-label="Archived roles">
+                        <h3>Roles</h3>
+                        <ul class="roles">
                             {#each roles as role}
-                                <div class="role">
-                                    <div class="role-color" style:background-color={role.color ?? "#c4c9ce"}></div>
-                                    <div class="role-name">{role.name}</div>
-                                </div>
+                                <li><span class="role-color" style:background-color={role.color || '#a7abb5'}></span>{role.name}</li>
                             {/each}
-                        {:else}
-                            <div class="profile-error">Roles not exported</div>
-                        {/if}
-                    </div>
-                </div>
+                        </ul>
+                    </section>
+                {:else if roles === undefined}
+                    <p class="profile-note">Roles unavailable in this export</p>
+                {/if}
+                {#if canSearch}
+                    <button type="button" class="search" onclick={findMessages}>Search Messages</button>
+                {/if}
             </div>
         </div>
     {/if}
 </dialog>
 
 <style>
-    .gallery-wrapper {
-        position: fixed;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        max-width: none;
-        max-height: none;
-        margin: 0;
-        padding: 12px;
-        box-sizing: border-box;
-        border: 0;
-        background: transparent;
-        color: white;
+    dialog {
+        width: min(348px, calc(100% - 24px));
+        max-height: calc(100svh - 24px);
+        margin: auto;
+        padding: 0;
+        overflow: auto;
+        overscroll-behavior: contain;
+        border: 1px solid var(--edge);
+        border-radius: 12px;
+        background: #232428;
+        color: #f2f3f5;
     }
 
-    .gallery-wrapper[open] { display: grid; place-items: center; }
-    .gallery-wrapper::backdrop { background: #101019cf; }
-
+    dialog::backdrop { background: #101019bd; }
+    #profile { position: relative; }
+    .profile-banner { height: 92px; background: #383a40; }
     .gallery-closebtn {
         position: absolute;
-        top: 10px;
-        right: 10px;
-        width: 44px;
-        height: 44px;
-        border-radius: 6px;
+        top: 8px;
+        right: 8px;
+        display: grid;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: #111214b8;
         color: white;
         cursor: pointer;
-        font-size: 2rem;
-        z-index: 1011;
     }
+    .gallery-closebtn:hover { background: #111214; }
 
-    .gallery-closebtn:hover { background: #ffffff18; }
-
-    #profile {
-        width: 100%;
-        max-width: 340px;
-        height: 548px;
-        max-height: 95svh;
-        border-radius: 8px;
-
-        background-color: #232428;
-        color: #f2f3f5;
-
+    #profile :global(.profile-avatar) {
         position: relative;
-        display: flex;
-        flex-direction: column;
-
-    }
-
-    .profile-background {
-        width: 100%;
-        height: 60px;
-        background-color: #383a40;
-        position: absolute;
-        top: 0;
-        left: 0;
-        border-top-left-radius: 8px;
-        border-top-right-radius: 8px;
-    }
-
-    :global(.profile-avatar) {
         width: 80px;
         height: 80px;
+        margin: -44px 0 0 14px;
+        border: 6px solid #232428;
         border-radius: 50%;
-        margin: 1rem 1rem 0 1rem;
-        z-index: 1010;
-        position: relative;
-        border: 7px solid #232428;
-        cursor: pointer;
+        background: #535a97;
+        box-sizing: content-box;
     }
+
+    .initials { display: grid; place-items: center; font-size: 30px; font-weight: 600; }
 
     .profile-inner {
-        background-color: #111214;
-        margin: 5px 1rem 1rem 1rem;
-        border-radius: 8px;
-        position: relative;
-
         display: flex;
         flex-direction: column;
-        height: inherit;
-        height: calc(100% - 130px);
-    }
-
-    .profile-header {
+        gap: 14px;
+        margin: 4px 14px 14px;
         padding: 12px;
-        border-bottom: 1px solid #2f3136;
+        border-radius: 8px;
+        background: #111214;
     }
 
-    .profile-scroll {
-        overflow-x: hidden;
-        overflow-y: auto;
-        padding: 12px;
+    h2, h3, p { margin: 0; overflow-wrap: anywhere; }
+    h2 { font-size: 20px; line-height: 1.25; }
+    h3 { margin-bottom: 7px; font-size: 13px; }
+    p { color: #b5bac1; font-size: 14px; }
+    .profile-note { font-size: 13px; }
 
-        height: 100%;
-
+    .app-tag {
+        display: inline-block;
+        vertical-align: middle;
+        padding: 2px 4px;
+        border-radius: 3px;
+        color: white;
+        background: #5865f2;
+        font-size: 10px;
     }
 
-    .profile-nickname {
-        font-size: 20px;
-        font-weight: 600;
-        line-height: 24px;
-    }
-
-    .profile-name,
-    .profile-error {
-        word-break: break-all;
-        font-size: 14px;
-        line-height: 18px
-    }
-
-    .mini-title {
-        font-weight: 700;
-        margin-bottom: 6px;
-        font-size: 12px;
-        line-height: 16px;
-        text-transform: uppercase;
-        letter-spacing: .02em;
-    }
-
-    .roles-wrapper {
-        display: flex;
-        flex-wrap: wrap;
-        margin-bottom: 12px;
-    }
-
-    .role {
-        display: flex;
-        gap: 1px;
+    .roles { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+    .roles li {
+        display: inline-flex;
         align-items: center;
-
-        background-color: #232428;
+        gap: 6px;
+        min-width: 0;
         border-radius: 4px;
-
+        background: #232428;
         font-size: 12px;
-        font-weight: 500;
-        padding: 4px;
-        margin: 0 4px 4px 0;
-
+        padding: 4px 6px;
+        overflow-wrap: anywhere;
     }
 
-    .role-color {
-        width: 12px;
-        height: 12px;
-        border-radius: 50%;
-        margin-right: 6px;
-    }
+    .role-color { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+    .search { padding: 8px; border-radius: 5px; background: #35373c; color: white; cursor: pointer; font-weight: 500; }
+    .search:hover { background: #45474e; }
 </style>
