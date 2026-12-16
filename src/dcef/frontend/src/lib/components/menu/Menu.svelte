@@ -7,6 +7,8 @@
     let root: HTMLDivElement
     let active = 0
     const trigger = menu.trigger
+    let typed = ''
+    let typedAt = 0
 
     function close(restore = false) {
         contextMenu.set(null)
@@ -18,24 +20,45 @@
         item.action()
     }
 
-    function move(index: number) {
+    function move(index: number, scroll = true) {
         active = (index + menu.items.length) % menu.items.length
-        root.querySelectorAll('button')[active].focus({preventScroll: true})
-        root.querySelectorAll('button')[active].scrollIntoView({block: 'nearest'})
+        const button = root.querySelectorAll<HTMLButtonElement>('[role=menuitem]')[active]
+        button.focus({preventScroll: true})
+        if (scroll) button.scrollIntoView({block: 'nearest'})
+    }
+
+    function typeahead(key: string) {
+        const now = performance.now()
+        const letter = key.toLocaleLowerCase()
+        typed = now - typedAt <= 700 ? typed + letter : letter
+        typedAt = now
+        const prefix = [...typed].every(character => character === letter) ? letter : typed
+        // A new letter starts after the current item. A longer prefix includes the current item.
+        const first = prefix.length === 1 ? 1 : 0
+        for (let offset = first; offset < menu.items.length + first; offset++) {
+            const index = (active + offset) % menu.items.length
+            if (menu.items[index].name.toLocaleLowerCase().startsWith(prefix)) {
+                move(index)
+                return
+            }
+        }
     }
 
     function keyboard(e: KeyboardEvent) {
-        if (e.ctrlKey || e.metaKey || e.altKey) {
+        if (e.isComposing) return
+        if (e.key === 'Tab' || e.ctrlKey || e.metaKey || e.altKey) {
             close(true)
             return
         }
-        if (e.key === 'Escape' || e.key === 'Tab') close(true)
+        if (e.key === 'Escape') close(true)
         else if (e.key === 'ArrowDown') move(active + 1)
         else if (e.key === 'ArrowUp') move(active - 1)
         else if (e.key === 'Home') move(0)
         else if (e.key === 'End') move(menu.items.length - 1)
         else if (e.key === 'Enter' || e.key === ' ') choose(menu.items[active])
-        else return
+        else if (e.key.length === 1 && !/^\s$/.test(e.key)) typeahead(e.key)
+        else if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
+        if (e.key.length !== 1 || e.key === ' ') typed = ''
         e.preventDefault()
         e.stopImmediatePropagation()
     }
@@ -55,9 +78,11 @@
         const controller = new AbortController()
         const options = { capture: true, signal: controller.signal }
         window.addEventListener('keydown', keyboard, options)
-        for (const type of ['pointerdown', 'wheel', 'touchmove', 'contextmenu', 'resize', 'popstate']) {
+        for (const type of ['pointerdown', 'wheel', 'touchmove', 'resize', 'popstate']) {
             window.addEventListener(type, outside, options)
         }
+        // Let the touch handler discard a duplicate native context event before closing the menu.
+        window.addEventListener('contextmenu', outside, { signal: controller.signal })
         window.addEventListener('blur', () => close(), {signal: controller.signal})
         return () => controller.abort()
     })
@@ -68,7 +93,7 @@
     {#each menu.items as item, i}
         {#if item.divider && i > 0}<hr />{/if}
         <button role="menuitem" tabindex={active === i ? 0 : -1} class:active={active === i}
-            on:pointermove={() => { if (active !== i) move(i) }}
+            on:pointermove={event => { if (event.pointerType !== 'touch' && active !== i) move(i, false) }}
             on:click|stopPropagation={() => choose(item)}>
             {item.name}
             {#if item.icon}<ArchiveIcon name={item.icon} size={17} />{/if}
@@ -78,7 +103,7 @@
 
 <style>
     .scrim { display: none; }
-    .context { position: fixed; left: 0; top: 0; width: min(232px, calc(100vw - 12px)); max-height: calc(100dvh - 12px); overflow-y: auto; scrollbar-width: thin; padding: 6px; background: var(--sidebar); border: 1px solid var(--edge); border-radius: 10px; box-shadow: 0 8px 24px #0006, 0 2px 6px #0004; z-index: 100000; }
+    .context { position: fixed; left: 0; top: 0; width: min(232px, calc(100vw - 12px)); max-height: calc(100dvh - 12px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 6px; background: var(--sidebar); border: 1px solid var(--edge); border-radius: 10px; box-shadow: 0 8px 24px #0006, 0 2px 6px #0004; z-index: 100000; }
     button { display: flex; align-items: center; justify-content: space-between; width: 100%; box-sizing: border-box; min-height: 32px; padding: 6px 9px; border-radius: 5px; color: var(--text-normal); font-weight: 500; font-size: 14px; cursor: pointer; user-select: none; }
     button.active { color: white; background: #4752c4; outline: none; }
     hr { height: 1px; border: 0; background: #ffffff18; margin: 5px 4px; }
