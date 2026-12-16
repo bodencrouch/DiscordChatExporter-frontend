@@ -147,11 +147,11 @@
         input {
             box-sizing: border-box;
             width: 140px;
-            background-color: #202225;
+            background-color: var(--rail);
             color: #dbdee1;
             height: 25px;
             border: 0px;
-            border-radius: 3px;
+            border-radius: 7px;
             padding: 0px 30px 0 10px;
             margin-right: 10px;
             outline: none;
@@ -179,7 +179,7 @@
 
     .searchinput-wrapper.focused {
         input {
-            width: 250px;
+            width: clamp(155px, 20vw, 285px);
         }
     }
 

@@ -34,7 +34,7 @@
 </script>
 
 <div class="guilds">
-	<div class="guild" class:selected={!guildState.guildId} on:click={e => changeGuildId(null)}>
+	<div title="Direct Messages" class="guild" class:selected={!guildState.guildId} on:click={e => changeGuildId(null)}>
 		<div class="guild-selected-indicator" />
 		<div class="home-guild"><Icon name="dcef/filled" width={30} /></div>
 	</div>
@@ -43,7 +43,7 @@
 	{#if guildState.guilds}
 		{#each guildState.guilds as guild}
 			{#if guild._id !== "000000000000000000000000"}
-				<div class="guild" on:contextmenu|preventDefault={e=>onRightClick(e, guild._id)} class:selected={guildState.guildId === guild._id} on:click={e => changeGuildId(guild._id)}>
+				<div title={guild.name} class="guild" on:contextmenu|preventDefault={e=>onRightClick(e, guild._id)} class:selected={guildState.guildId === guild._id} on:click={e => changeGuildId(guild._id)}>
 					<div class="guild-selected-indicator" />
 					<img src={checkUrl(guild.icon)} alt={guild.name} on:error={e => (e.target.src = "/favicon.png")} />
 				</div>
@@ -61,7 +61,7 @@
 		overflow-y: auto;
 		position: relative;
 
-		padding: 0 4px 7px 0;
+		padding: 6px 4px 7px 0;
 		scrollbar-width: none; /* hide scrollbar - Firefox */
 
 		transition: left 0.2s ease-in-out;
@@ -76,9 +76,9 @@
 	.guild img,
 	.home-guild {
 		margin: 5px 5px 3px 2px;
-		border-radius: 50%;
-		width: 48px;
-		height: 48px;
+		border-radius: 15px;
+		width: 42px;
+		height: 42px;
 		transition: border-radius 0.2s ease-in-out;
 	}
 
@@ -86,7 +86,7 @@
 	.guild:hover img,
 	.guild.selected .home-guild,
 	.guild:hover .home-guild {
-		border-radius: 25%;
+		border-radius: 11px;
 	}
 
 	.home-guild {

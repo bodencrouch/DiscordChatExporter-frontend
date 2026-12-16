@@ -15,7 +15,7 @@
         <Icon name="channeltype/voice" width={width} />
     {:else if channel.type == "GuildNews"}
         <Icon name="channeltype/news" width={width} />
-    {:else if channel.type == "GuildPublicThread" || channel.type == "GuildPrivateThread"}
+    {:else if channel.type == "GuildPublicThread" || channel.type == "GuildPrivateThread" || channel.type == "GuildNewsThread"}
         <Icon name="channeltype/thread" width={width} />
     {:else}
         <Icon name="channeltype/channel" width={width} />

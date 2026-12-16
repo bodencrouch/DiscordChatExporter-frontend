@@ -1,7 +1,7 @@
 <script lang="ts">
     import { getGuildState } from "../../js/stores/guildState.svelte";
     import { getLayoutState } from "../../js/stores/layoutState.svelte";
-    import { currentUserName1, currentUserPhoto } from "../../js/stores/settingsStore.svelte";
+    import { currentUserName1, currentUserName2, currentUserPhoto } from "../../js/stores/settingsStore.svelte";
     import Icon from "../icons/Icon.svelte";
     import AutocompleteUser from "./AutocompleteUser.svelte";
     import UserSelectionModal from "./UserSelectionModal.svelte";
@@ -13,8 +13,8 @@
 </script>
 
 <div id="bottom-bar">
-    <div style="width: 190px;">
-        <AutocompleteUser photo={$currentUserPhoto} name1={$currentUserName1} name2={$currentUserName1} on:click={() => showUserSelectionModal = true}/>
+    <div style="flex: 1; min-width: 0;">
+        <AutocompleteUser photo={$currentUserPhoto} name1={$currentUserName1} name2={$currentUserName2} on:click={() => showUserSelectionModal = true}/>
     </div>
     <div id="settings" on:click={layoutState.showSettings}>
         <Icon name="other/settings" width={20} />
@@ -42,7 +42,7 @@
         bottom: 0;
         display: flex;
         align-items: center;
-        background-color: #232428;
+        background: #242429; border: 1px solid var(--edge); border-radius: 10px; margin: 6px; flex: none;
         height: 52px;
         padding: 5px 0 5px 5px;
     }

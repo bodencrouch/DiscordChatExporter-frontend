@@ -101,7 +101,7 @@
         flex-direction: column;
         justify-content: center;
         align-items: center;
-        background-color: #2b2d31;
+        background-color: var(--sidebar);
         color: #b5bac1;
         font-size: 16px;
         padding: 16px;
@@ -171,7 +171,7 @@
             }
         }
         .channel {
-            background-color: #2b2d31;
+            background-color: var(--sidebar);
             height: calc(100vh - 120px);
 
             border-bottom-left-radius: 4px;
@@ -185,6 +185,6 @@
         border-radius: 4px;
         margin: 3px 8px 3px 8px;
         padding-bottom: 17px;
-        background-color: #313338;
+        background-color: var(--chat);
     }
 </style>

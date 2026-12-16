@@ -8,7 +8,7 @@ export interface Guild {
 export interface Category {
 	_id: string;
 	name: string;
-	channels: Channel[]
+	channels: (Channel & { threads: Channel[] })[]
 }
 
 export interface Asset {

@@ -1,3 +1,4 @@
+import type { Category, Channel } from "../interfaces";
 import { getSearchState } from "../../lib/search/searchState.svelte";
 import { isObjectEqual } from "../helpers";
 import { fetchCategoriesChannelsThreads, fetchGuilds } from "./api";
@@ -8,7 +9,7 @@ let guildId = $state("nonExistingGuildId");  // will be changed before the first
 let guild = $derived(guilds.find(g => g._id === guildId) || null);
 
 let channelId: string | null = $state(null);
-let categories = $state([]);
+let categories = $state<Category[]>([]);
 let channel = $derived(categories.flatMap(c => c.channels).find(c => c._id === channelId) || null);
 let channelMessageId = $state(null);
 
@@ -18,13 +19,13 @@ let threadMessageId: string | null  = $state(null);
 
 // fast lookups:
 // key is channelId, value is channel object
-let channelsLookup = $derived.by(() => categories.flatMap(c => c.channels).reduce((acc, channel) => {
+let channelsLookup = $derived.by(() => categories.flatMap(c => c.channels).reduce<Record<string, Category["channels"][number]>>((acc, channel) => {
 	acc[channel._id] = channel
 	return acc
 }, {}));
 
 // key is threadId, value is thread object
-let threadsLookup = $derived.by(() => categories.flatMap(c => c.channels).flatMap(c => c.threads).reduce((acc, thread) => {
+let threadsLookup = $derived.by(() => categories.flatMap(c => c.channels).flatMap(c => c.threads).reduce<Record<string, Channel>>((acc, thread) => {
 	acc[thread._id] = thread
 	return acc
 }, {}));

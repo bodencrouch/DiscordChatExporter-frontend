@@ -1,4 +1,18 @@
 <script lang="ts">
+    import ArchiveDialog from './lib/ArchiveDialog.svelte'
+    import Authors from './lib/Authors.svelte'
+    import { archive } from './js/stores/archive.svelte'
+
+    function shortcut(event: KeyboardEvent) {
+        if (layoutState.settingsshown || document.querySelector('dialog[open]')) return
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+            event.preventDefault()
+            archive.panel = 'switch'
+        } else if (event.key === 'Escape') {
+            layoutState.hideChannelPinned()
+            archive.members = false
+        }
+    }
     // this file handles app layout
     import {throttle} from 'lodash-es';
 
@@ -64,10 +78,13 @@
 </script>
 
 <svelte:head>
-    <title>DCE-Frontend</title>
+    <title>{guildState.channel?.name ? "#" + guildState.channel.name + " · " : ""}{guildState.guild?.name || "Direct Messages"} · DCEF</title>
     <meta name="description" content="View your JSON DiscordChatExporter exports as if you were using Discord interface"/>
 </svelte:head>
 
+<svelte:window on:keydown={shortcut} />
+{#if archive.panel}<ArchiveDialog />{/if}
+{#if archive.notice}<div role="status" class="toast">{archive.notice}</div>{/if}
 <ViewUser />
 <ImageGallery />
 
@@ -82,7 +99,12 @@
       <div class="guilds"><Guilds /></div>
       <div class="channels"><MenuCategories /></div>
       <div class="header-main"><HeaderMain /></div>
-      <div class="channel"><Channel /></div>
+      <div class="channel">
+        <Channel />
+        {#if archive.members && !layoutState.searchshown && !layoutState.threadshown}
+          {#key guildState.guildId}<Authors />{/key}
+        {/if}
+      </div>
       <div class="search-results"><SearchResults /></div>
       <div class="thread"><Thread /></div>
     </main>
@@ -99,7 +121,7 @@
     height: 100%;
     display: none;
     z-index: 200;
-    background-color: #2B2D31;
+    background-color: var(--sidebar);
   }
   .settings.settingsshown {
     display: block;
@@ -115,13 +137,16 @@
   .header-main {
     grid-area: header-main;
   }
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); border-radius: 8px; background: #111116; padding: 10px 16px; box-shadow: 0 5px 20px #0006; z-index: 800; }
   .channel {
+    display: flex;
+    position: relative;
     grid-area: channel;
     overflow: hidden;
   }
   .search-results {
     grid-area: search-results;
-    background-color: #2B2D31;
+    background-color: var(--sidebar);
     overflow: hidden;
   }
   .thread {
@@ -144,9 +169,9 @@
   main {
     display: grid;
     width: 100%;
-    height: calc(100% - 7px);
-    background-color: #1E1F22;
-    margin: 7px 0 0 0;
+    height: 100%;
+    background-color: var(--rail);
+    margin: 0;
     box-sizing: border-box;
   }
   main.mobile {
@@ -158,7 +183,7 @@
     grid-template-areas:
     "guilds channels header-main"
     "guilds channels        channel";
-    grid-template-columns: 70px 236px 1fr;
+    grid-template-columns: 72px clamp(225px, 19vw, 288px) 1fr;
     grid-template-rows: 47px 1fr;
   }
   main.desktop.searchhidden.threadhidden .search-results {
@@ -175,7 +200,7 @@
     grid-template-areas:
     "guilds channels header-main    thread"
     "guilds channels        channel thread";
-    grid-template-columns: 70px 236px 1fr 1fr;
+    grid-template-columns: 72px clamp(225px, 19vw, 288px) 1fr 1fr;
     grid-template-rows: 47px 1fr;
   }
   main.desktop.searchhidden.threadshown .search-results {
@@ -190,7 +215,7 @@
     "guilds channels header-main    header-main   "
     "guilds channels        channel search-results";
 
-    grid-template-columns: 70px 236px 1fr 420px;
+    grid-template-columns: 72px clamp(225px, 19vw, 288px) minmax(0, 1fr) min(38vw, 420px);
     grid-template-rows: 47px 1fr;
   }
   main.desktop.searchshown.threadshown .search-results,
@@ -257,7 +282,7 @@
   main.mobile .search-results {
     position: absolute;
     width: 100%;
-    height: 100%;
+    height: calc(100% - 47px);
     top: 47px;
     left: 0;
   }

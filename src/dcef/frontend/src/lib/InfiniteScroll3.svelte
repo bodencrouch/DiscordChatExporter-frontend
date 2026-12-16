@@ -103,7 +103,12 @@
             scrollContainer.scrollTop = scrollContainer.scrollHeight
             return
         }
-        const messageElement = scrollContainer.querySelector(`[data-messageid="${messageId}"]`)
+        const messageElement = scrollContainer.querySelector(`[data-messageid="${CSS.escape(messageId)}"]`)
+        if (!messageElement && /^\d+$/.test(messageId)) {
+            // A date cursor normally falls between messages. Select the first later post.
+            const nearest = messages.find(message => message._id >= messageId) ?? messages.at(-1)
+            if (nearest) scrollContainer.querySelector(`[data-messageid="${CSS.escape(nearest._id)}"]`)?.scrollIntoView({block: 'center'})
+        }
         if (messageElement) {
             messageElement.scrollIntoView({ behavior: "smooth", block: "center" })
         }
@@ -155,7 +160,7 @@
                     - this issue is not present in the other direction (for the last message), because at that point the previous message is already loaded
                 -->
                 {#if !(prevPage && i === 0)}
-                    <div class="message" data-messageid={message._id}>
+                    <div class="message" class:target={message._id === scrollToMessageId} data-messageid={message._id}>
                         {@render snippetMessage(message, preMessagesMapping.get(message._id, null))}
                     </div>
                 {/if}
@@ -173,9 +178,11 @@
         flex-direction: column;
     }
     .message {
-        min-height: 30px;
+        min-height: 22px;
     }
+    .target { background: #5865f225; box-shadow: inset 2px 0 #8893ff; }
     .scroll-container {
+        padding-bottom: 20px;
         flex: 1;
         overflow-y: auto;
     }
@@ -191,7 +198,7 @@
         background-color: #666;
     }
     .scroll-container::-webkit-scrollbar-track-piece {
-        background-color:#313338;
+        background-color:var(--chat);
     }
     .scroll-container::-webkit-scrollbar {
     height: 3px;

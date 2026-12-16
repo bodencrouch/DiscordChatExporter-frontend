@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { currentUserId } from "../../js/stores/settingsStore.svelte"
+    import MessageActions from './MessageActions.svelte'
     import type { Message } from "../../js/interfaces";
     import MessageSystemNotification from "./MessageSystemNotification.svelte";
     import MessageOrdinary from "./MessageOrdinary.svelte";
@@ -84,10 +86,10 @@
             }
 
 
-            // if more than 5 minutes between messages, don't merge
+            // Keep new groups below date separators.
             let prevDate = snowflakeToDate(previousMessage._id);
             let date = snowflakeToDate(message._id);
-            if (date.getTime() - prevDate.getTime() > 7 * 60 * 1000) {
+            if (date.getTime() - prevDate.getTime() > 7 * 60 * 1000 || date.toDateString() !== prevDate.toDateString()) {
                 return false;
             }
 
@@ -181,7 +183,8 @@
 
 <MesssageSpoilerHandler>
 
-    <div class="message" class:jumpable={showJump} class:notgrouped={!messageState.shouldMerge} data-id={message._id} class:ismobile={layoutState.mobile}>
+    <div class="message" class:mentioned={!!$currentUserId && message.mentions?.some(user => user._id === $currentUserId)} class:jumpable={showJump} class:notgrouped={!messageState.shouldMerge} data-id={message._id} class:ismobile={layoutState.mobile}>
+        {#if !showJump}<MessageActions {message} />{/if}
         <button class="jump-btn" type="button" onclick={jumpToMessage}>Jump</button>
         {#if message.type == "24"}
             <MessageAutoModerationAction message={message} messageState={messageState} />
@@ -199,10 +202,13 @@
 
 <style>
     .message {
-        margin-top: 5px;
+        margin-top: 0;
+        &:hover, &:focus-within { background: #ffffff08; }
         padding: 0 20px;
         position: relative;
 
+        &.mentioned { background: #f0b23212; box-shadow: inset 2px 0 #f0b232; }
+        &.mentioned:hover { background: #f0b23220; }
         &.notgrouped {
             margin-top: 17px;
         }

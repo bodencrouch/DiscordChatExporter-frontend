@@ -1,6 +1,42 @@
-![](docs/screenshot.png)
+# DiscordChatExporter-frontend
 
-# DiscordChatExporter-frontend (DCEF / DCE-Frontend)
+Browse DiscordChatExporter JSON archives in a read-only interface. This fork of [slatinsky/DiscordChatExporter-frontend](https://github.com/slatinsky/DiscordChatExporter-frontend) adds a new dark layout, navigation tools and a forum view. It works with exported data and has no live Discord connection.
+
+![Channel history and the archived author list with synthetic example data](docs/archive.png)
+
+## Run this fork
+
+Build from source to get the changes here. The upstream demo, Docker Hub image and Windows downloads in the original guide below run the upstream version.
+
+```bash
+gh repo clone bodencrouch/DiscordChatExporter-frontend
+cd DiscordChatExporter-frontend
+docker build -t dcef-local .
+docker run --rm --name dcef-local -p 127.0.0.1:21011:21011 \
+  -v "$PWD/release/exports:/dcef/exports:ro" \
+  -v dcef_local_cache:/dcef/cache dcef-local
+```
+
+Open [the local viewer](http://127.0.0.1:21011/) after import finishes. The repository includes a small example. To browse your own exports, replace the host side of the first volume with the absolute path to your export folder. Keep the viewer bound to localhost unless you add authentication. Use a separate cache for each archive.
+
+## Browse an archive
+
+- Press **Ctrl K** or **⌘ K** to find a server or jump to a channel, DM or thread in the current view. Use the arrow keys and Enter to open a result.
+- Select a channel name to read its topic, find threads or search for images, files, video, links, embeds, sounds and stickers.
+- Open a forum to filter posts by title or sort by creation time and message count. This requires an exported forum and its posts.
+- Open **Archived authors** to find people who posted in the selected archive and search their messages. The export cannot show live presence or a complete membership list.
+- Hover over a message or tap **•••** to copy its text, copy its Discord link or save its location. The bookmark icon in the header opens saved messages. The browser stores IDs, author and channel names, and timestamps locally. Remove bookmarks on shared devices.
+- Use **Oldest**, **Latest** or a date to move through channel and thread history. Date jumps use local midnight and show nearby messages when that day is empty.
+
+## Browser checks
+
+Run `npm ci && npm run build` in `src/dcef/frontend`. From the repository root, run `python3 -m http.server 5068 --bind 127.0.0.1 --directory src/_temp/frontend`. In a second terminal with Python Playwright and Chromium installed, run `python3 tests/archive_ui.py`. Set `CHROME_BIN` to use a local Chrome executable. The tests use synthetic API responses at desktop and phone widths.
+
+---
+
+## Original upstream guide
+
+
 
 View and search your [DiscordChatExporter](https://github.com/Tyrrrz/DiscordChatExporter) exports in a Discord like user interface. [Try a demo in your browser :)](https://dcef.slada.sk/)
 
@@ -184,7 +220,7 @@ Prerequisites: You need docker and git installed.
 Clone the source code:
 
 ```bash
-git clone https://github.com/slatinsky/DiscordChatExporter-frontend
+git clone https://github.com/bodencrouch/DiscordChatExporter-frontend
 cd DiscordChatExporter-frontend
 ```
 
@@ -344,7 +380,7 @@ docker run --restart=always --volume "$(pwd):/dcef/exports" --volume dcef_cache:
 Clone the git repository:
 
 ```bash
-git clone https://github.com/slatinsky/DiscordChatExporter-frontend
+git clone https://github.com/bodencrouch/DiscordChatExporter-frontend
 cd DiscordChatExporter-frontend
 ```
 

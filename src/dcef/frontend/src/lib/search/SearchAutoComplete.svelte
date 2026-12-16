@@ -1,4 +1,5 @@
 <script lang="ts">
+    import type { Channel } from "../../js/interfaces";
     import { checkUrl } from "../../js/helpers";
     import { fetchAutocomplete } from "../../js/stores/api";
     import { findChannelsByName, findThreadsByName, getGuildState } from "../../js/stores/guildState.svelte";
@@ -27,8 +28,8 @@
     let allHistory = $derived(searchState.searchHistory);
     let fromAutoComplete = $state([])
     let mentionAutoComplete = $state([])
-    let channelAutoComplete = $state([])
-    let threadAutoComplete = $state([])
+    let channelAutoComplete = $state<Channel[]>([])
+    let threadAutoComplete = $state<Channel[]>([])
     let filenameAutoComplete = $state([])
     let emojisAutoComplete = $state([])
     let selectBoolean = $state(false)

@@ -70,7 +70,7 @@
             <Icon name="reply/deleted" width={12} />
         </div>
         <div class="referenced-content">
-            <i>Original message was deleted</i>
+            <i>Original message unavailable in this export</i>
         </div>
     </div>
 {/if}

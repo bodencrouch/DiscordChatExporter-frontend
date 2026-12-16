@@ -1,0 +1,15 @@
+<script lang="ts">
+    const paths = {
+        saved: 'M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z',
+        members: 'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M16 4a3.5 3.5 0 0 1 0 7m1 3a5 5 0 0 1 5 5v2',
+        copy: 'M9 9h11v12H9zM15 6V3H4v12h2',
+        link: 'M10 13a4.5 4.5 0 0 0 6 .5l4-4a4.5 4.5 0 0 0-6-6l-2 2M14 11a4.5 4.5 0 0 0-6-.5l-4 4a4.5 4.5 0 0 0 6 6l2-2',
+        close: 'M6 6l12 12M18 6 6 18',
+        search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
+        info: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6m0-10v.5'
+    }
+    let { name, size = 20, filled = false }: {name: keyof typeof paths, size?: number, filled?: boolean} = $props()
+</script>
+<svg width={size} height={size} viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill={filled ? 'currentColor' : 'none'} aria-hidden="true">
+    <path d={paths[name]} />
+</svg>

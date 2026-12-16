@@ -1,4 +1,5 @@
 <script lang="ts">
+    import HistoryBar from './HistoryBar.svelte'
     import { isDateDifferent } from "../js/helpers";
     import { fetchMessages } from "../js/stores/api";
     import { getGuildState } from "../js/stores/guildState.svelte";
@@ -92,8 +93,10 @@
             {/key}
         {/if}
     </div>
+    {#if apiThreadId}
+        {#key apiThreadId}<HistoryBar channelId={apiThreadId} />{/key}
+    {/if}
 </div>
-
 
 <style>
     .hamburger-icon {
@@ -122,15 +125,15 @@
             top: 30px;
             right: 0px;
 
-            width: 400px;
+            width: min(400px, 85vw);
             z-index: 500;
         }
     }
 
     .thread-wrapper {
         height: 100%;
-        margin-left: 7px;
-        background-color: #313338;
+        border-left: 1px solid var(--edge);
+        background-color: var(--chat);
         display: flex;
         flex-direction: column;
 
@@ -141,7 +144,7 @@
         z-index: 101;
     }
     .header-main {
-        height: 47px;
+        height: 47px; flex: none;
         display: flex;
         flex-direction: row;
         align-items: center;
@@ -157,7 +160,8 @@
         font-size: 16px;
         font-weight: 600;
         color: #F2F3F5;
-        flex-grow: 3;
+        flex: 1; min-width: 0;
+        span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
     }
 
     .thread {
@@ -166,7 +170,7 @@
     }
 
     .thread::-webkit-scrollbar-track {
-        background-color: #2b2d31;
+        background-color: var(--sidebar);
     }
     .thread::-webkit-scrollbar-corner {
         background-color: #646464;
@@ -176,7 +180,7 @@
         background-color: #666;
     }
     .thread::-webkit-scrollbar-track-piece {
-        background-color:#313338;
+        background-color:var(--chat);
     }
     .thread::-webkit-scrollbar {
         height: 3px;

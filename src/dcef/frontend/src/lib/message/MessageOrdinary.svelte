@@ -37,7 +37,7 @@
 	{#if !messageState.shouldMerge}
 		<MessageAvatar author={message.author} on:click={() => viewUserState.setUser(message.author)} {messageState} />
 	{:else}
-		<div></div>
+        <time datetime={message.timestamp} title={message.timestamp}>{new Date(message.timestamp).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false})}</time>
 	{/if}
 	<div on:click style="width: 100%;">
 		{#if !messageState.shouldMerge}
@@ -75,13 +75,15 @@
 </div>
 
 <style>
+    time { opacity: 0; font-size: 11px; color: #adaeb9; text-align: center; line-height: 22px; }
+    :global(.message:hover) time { opacity: 1; }
 	.authorline {
 		margin-bottom: 2px;
 	}
 	.avatar-row {
 		display: grid;
 		gap: 15px;
-		grid-template-columns: 40px 1fr;
+		grid-template-columns: 40px minmax(0, 1fr);
 		width: 100%;
 	}
 

@@ -171,13 +171,13 @@
         border-radius: 8px;
         margin: 6px 16px 8px 16px;
         padding: 1px 0 11px 0;
-        background-color: #313338;
+        background-color: var(--chat);
     }
 
     .no-results-wrapper {
         display: grid;
         place-items: center;
-        background-color: #2b2d31;
+        background-color: var(--sidebar);
         color: #b5bac1;
         font-size: 16px;
         padding: 16px;

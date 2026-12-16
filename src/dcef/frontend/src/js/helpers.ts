@@ -28,8 +28,9 @@ function fallbackCopyTextToClipboard(text) {
     textArea.focus();
     textArea.select();
 
+    let successful = false;
     try {
-        var successful = document.execCommand('copy');
+        successful = document.execCommand('copy');
         var msg = successful ? 'successful' : 'unsuccessful';
         console.log('Fallback: Copying text command was ' + msg);
     } catch (err) {
@@ -37,23 +38,19 @@ function fallbackCopyTextToClipboard(text) {
     }
 
     document.body.removeChild(textArea);
+    return successful;
 }
-export function copyTextToClipboard(text) {
-    if (!navigator.clipboard) {
-        fallbackCopyTextToClipboard(text);
-        return;
+export async function copyTextToClipboard(text: string | bigint): Promise<boolean> {
+    if (navigator.clipboard) {
+        try {
+            await navigator.clipboard.writeText(String(text))
+            return true
+        } catch {
+            // The browser may still allow a user-initiated legacy copy.
+        }
     }
-    navigator.clipboard.writeText(text).then(function () {
-        console.log('Async: Copying to clipboard was successful! Copied text: ' + text);
-    }, function (err) {
-        console.error('Async: Could not copy text: ', err);
-    });
+    return fallbackCopyTextToClipboard(String(text))
 }
-
-// usage
-// copyTextToClipboard("text to copy");
-
-
 
 export function humanFileSize(bytes: number, decimalPlaces: number) {
     if (bytes < 1024) {

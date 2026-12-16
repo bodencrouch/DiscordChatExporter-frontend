@@ -19,7 +19,8 @@ def autocomplete_categories(guild_id: str, partial_category: str, limit: int):
 		"type": {
 			"$nin": [
 				"GuildPublicThread",
-				"GuildPrivateThread"
+				"GuildPrivateThread",
+				"GuildNewsThread"
 			]
 		}
 	}

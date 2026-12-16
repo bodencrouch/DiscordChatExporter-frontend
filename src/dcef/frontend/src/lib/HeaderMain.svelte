@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { archive } from '../js/stores/archive.svelte'
+    import ArchiveIcon from './ArchiveIcon.svelte'
     import { getGuildState } from "../js/stores/guildState.svelte";
     import { getLayoutState } from "../js/stores/layoutState.svelte";
     import Pinned from "./Pinned.svelte";
@@ -37,17 +39,27 @@
             {/if}
             {#if guildState.channel?.name}
                 <ChannelIcon channel={guildState.channel} width={20} />
-                <span>{guildState.channel.name}</span>
+                <button class="name" title="Channel details and threads" onclick={() => archive.panel = 'details'}>{guildState.channel.name}</button>
+                {#if guildState.channel.topic && !layoutState.mobile}
+                    <button class="topic" onclick={() => archive.panel = 'details'}>{guildState.channel.topic}</button>
+                {/if}
             {:else}
                 <span>Select a channel</span>
             {/if}
         </div>
         <div class="other-wrapper">
             {#if guildState.channelId}
+                <button title="Channel details and threads" class="icon" onclick={() => archive.panel = 'details'}><ArchiveIcon name="info" /></button>
+            {/if}
+            {#if !layoutState.searchshown && !layoutState.threadshown}
+                <button class="icon" title="Archived authors" aria-pressed={archive.members} onclick={() => archive.members = !archive.members}><ArchiveIcon name="members" /></button>
+            {/if}
+            <button class="icon" title="Saved messages" onclick={() => archive.panel = 'saved'}><ArchiveIcon name="saved" /></button>
+            {#if guildState.channelId}
                 <div class="pin-wrapper">
-                    <div class="pin-btn icon" class:active={layoutState.channelpinnedshown} onclick={layoutState.toggleChannelPinned}>
-                        <Icon name="systemmessage/pinned" width={24} />
-                    </div>
+                    <button title="Pinned messages" class="pin-btn icon" class:active={layoutState.channelpinnedshown} onclick={layoutState.toggleChannelPinned}>
+                        <Icon name="systemmessage/pinned" width={22} />
+                    </button>
                     {#if layoutState.channelpinnedshown}
                         <div class="pin-messages">
                             {#key guildState.channelId}
@@ -96,8 +108,8 @@
         padding: 0 15px;
         box-sizing: border-box;
         gap: 5px;
-        border-bottom: 1px solid #20222599;
-        background-color: #313338;
+        border-bottom: 1px solid var(--edge);
+        background-color: var(--chat);
 
         .icon-back {
             filter: invert(1) grayscale(1);
@@ -133,7 +145,14 @@
     .search-wrapper {
         position: relative;
     }
+    .name, .topic { cursor: pointer; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+    .name { flex-shrink: 0; max-width: 100%; }
+    .topic { border-left: 1px solid var(--edge); padding-left: 12px; color: #b0b2bb; font-weight: 400; font-size: 14px; }
+    .name:hover { text-decoration: underline; }
+    .other-wrapper button { display: grid; place-items: center; padding: 3px; border-radius: 5px; }
+    .other-wrapper button:hover, button[aria-pressed=true] { background: var(--hover); color: white; }
     .other-wrapper {
+        align-items: center;
         display: flex;
         gap: 4px;
     }
@@ -142,14 +161,15 @@
         display: flex;
         position: relative;
         .pin-btn {
-            margin: 0 10px;
+            margin: 0 3px;
         }
         .pin-messages {
             position: absolute;
             top: 30px;
             right: 0px;
+            @media(max-width: 799px) { position: fixed; top: 46px; right: 3vw; }
 
-            width: 400px;
+            width: min(400px, 94vw);
             z-index: 500;
         }
     }
@@ -163,8 +183,8 @@
         padding: 0 15px;
         box-sizing: border-box;
         gap: 5px;
-        border-bottom: 1px solid #20222599;
-        background-color: #313338;
+        border-bottom: 1px solid var(--edge);
+        background-color: var(--chat);
     }
 
     .header-main.threadshown {
@@ -177,6 +197,8 @@
         font-size: 16px;
         font-weight: 600;
         color: #F2F3F5;
-        flex-grow: 3;
+        flex: 1; min-width: 0; overflow: hidden; align-items: center;
+        & > :global(svg), .hamburger-icon { flex: none; }
+        .name { flex-shrink: 1; }
     }
 </style>

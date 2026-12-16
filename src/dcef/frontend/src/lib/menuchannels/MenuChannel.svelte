@@ -67,7 +67,11 @@
 
 <div class="channel" class:selected={guildState.channelId == channel._id} on:click={toggle} on:contextmenu|preventDefault={(e) => onChannelRightClick(e, channel._id, channel.name)}>
     <div class="channel-icon">
-        <ChannelIcon channel={channel} width={20} />
+        {#if channel.type === 'DirectTextChat' || channel.type === 'DirectGroupTextChat'}
+            <span class="initial">{channel.name.slice(0, 1).toUpperCase()}</span>
+        {:else}
+            <ChannelIcon channel={channel} width={20} />
+        {/if}
     </div><span title="{channel.msg_count} messages">{channel.name}</span>
 </div>
 {#each channel.threads as thread}
@@ -80,23 +84,27 @@
 	.channel {
 		display: flex;
 		align-items: center;
-		border-radius: 4px;
-		width: calc(100% - 40x);
+		border-radius: 7px;
+		min-height: 34px;
 		padding: 4px 6px;
 		margin: 1px 8px;
         gap: 5px;
-        color: #949BA4;
+        color: #aaacb5;
         cursor: pointer;
         font-weight: 500;
 	}
 
 	.channel:hover,
 	.channel.selected {
-		background-color: #404249;
+		background-color: var(--hover);
 		color: white;
 	}
 
-	.channel-icon {
+	.channel span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .channel.selected { background: #393940; }
+    .initial { display: grid; place-items: center; border-radius: 50%; width: 27px; height: 27px; background: #535a97; color: white; font-size: 13px; }
+    .channel-icon {
+        flex: none;
 		width: 24px;
 		margin-right: 5px;
 	}

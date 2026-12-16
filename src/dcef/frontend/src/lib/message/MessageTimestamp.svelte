@@ -13,6 +13,7 @@
 
 <style>
     .timestamp {
+        margin-left: 4px;
         color: #a3a6aa;
         font-size: 0.75rem;
         font-weight: 500;

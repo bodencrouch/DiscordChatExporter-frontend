@@ -149,6 +149,10 @@ export async function fetchGuilds() {
 }
 
 
+function isThreadChannel(channel: Channel) {
+    return ['GuildPublicThread', 'GuildPrivateThread', 'GuildNewsThread'].includes(channel.type)
+}
+
 export async function fetchCategoriesChannelsThreads(guildId: string): Promise<Category[]> {
     if (guildId === null) {
         guildId = "000000000000000000000000"
@@ -177,7 +181,7 @@ export async function fetchCategoriesChannelsThreads(guildId: string): Promise<C
         else {
             let found_categories_ids: string[] = []
             for (let channel of json_response) {
-                if (channel.type !== "GuildPublicThread" && channel.type !== "GuildPrivateThread") {
+                if (!isThreadChannel(channel)) {
                     if (!found_categories_ids.includes(channel.categoryId)) {
                         let category = {
                             _id: channel.categoryId,
@@ -194,7 +198,7 @@ export async function fetchCategoriesChannelsThreads(guildId: string): Promise<C
 
         // create channels (excluding threads)
         for (let channel of json_response) {
-            if (channel.type !== "GuildPublicThread" && channel.type !== "GuildPrivateThread") {
+            if (!isThreadChannel(channel)) {
                 channel["threads"] = []
                 if (guildId === "000000000000000000000000") {
                     channel["categoryId"] = '0'
@@ -205,7 +209,7 @@ export async function fetchCategoriesChannelsThreads(guildId: string): Promise<C
 
         // add threads to their respective channels
         for (let channel of json_response) {
-            if (channel.type === "GuildPublicThread" || channel.type === "GuildPrivateThread") {
+            if (isThreadChannel(channel)) {
                 let parent_channel = channels_temp.find((c) => c._id === channel.categoryId)
                 if (parent_channel) {
                     parent_channel.msg_count += channel.msg_count

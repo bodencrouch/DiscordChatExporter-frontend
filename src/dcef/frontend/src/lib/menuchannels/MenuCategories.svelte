@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { archive } from '../../js/stores/archive.svelte'
     import MenuCategory from "./MenuCategory.svelte";
     import MenuGuildName from "./MenuGuildName.svelte";
     import AccountSwitcher from "../accountswitcher/AccountSwitcher.svelte";
@@ -9,6 +10,7 @@
 
 <div class="categories-col">
     <MenuGuildName />
+    <button class="switch" onclick={() => archive.panel = 'switch'}>Find a conversation <kbd>Ctrl K</kbd></button>
     <div class="categories-wrapper">
         {#if guildState.categories.length === 0}
             <div class="error">No channels found</div>
@@ -22,12 +24,17 @@
 
 
 <style>
+    .switch { display: flex; align-items: center; justify-content: space-between; cursor: pointer; background: var(--rail); border: 1px solid var(--edge); color: #bbbcc6; padding: 8px 10px; margin: 0 10px 8px; font-size: 14px; border-radius: 7px; }
+    .switch:hover { color: white; }
+    kbd { font: inherit; font-size: 11px; border-radius: 4px; background: var(--hover); padding: 2px 4px; }
+    .categories-col { border-right: 1px solid var(--edge); }
+
     .categories-col {
         display: flex;
         flex-direction: column;
         height: 100%;
         border-top-left-radius: 8px;
-        background-color: #2B2D31;
+        background-color: var(--sidebar);
         overflow: hidden;
     }
     .error {
@@ -40,7 +47,7 @@
     }
     .categories-wrapper {
         overflow-y: scroll;
-        height: 100%;
+        flex: 1; min-height: 0;
         box-sizing: border-box;
         margin-right: 11px;
     }

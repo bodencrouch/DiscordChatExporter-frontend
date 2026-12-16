@@ -7,13 +7,13 @@
 
 <style>
     .guild-name {
-        padding: 13px 0 0 14px;
+        padding: 13px 14px 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; flex: none;
         height: 47px;
         font-weight: 600;
         font-size: 16px;
         top: 0;
         background-color: var(--panel-channels-bg);
-        border-bottom: 1px solid #20222599;
+        border-bottom: 1px solid var(--edge);
         margin-bottom: 10px;
     }
 </style>

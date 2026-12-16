@@ -1,4 +1,7 @@
 <script lang="ts">
+    import HistoryBar from './HistoryBar.svelte'
+    import Forum from './Forum.svelte'
+    import { archive } from '../js/stores/archive.svelte'
     import { isDateDifferent } from "../js/helpers";
     import { fetchMessages } from "../js/stores/api";
     import { getGuildState } from "../js/stores/guildState.svelte";
@@ -45,13 +48,19 @@
     </div>
 {/snippet}
 
+{#snippet empty()}
+    <div class="empty">No messages available in this export.</div>
+{/snippet}
 <div class="channel-wrapper" class:threadshown={layoutState.threadshown}>
     <div class="channel" >
-        {#if apiChannelId}
+        {#if guildState.channel?.type === 'GuildForum' && guildState.channel.threads.length}
+            {#key apiChannelId}<Forum posts={guildState.channel.threads} />{/key}
+        {:else if apiChannelId}
             <!-- TODO: support change of selectedMessageId without rerender -->
             {#key guildState.channelMessageId}
                 {#key apiChannelId}
                     <InfiniteScroll3
+                        emptySnippet={empty}
                         fetchMessages={fetchMessagesWrapper}
                         scrollToMessageId={guildState.channelMessageId}
                         snippetMessage={renderMessageSnippet2}
@@ -59,13 +68,25 @@
                     />
                 {/key}
             {/key}
+        {:else}
+            <div class="empty">
+                <h2>{guildState.guild?.name || 'Direct Messages'}</h2>
+                <button onclick={() => archive.panel = 'switch'}>Browse channels and servers</button>
+            </div>
         {/if}
     </div>
+    {#if apiChannelId && guildState.channel?.type !== 'GuildForum'}
+        {#key apiChannelId}<HistoryBar channelId={apiChannelId} />{/key}
+    {/if}
 </div>
 
-
 <style>
+    .empty { display: grid; place-content: center; justify-items: center; height: 100%; color: #c4c5cd; text-align: center; }
+    .empty button { background: #5865f2; color: white; padding: 9px 14px; border-radius: 7px; font-weight: 500; cursor: pointer; }
     .channel-wrapper {
+        display: flex; flex-direction: column; background: var(--chat);
+        min-width: 0;
+        flex: 1;
         height: 100%;
         overflow: hidden;
     }
@@ -74,7 +95,8 @@
         border-bottom-right-radius: 8px;
     }
     .channel {
-        background-color: #313338;
+        min-height: 0; flex: 1;
+        background-color: var(--chat);
         height: 100%;
     }
 </style>

@@ -150,3 +150,13 @@ input {
 	all: unset;
 	outline: revert; /* add back outline for keyboard navigation */
 }
+:root {
+    --rail: #121214;
+    --sidebar: #19191c;
+    --chat: #202024;
+    --edge: #ffffff17;
+    --hover: #ffffff10;
+    color-scheme: dark;
+}
+
+button:focus-visible, input:focus-visible { outline: 2px solid #86b8ff; outline-offset: -2px; }
