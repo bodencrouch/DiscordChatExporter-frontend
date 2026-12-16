@@ -51,7 +51,8 @@ function readUnread(): Record<string, UnreadMarker> {
 }
 
 export const archive = $state({
-    panel: '' as '' | 'switch' | 'saved' | 'details' | 'shortcuts',
+    panel: '' as '' | 'switch' | 'saved' | 'details' | 'shortcuts' | 'shared',
+    sharedChannel: null as { guild: string | null; id: string; name: string } | null,
     members: false,
     bookmarks: read(),
     favorites: readFavorites(),
@@ -130,4 +131,9 @@ export function markRead(...channelIds: string[]) {
 
 export function markGuildRead(id: string) {
     markRead(...Object.keys(archive.unread).filter(channel => archive.unread[channel].guild === id))
+}
+
+export function openSharedItems(channel: { guildId: string | null; _id: string; name: string }) {
+    archive.sharedChannel = { guild: channel.guildId, id: channel._id, name: channel.name }
+    archive.panel = 'shared'
 }

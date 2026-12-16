@@ -4,13 +4,14 @@
 
     interface MyProps {
         attachment: Asset;
+        onerror?: (event: Event) => void;
     }
-    let { attachment }: MyProps = $props();
+    let { attachment, onerror }: MyProps = $props();
 </script>
 
 <div class="spoiler-wrapper">
         <video class="message-video" controls preload="metadata" style="aspect-ratio: {attachment.width} / {attachment.height}">
-            <source src={checkUrl(attachment)} title="Video: {attachment.filenameWithoutHash} ({Math.round(attachment.sizeBytes / 1024)} KB)">
+            <source {onerror} src={checkUrl(attachment)} title="Video: {attachment.filenameWithoutHash} ({Math.round(attachment.sizeBytes / 1024)} KB)">
         </video>
 </div>
 

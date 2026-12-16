@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount } from 'svelte'
-    import { archive, removeBookmark } from '../js/stores/archive.svelte'
+    import { archive, openSharedItems, removeBookmark } from '../js/stores/archive.svelte'
     import { getGuildState } from '../js/stores/guildState.svelte'
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
     import { getSearchState } from './search/searchState.svelte'
@@ -79,6 +79,7 @@
         {#if archive.panel === 'details'}
             <p>{guild.channel?.topic || 'No channel topic in this export.'}</p>
             <div class="filters">
+                {#if guild.channel}<button onclick={() => guild.channel && openSharedItems(guild.channel)}>Shared media</button>{/if}
                 {#each ['image', 'video', 'file', 'link', 'embed', 'sound', 'sticker', 'poll'] as kind}
                     <button onclick={() => filterChannel('has:' + kind)}>{kind}</button>
                 {/each}

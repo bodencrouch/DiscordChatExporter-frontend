@@ -1,5 +1,7 @@
 import re
-from fastapi import APIRouter
+from typing import Literal
+
+from fastapi import APIRouter, Query
 from pydantic import BaseModel
 from ..common.helpers import pad_id
 from ..common.cursor_pagination import cursor_pagination
@@ -47,3 +49,57 @@ async def get_messages_cursor_pagination(channel_id: str, guild_id: str, prev_pa
 	}
 
 	return cursor_pagination(collection_messages, base_query, prev_page_cursor, around_page_cursor, next_page_cursor, limit, guild_id)
+
+
+
+@router.get("/guild/shared")
+def get_shared_messages(
+	channel_id: str = Query(pattern=r"^\d{1,24}$"),
+	guild_id: str = Query(pattern=r"^\d{1,24}$"),
+	kind: Literal["media", "files", "links"] = "media",
+	before: str | None = Query(default=None, pattern=r"^\d{1,24}$"),
+	limit: int = Query(default=24, ge=1, le=60),
+):
+	"""Return recent messages with shared items in this exact conversation."""
+	collection = Database.get_guild_collection(pad_id(guild_id), "messages")
+	prefixes = ("", "forwardedMessage.")
+	if kind == "files":
+		matches = [{f"{prefix}attachments.0": {"$exists": True}} for prefix in prefixes]
+	elif kind == "links":
+		matches = [
+			{field: {"$regex": r"https?://", "$options": "i"}}
+			for field in ("content.content", "forwardedMessage.content", "embeds.url", "forwardedMessage.embeds.url")
+		]
+	else:
+		matches = [
+			condition for prefix in prefixes for condition in (
+				{f"{prefix}attachments.type": {"$in": ["image", "video"]}},
+				{f"{prefix}attachments.extension": {"$in": ["png", "jpg", "jpeg", "gif", "webp", "avif", "mp4", "webm", "mov"]}},
+				{f"{prefix}embeds.images.0": {"$exists": True}},
+				{f"{prefix}embeds.image.path": {"$exists": True}},
+				{f"{prefix}embeds.thumbnail.path": {"$exists": True}},
+				{f"{prefix}embeds.video.path": {"$exists": True}},
+			)
+		]
+	query = {
+		"channelId": pad_id(channel_id),
+		"author._id": {"$nin": Database.get_denylisted_user_ids()},
+		"$or": matches,
+	}
+	if before:
+		query["_id"] = {"$lt": pad_id(before)}
+
+	fields = {field: 1 for field in ("author.name", "author.nickname", "timestamp", "channelId", "guildId")}
+	if kind == "links":
+		fields.update({
+			"content": {"$slice": 1}, "embeds.url": 1, "embeds.title": 1,
+			"forwardedMessage.content": 1, "forwardedMessage.embeds.url": 1, "forwardedMessage.embeds.title": 1,
+		})
+	else:
+		fields.update({"attachments": 1, "forwardedMessage.attachments": 1})
+		if kind == "media":
+			for prefix in prefixes:
+				fields.update({f"{prefix}embeds.{field}": 1 for field in ("images", "image", "thumbnail", "video")})
+	messages = list(collection.find(query, fields).sort("_id", -1).limit(limit + 1))
+	older = messages[limit - 1]["_id"] if len(messages) > limit else None
+	return {"messages": messages[:limit], "older": older}

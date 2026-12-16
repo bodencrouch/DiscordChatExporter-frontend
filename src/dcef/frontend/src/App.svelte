@@ -1,6 +1,7 @@
 <script lang="ts">
     import Shortcuts from './lib/Shortcuts.svelte'
     import ArchiveDialog from './lib/ArchiveDialog.svelte'
+    import SharedItems from './lib/SharedItems.svelte'
     import ArchiveSwitcher from './lib/ArchiveSwitcher.svelte'
     import Authors from './lib/Authors.svelte'
     import { archive } from './js/stores/archive.svelte'
@@ -199,7 +200,7 @@
 </svelte:head>
 
 <svelte:window on:keydown={shortcut} on:pointerdown={outsidePins} />
-{#if archive.panel === 'shortcuts'}<Shortcuts />{:else if archive.panel === 'switch'}<ArchiveSwitcher />{:else if archive.panel}<ArchiveDialog />{/if}
+{#if archive.panel === 'shortcuts'}<Shortcuts />{:else if archive.panel === 'switch'}<ArchiveSwitcher />{:else if archive.panel === 'shared' && archive.sharedChannel}<SharedItems channel={archive.sharedChannel} />{:else if archive.panel}<ArchiveDialog />{/if}
 {#if archive.notice && !$contextMenu}<div role="status" class="toast">{archive.notice}</div>{/if}
 <span id="archive-unread-status" hidden>Unread messages</span>
 <ViewUser />

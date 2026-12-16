@@ -1,6 +1,6 @@
 import { archiveLink, originalDiscordChannelLink } from '../../js/helpers'
 import type { Channel } from '../../js/interfaces'
-import { archive, markRead, toggleFavorite } from '../../js/stores/archive.svelte'
+import { archive, markRead, openSharedItems, toggleFavorite } from '../../js/stores/archive.svelte'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { searchArchive } from '../message/messageRightClick'
 
@@ -14,6 +14,7 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, aft
     const original = originalDiscordChannelLink(channel.guildId, channel._id)
     const favorite = archive.favorites.includes(channel._id)
     const items: MenuItem[] = [
+        {name: 'Shared Media', icon: 'media', action: () => openSharedItems(channel)},
         {name: 'Search in ' + kind, icon: 'search', action: () => searchArchive('in_id:' + id)},
         {name: favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: 'saved', action: () => {
             if (toggleFavorite(channel._id) && favorite) afterRemove?.()

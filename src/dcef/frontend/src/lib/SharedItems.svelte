@@ -1,0 +1,172 @@
+<script lang="ts">
+    import { onMount } from 'svelte'
+    import { archive } from '../js/stores/archive.svelte'
+    import { openArchiveDestination } from '../js/stores/archiveNavigation'
+    import { hideSpoilers } from '../js/stores/settingsStore.svelte'
+    import { humanFileSize, isSpoilerAttachment } from '../js/helpers'
+    import { sharedAssetUrl, sharedItems, type SharedKind, type SharedMessage } from './sharedItems'
+    import ArchiveIcon from './ArchiveIcon.svelte'
+    import Image from './imagegallery/Image.svelte'
+    import MediaSpoiler from './message/MediaSpoiler.svelte'
+    import MessageVideo from './message/MessageVideo.svelte'
+    import AudioPlayer from './audioplayer/AudioPlayer.svelte'
+
+    let { channel }: { channel: { guild: string | null; id: string; name: string } } = $props()
+    const types = [
+        {value: 'media', label: 'Media'},
+        {value: 'files', label: 'Files'},
+        {value: 'links', label: 'Links'}
+    ] as const
+    let dialog: HTMLDialogElement
+    let list: HTMLDivElement
+    let kind = $state<SharedKind>('media')
+    let messages = $state<SharedMessage[]>([])
+    let older = $state<string | null>(null)
+    let loading = $state(true)
+    let failed = $state(false)
+    let unavailable = $state<string[]>([])
+    let request: AbortController | undefined
+    let items = $derived(messages.flatMap(message => sharedItems(message, kind, $hideSpoilers)))
+    let images = $derived(items.flatMap(item => item.kind === 'image' && !unavailable.includes(item.key) && sharedAssetUrl(item.asset) ? [item.asset] : []))
+
+    function close() { archive.panel = '' }
+
+    async function load(cursor?: string) {
+        request?.abort()
+        const controller = new AbortController()
+        request = controller
+        const selectedKind = kind
+        loading = true
+        failed = false
+        try {
+            const params = new URLSearchParams({guild_id: channel.guild ?? '0', channel_id: channel.id, kind: selectedKind})
+            if (cursor) params.set('before', cursor)
+            const response = await fetch('/api/guild/shared?' + params, {signal: controller.signal})
+            if (!response.ok) throw new Error('Could not load shared items')
+            const page = await response.json()
+            if (!Array.isArray(page.messages)) throw new Error('Invalid shared items response')
+            if (controller.signal.aborted) return
+            const seen = new Set(messages.map(message => message._id))
+            messages = cursor ? [...messages, ...page.messages.filter((message: SharedMessage) => !seen.has(message._id))] : page.messages
+            older = page.older && page.older !== cursor ? page.older : null
+        } catch {
+            if (!controller.signal.aborted) failed = true
+        } finally {
+            if (!controller.signal.aborted) loading = false
+        }
+    }
+
+    function select(next: SharedKind) {
+        if (next === kind) return
+        kind = next
+        messages = []
+        older = null
+        list.scrollTop = 0
+        void load()
+    }
+
+    function jump(message: SharedMessage) {
+        close()
+        void openArchiveDestination({guild: channel.guild, channel: message.channelId, id: message._id})
+    }
+
+    onMount(() => {
+        dialog.showModal()
+        void load()
+        return () => {
+            request?.abort()
+            dialog.close()
+        }
+    })
+</script>
+
+<!-- svelte-ignore a11y_click_events_have_key_events -->
+<dialog bind:this={dialog} aria-label="Shared media in {channel.name}" oncancel={close}
+    onclick={(event) => { if (event.target === dialog) close() }}>
+    <section>
+        <header>
+            <div><h2>Shared media</h2><p>{channel.name}</p></div>
+            <button type="button" class="close" aria-label="Close shared media" onclick={close}><ArchiveIcon name="close" /></button>
+        </header>
+        <div class="filters" role="group" aria-label="Shared item type">
+            {#each types as {value, label}}
+                <button type="button" aria-pressed={kind === value} onclick={() => select(value)}>{label}</button>
+            {/each}
+        </div>
+        <div class="list" bind:this={list} aria-busy={loading}>
+            <div class="items" class:media={kind === 'media'}>
+                {#each items as item (item.key)}
+                    <article>
+                        {#if item.kind === 'link'}
+                            <a href={item.href} target="_blank" rel="noopener noreferrer" class="link">
+                                <ArchiveIcon name="link" size={17} /><span>{item.label}<small>{new URL(item.href).hostname}</small></span>
+                            </a>
+                        {:else}
+                            {@const url = sharedAssetUrl(item.asset)}
+                            {@const missing = !url || unavailable.includes(item.key)}
+                            {#if !missing && item.kind === 'image'}
+                                <Image asset={item.asset} assets={images} alt={item.label} class="preview" onerror={() => unavailable.push(item.key)} />
+                            {:else}
+                                <MediaSpoiler spoiler={isSpoilerAttachment(item.asset)} label="Reveal spoiler attachment">
+                                    {#if missing}
+                                        <p class="unavailable">File unavailable in this archive</p>
+                                    {:else if item.kind === 'video'}
+                                        <MessageVideo attachment={item.asset} onerror={() => unavailable.push(item.key)} />
+                                    {:else}
+                                        <a href={url} download={item.label} class="link">
+                                            <ArchiveIcon name="media" size={17} />
+                                            <span>{item.label}<small>{humanFileSize(item.asset.sizeBytes, 1)}</small></span>
+                                        </a>
+                                        {#if item.asset.type === 'audio' || /\.(?:mp3|ogg|opus|oga|wav|m4a|flac|aac)$/i.test(item.label)}
+                                            <AudioPlayer src={url} />
+                                        {/if}
+                                    {/if}
+                                </MediaSpoiler>
+                            {/if}
+                        {/if}
+                        <div class="source">
+                            <span title={item.message.author?.nickname || item.message.author?.name}>{item.message.author?.nickname || item.message.author?.name || 'Unknown author'}</span>
+                            <button type="button" onclick={() => jump(item.message)}>Jump to message</button>
+                        </div>
+                    </article>
+                {/each}
+            </div>
+            {#if failed}
+                <button type="button" class="load" onclick={() => load(older || undefined)}>Could not load shared items. Retry</button>
+            {:else if loading}
+                <p class="state" role="status">Loading shared items…</p>
+            {:else}
+                {#if !items.length}<p class="state">{older ? 'No visible items on this page.' : 'No shared items found.'}</p>{/if}
+                {#if older}<button type="button" class="load" onclick={() => load(older!)}>Load older items</button>{/if}
+            {/if}
+        </div>
+    </section>
+</dialog>
+
+<style>
+    dialog { width: min(720px, 94vw); box-sizing: border-box; border: 1px solid var(--edge); background: var(--chat); color: #f2f3f5; border-radius: 14px; padding: 0; }
+    dialog::backdrop { background: #060609ad; }
+    section { display: flex; flex-direction: column; max-height: min(760px, 88dvh); }
+    header { display: flex; align-items: flex-start; justify-content: space-between; padding: 16px 18px 10px; gap: 8px; }
+    h2, p { margin: 0; overflow-wrap: anywhere; }
+    header p, small { color: #b5bac1; font-size: 13px; }
+    button { cursor: pointer; border-radius: 6px; }
+    .close { padding: 4px; }
+    .filters { display: flex; gap: 4px; padding: 0 18px 12px; border-bottom: 1px solid var(--edge); }
+    .filters button { padding: 7px 12px; font-weight: 600; color: #b5bac1; }
+    .filters button[aria-pressed=true] { background: #414353; color: white; }
+    .list { overflow: auto; padding: 12px 18px 18px; min-height: 72px; }
+    .items { display: grid; gap: 8px; }
+    .items.media { grid-template-columns: repeat(auto-fill, minmax(min(175px, 100%), 1fr)); }
+    article { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 8px; gap: 8px; background: var(--sidebar); border: 1px solid var(--edge); border-radius: 8px; }
+    .items :global(.preview) { aspect-ratio: 4 / 3; }
+    .link { display: flex; align-items: center; gap: 8px; color: #a8c2ff; text-decoration: none; padding: 5px; overflow-wrap: anywhere; }
+    .link:hover { text-decoration: underline; }
+    .link small { display: block; }
+    .source { display: flex; justify-content: space-between; gap: 6px; align-items: center; font-size: 12px; color: #c2c4cc; }
+    .source span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .source button { padding: 4px; color: #a8c2ff; white-space: nowrap; }
+    .source button:hover, .close:hover, .load:hover { background: var(--hover); }
+    .state, .unavailable { padding: 8px; color: #b5bac1; }
+    .load { margin-top: 8px; padding: 7px 10px; background: var(--sidebar); }
+</style>

@@ -8,7 +8,7 @@ export type MenuItem = {
     name: string
     action: () => unknown
     divider?: boolean
-    icon?: 'copy' | 'link' | 'saved' | 'search' | 'members' | 'info'
+    icon?: 'copy' | 'link' | 'saved' | 'search' | 'members' | 'info' | 'media'
 }
 type Menu = { items: MenuItem[], x: number, y: number, trigger: HTMLElement | null }
 export const contextMenu = writable<Menu | null>(null)
