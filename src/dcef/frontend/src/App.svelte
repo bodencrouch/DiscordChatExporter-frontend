@@ -7,7 +7,7 @@
     import Inbox from './lib/Inbox.svelte'
     import ArchiveSwitcher from './lib/ArchiveSwitcher.svelte'
     import Authors from './lib/Authors.svelte'
-    import { archive, markGuildRead, markRead } from './js/stores/archive.svelte'
+    import { archive, closeAuthors, markGuildRead, markRead } from './js/stores/archive.svelte'
     import { followArchiveLink, openArchiveDestination } from './js/stores/archiveNavigation'
 
     import { getImagegalleryState } from './lib/imagegallery/imagegalleryState.svelte'
@@ -176,7 +176,7 @@
             const conversation = guildState.threadId ?? guildState.channelId
             if (layoutState.threadpinnedshown) layoutState.hideThreadPinned()
             else if (layoutState.channelpinnedshown) layoutState.hideChannelPinned()
-            else if (archive.members && !layoutState.threadshown && !layoutState.searchshown) archive.members = false
+            else if (archive.members && !layoutState.threadshown && !layoutState.searchshown) closeAuthors()
             else if (layoutState.mobile && layoutState.mobilesidepanelshown) layoutState.hideSidePanel()
             else if (layoutState.mobileSearchOpen) {
                 search.hideSearch(true)

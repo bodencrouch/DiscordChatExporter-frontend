@@ -2,10 +2,10 @@
     import { online } from "../js/stores/settingsStore.svelte"
     import { checkUrl } from '../js/helpers'
     import { getGuildState } from '../js/stores/guildState.svelte'
-    import { archive } from '../js/stores/archive.svelte'
+    import { closeAuthors } from '../js/stores/archive.svelte'
     import { onUserRightClick } from './message/messageRightClick'
     import { getViewUserState } from './viewuser/viewUserState.svelte'
-    import type { Asset, Author } from '../js/interfaces'
+    import type { Asset, Author, Role } from '../js/interfaces'
     import ArchiveIcon from './ArchiveIcon.svelte'
 
     type AuthorResult = {
@@ -36,6 +36,28 @@
     let authors = $state<AuthorResult[]>([])
     let status = $state('')
     let limit = $state(100)
+    const groups = $derived.by(() => {
+        const byRole = new Map<string | null, {role: Role | null; members: AuthorResult[]}>()
+        for (const author of authors.slice(0, limit)) {
+            // Legacy exports can omit hoist metadata. Only split out explicitly hoisted roles.
+            const role = author.profile?.roles?.reduce<Role | null>((highest, candidate) => {
+                if (!(candidate.hoist === true || candidate.isHoisted === true) || !candidate._id || !candidate.name) return highest
+                return !highest || candidate.position > highest.position ? candidate : highest
+            }, null) ?? null
+            const key = role?._id ?? null
+            let group = byRole.get(key)
+            if (!group) {
+                group = {role, members: []}
+                byRole.set(key, group)
+            }
+            group.members.push(author)
+        }
+        return [...byRole.values()].sort((a, b) =>
+            Number(!!b.role) - Number(!!a.role) ||
+            (b.role?.position ?? 0) - (a.role?.position ?? 0) ||
+            (a.role?.name ?? '').localeCompare(b.role?.name ?? ''))
+    })
+
     $effect(() => {
         const params = new URLSearchParams({
             guild_id: guild.guildId || '000000000000000000000000',
@@ -61,15 +83,19 @@
 
 </script>
 
-<aside data-keyboard-section aria-label="Archived authors">
+<aside id="archived-authors" data-keyboard-section aria-label="Archived authors">
     <header>Archived authors
-        <button aria-label="Close author list" onclick={() => archive.members = false}><ArchiveIcon name="close" /></button>
+        <button type="button" aria-label="Close author list" onclick={closeAuthors}><ArchiveIcon name="close" /></button>
     </header>
     <input aria-label="Find an author" placeholder="Find an author" bind:value={filter} oninput={() => limit = 100} />
     {#if status}
         <p role="status">{status}</p>
     {:else}
-        {#each authors.slice(0, limit) as author (author.id)}
+        {#each groups as group (group.role?._id ?? null)}
+          {#if group.role || groups.length > 1}
+            <h3>{group.role?.name ?? 'Other authors'}</h3>
+          {/if}
+          {#each group.members as author (author.id)}
             {@const person = profileOf(author)}
             {@const avatar = checkUrl(person.avatar, $online)}
             <button class="author" data-context data-keyboard-item
@@ -90,6 +116,7 @@
                     <small>{author.description2}</small>
                 </span>
             </button>
+          {/each}
         {/each}
         {#if authors.length > limit}
             <button class="author" onclick={() => limit += 100}>Show more</button>
@@ -101,6 +128,7 @@
     aside { box-sizing: border-box; width: min(248px, 100%); height: 100%; padding: 12px 8px; overflow: auto; background: var(--sidebar); border-left: 1px solid var(--edge); scrollbar-width: thin; }
     header, button { display: flex; align-items: center; }
     header { justify-content: space-between; font-size: 13px; font-weight: 600; padding: 0 8px; }
+    h3 { margin: 12px 8px 4px; color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; }
     input { box-sizing: border-box; width: 100%; padding: 8px; margin: 10px 0; border-radius: 6px; background: var(--rail); font-size: 14px; }
     button { cursor: pointer; color: var(--text-normal); }
     .author { box-sizing: border-box; width: 100%; gap: 10px; padding: 7px 8px; border-radius: 7px; font-weight: 500; }

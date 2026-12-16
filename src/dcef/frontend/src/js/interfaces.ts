@@ -74,6 +74,8 @@ export interface Role {
 	name: string;
 	color: null | string;
 	position: number;
+	hoist?: boolean;
+	isHoisted?: boolean;
 }
 
 export interface Author {

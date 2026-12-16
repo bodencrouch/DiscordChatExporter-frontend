@@ -71,7 +71,8 @@
         </div>
         <div class="other-wrapper">
             {#if !layoutState.searchshown && !layoutState.threadshown}
-                <button class="icon" title="Archived authors" aria-pressed={archive.members} onclick={() => archive.members = !archive.members}><ArchiveIcon name="members" /></button>
+                <button id="archived-authors-toggle" class="icon" title="Archived authors" aria-controls={archive.members ? 'archived-authors' : undefined}
+                    aria-pressed={archive.members} onclick={() => archive.members = !archive.members}><ArchiveIcon name="members" /></button>
             {/if}
             {#if guildState.channel?.threads.length && channelKind(guildState.channel.type) !== 'GuildForum'}
                 <button title="Threads" aria-label="Threads" aria-haspopup="dialog" class="icon" onclick={event => guildState.channel && openThreads(guildState.channel, event.currentTarget)}>

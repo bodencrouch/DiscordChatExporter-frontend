@@ -66,6 +66,11 @@ export const archive = $state({
     notice: ''
 })
 
+export function closeAuthors() {
+    archive.members = false
+    document.getElementById('archived-authors-toggle')?.focus({preventScroll: true})
+}
+
 let timeout: ReturnType<typeof setTimeout>
 export function notify(text: string) {
     clearTimeout(timeout)
