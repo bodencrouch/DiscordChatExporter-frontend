@@ -52,13 +52,31 @@ def create_fixture(destination):
         message = deepcopy(seed)
         message.update(id=str(int(channel_id) + 1000), content=f'Message in {name}', isPinned=False)
         if channel_id == thread_id:
-            message['attachments'] = [{
-                'id': '1200000000000000250',
-                'url': attachment.name,
-                'fileName': attachment.name,
-                'fileSizeBytes': attachment.stat().st_size,
-            }]
-        extra['messages'] = [message]
+            message['reference'] = {
+                'type': 'Forward',
+                'guildId': export['guild']['id'],
+                'channelId': export['channel']['id'],
+                'messageId': seed['id'],
+            }
+            message['forwardedMessage'] = {
+                'timestamp': seed['timestamp'],
+                'timestampEdited': None,
+                'content': 'A **forwarded** map for the reading group',
+                'attachments': [{
+                    'id': '1200000000000000250',
+                    'url': attachment.name,
+                    'fileName': attachment.name,
+                    'fileSizeBytes': attachment.stat().st_size,
+                }],
+                'embeds': [{'title': 'Trail map', 'description': 'Read the map key', 'fields': []}],
+                'stickers': [],
+            }
+            message['interaction'] = {
+                'id': '1200000000000000260',
+                'name': 'route',
+                'user': deepcopy(seed['author']),
+            }
+        extra['messages'] = [] if kind == 'GuildForum' else [message]
         extra['messageCount'] = len(extra['messages'])
         (example / f'{name}.json').write_text(json.dumps(extra), encoding='utf-8')
 
@@ -151,7 +169,24 @@ def verify(browser, width):
         page.locator('main > .channel .post').filter(has_text='First forum post').click()
         thread_row = page.locator('main > .thread .message[data-id]').first
         expect(thread_row).to_contain_text('Message in First forum post')
-        image = thread_row.locator('.image-attachments-wrapper img')
+        expect(thread_row).to_contain_text('Adam used /route')
+        forward = thread_row.get_by_role('figure', name='Forwarded message')
+        expect(forward).to_contain_text('A forwarded map for the reading group')
+        expect(forward).to_contain_text('Trail map')
+        original = forward.get_by_role('link', name='View original message').get_attribute('href')
+        assert original.startswith(BASE + '/?guild=')
+        original_tab = browser.new_page()
+        original_tab.goto(original)
+        expect(original_tab.locator('.message.target')).to_contain_text(EXAMPLE)
+        original_tab.close()
+        page.bring_to_front()
+        thread_id = page.evaluate("new URLSearchParams(location.search).get('thread')")
+        for prompt in ('reading group', 'has:file', 'has:image', 'has:embed', 'file:Map', 'extension:png'):
+            result_count = page.request.get(f'{BASE}/api/guild/search/count', params={
+                'guild_id': guild['_id'], 'prompt': f"in_id:{thread_id} {prompt}",
+            })
+            assert result_count.json() == 1, prompt
+        image = forward.locator('.image-attachments-wrapper img')
         expect(image).to_have_attribute('src', re.compile(r'Map%20%231%20%25%20crop'))
         page.wait_for_function("document.querySelector('.image-attachments-wrapper img')?.naturalWidth > 0")
         image.click()

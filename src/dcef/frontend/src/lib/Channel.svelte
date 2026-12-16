@@ -53,7 +53,7 @@
 {/snippet}
 <div class="channel-wrapper" class:threadshown={layoutState.threadshown}>
     <div class="channel" >
-        {#if guildState.channel?.type === 'GuildForum' && guildState.channel.threads.length}
+        {#if guildState.channel?.type === 'GuildForum'}
             {#key apiChannelId}<Forum posts={guildState.channel.threads} />{/key}
         {:else if apiChannelId}
             <!-- TODO: support change of selectedMessageId without rerender -->

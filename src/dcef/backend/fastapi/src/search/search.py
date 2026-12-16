@@ -435,28 +435,19 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		if len(reaction_ids) > 0:
 			query["reactions.emoji._id"] = {"$in": reaction_ids}
 
-		if len(extensions) > 0:
-			# extension can be in attachments or embeds
-			query["$and"].append(
-				{
-					"$or":
-					[
-						{"attachments.extension": {"$in": extensions}},
-						{"embeds.thumbnail.extension": {"$in": extensions}}
-					]
-				}
-			)
-
-		if len(filenames) > 0:
-			# filename can be in attachments or embeds
-			# case insensitive search
-			# match partial filenames
-			or_ = []
-			for filename in filenames:
-				or_.append({"attachments.filenameWithoutHash": {"$regex": filename, "$options": "i"}})
-				or_.append({"embeds.thumbnail.filenameWithoutHash": {"$regex": filename, "$options": "i"}})
-
-			query["$and"].append({"$or": or_})
+		media_paths = (
+			"attachments", "embeds.thumbnail",
+			"forwardedMessage.attachments", "forwardedMessage.embeds.thumbnail"
+		)
+		if extensions:
+			query["$and"].append({"$or": [
+				{f"{path}.extension": {"$in": extensions}} for path in media_paths
+			]})
+		if filenames:
+			query["$and"].append({"$or": [
+				{f"{path}.filenameWithoutHash": {"$regex": filename, "$options": "i"}}
+				for filename in filenames for path in media_paths
+			]})
 
 
 		if len(in_channel_ids) > 0:
@@ -468,70 +459,31 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		if is_pinned is not None:
 			query["isPinned"] = is_pinned
 
-		if attachment_is_audio is not None or attachment_is_image is not None or attachment_is_video is not None:
-			or_ = []
-			if attachment_is_audio is not None:
-				if not attachment_is_audio:
-					or_.append({
-						"$and": [
-							{"attachments.type": {"$nin": ["audio"]}},
-							{"embeds.thumbnail.type": {"$nin": ["audio"]}}
-						]
-					})
-				else:
-					or_.append({
-						"$or": [
-							{"attachments.type": "audio"},
-							{"embeds.thumbnail.type": "audio"}
-						]
-					})
+		media_conditions = []
+		for kind, enabled in (("audio", attachment_is_audio), ("image", attachment_is_image), ("video", attachment_is_video)):
+			if enabled is not None:
+				operator = "$or" if enabled else "$and"
+				condition = kind if enabled else {"$nin": [kind]}
+				media_conditions.append({operator: [{f"{path}.type": condition} for path in media_paths]})
+		if media_conditions:
+			query["$and"].append({"$or": media_conditions})
 
-			if attachment_is_image is not None:
-				if not attachment_is_image:
-					or_.append({
-						"$and": [
-							{"attachments.type": {"$nin": ["image"]}},
-							{"embeds.thumbnail.type": {"$nin": ["image"]}}
-						]
-					})
-				else:
-					or_.append({
-						"$or": [
-							{"attachments.type": "image"},
-							{"embeds.thumbnail.type": "image"}
-						]
-					})
+		if containing_links:
+			query["$and"].append({"$or": [
+				{path: {"$regex": "^http|^www"}}
+				for path in ("content.content", "forwardedMessage.content")
+			]})
 
-			if attachment_is_video is not None:
-				if not attachment_is_video:
-					or_.append({
-						"$and": [
-							{"attachments.type": {"$nin": ["video"]}},
-							{"embeds.thumbnail.type": {"$nin": ["video"]}}
-						]
-					})
-				else:
-					or_.append({
-						"$or": [
-							{"attachments.type": "video"},
-							{"embeds.thumbnail.type": "video"}
-						]
-					})
-
-			query["$and"].append({"$or": or_})
-
-
-		if containing_links is not None and containing_links:
-			query["content.content"] = {"$regex": "^http|^www"}
-
-		if containing_stickers is not None and containing_stickers:
-			query["stickers"] = {"$exists": True}
-
-		if containing_embeds is not None and containing_embeds:
-			query["embeds"] = {"$exists": True}
-
-		if containing_attachments is not None and containing_attachments:
-			query["attachments"] = {"$exists": True}
+		for field, enabled in (
+			("stickers", containing_stickers),
+			("embeds", containing_embeds),
+			("attachments", containing_attachments)
+		):
+			if enabled:
+				query["$and"].append({"$or": [
+					{f"{field}.0": {"$exists": True}},
+					{f"forwardedMessage.{field}.0": {"$exists": True}}
+				]})
 
 
 		if is_edited is not None:
@@ -555,6 +507,12 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 					"$or": [
 						{
 							"content.content": {
+								"$regex": message_should_contain,
+								"$options": "i"
+							}
+						},
+						{
+							"forwardedMessage.content": {
 								"$regex": message_should_contain,
 								"$options": "i"
 							}

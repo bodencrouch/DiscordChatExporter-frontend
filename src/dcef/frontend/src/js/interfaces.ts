@@ -156,6 +156,15 @@ export interface Poll {
 	};
 }
 
+export interface ForwardedMessage {
+	timestamp?: string | null;
+	timestampEdited?: string | null;
+	content: string;
+	attachments?: Asset[];
+	embeds?: Embed[];
+	stickers?: Sticker[];
+}
+
 export interface MessageContent {
 	timestamp: string;
 	content: string;
@@ -185,6 +194,11 @@ export interface Message {
 		message?: Message | null;
 	} | null;
 	referencedMessage?: Message | null;
+	forwardedMessage?: ForwardedMessage | null;
+	interaction?: {
+		name?: string | null;
+		user?: (Partial<Author> & { id?: string }) | null;
+	} | null;
 	poll?: Poll | null;
 	components?: any[] | null;
 	inlineEmojis?: any[] | null;

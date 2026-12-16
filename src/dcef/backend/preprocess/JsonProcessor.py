@@ -63,36 +63,16 @@ class JsonProcessor:
 				if "roles" in message["author"]:
 					for role in message["author"]["roles"]:
 						role["_id"] = Formatters.pad_id(role.pop("id"))
-			if "stickers" in message:
-				for sticker in message["stickers"]:
-					sticker["_id"] = Formatters.pad_id(sticker.pop("id"))
-			if "mentions" in message:
-				for mention in message["mentions"]:
-					mention["_id"] = Formatters.pad_id(mention.pop("id"))
-			if "reference" in message:
-				message["reference"]["messageId"] = Formatters.pad_id(message["reference"]["messageId"])
-				message["reference"]["channelId"] = Formatters.pad_id(message["reference"]["channelId"])
-				message["reference"]["guildId"] = Formatters.pad_id(message["reference"]["guildId"])
-
-			if "attachments" in message:
-				for attachment in message["attachments"]:
-					attachment["_id"] = Formatters.pad_id(attachment.pop("id"))
-
-			# remove empty lists
-			if len(message["attachments"]) == 0:
-				del message["attachments"]
-
-			if len(message["embeds"]) == 0:
-				del message["embeds"]
-
-			if len(message["mentions"]) == 0:
-				del message["mentions"]
-
-			if len(message["stickers"]) == 0:
-				del message["stickers"]
-
-			if len(message["reactions"]) == 0:
-				del message["reactions"]
+			for mention in message.get("mentions", []):
+				mention["_id"] = Formatters.pad_id(mention.pop("id"))
+			if isinstance(message.get("reference"), dict):
+				for key in ("messageId", "channelId", "guildId"):
+					message["reference"][key] = Formatters.pad_id(message["reference"].get(key))
+			else:
+				message.pop("reference", None)
+			for key in ("attachments", "embeds", "mentions", "stickers", "reactions"):
+				if not message.get(key):
+					message.pop(key, None)
 
 			# reference to guild and channel
 			message["guildId"] = guild_id
@@ -109,71 +89,15 @@ class JsonProcessor:
 			]
 
 
-			# process assets
-			if "embeds" in message:
-				for embed in message["embeds"]:
-					if "thumbnail" in embed:
-						if "width" in embed["thumbnail"] and "height" in embed["thumbnail"]:
-							original_width = embed["thumbnail"]["width"]
-							original_height = embed["thumbnail"]["height"]
-						embed["thumbnail"] = self.asset_processor.process(embed["thumbnail"]["url"], is_searchable=False)
-
-						# restore some fields, because we are losing them in the asset preprocess if url is remote
-						if "original_width" in locals():
-							embed["thumbnail"]["width"] = original_width
-							embed["thumbnail"]["height"] = original_height
-
-					if "video" in embed:
-						if "width" in embed["video"] and "height" in embed["video"]:
-							original_width2 = embed["video"]["width"]
-							original_height2 = embed["video"]["height"]
-						embed["video"] = self.asset_processor.process(embed["video"]["url"], is_searchable=False)
-
-						# restore some fields, because we are losing them in the asset preprocess if url is remote
-						if "original_width2" in locals():
-							embed["video"]["width"] = original_width2
-							embed["video"]["height"] = original_height2
-
-					# embed.image field is redundant - merge with embed.images field and remove duplicate images
-					# note - this field is not always duplicated with the first item in embed.images field - discordless uses only image field without creating embed.images field
-					if "image" in embed:
-						if "images" not in embed:  # discordless doesn't create embed.images field
-							embed["images"] = []
-
-						# merge with embed.images and remove redundant embed.image field
-						embed["images"].append(embed["image"])
-						del embed["image"]
-
-					if "images" in embed:
-						# deduplicate embed.images by url, unique value is image url
-						unique_images = []
-						for image in embed["images"]:
-							if image["url"] not in [x["url"] for x in unique_images]:
-								unique_images.append(image)
-						embed["images"] = unique_images
-
-						# process images
-						new_images = []
-						for image in embed["images"]:
-							if "width" in image and "height" in image:
-								original_width = image["width"]
-								original_height = image["height"]
-							image = self.asset_processor.process(image["url"], is_searchable=False)  # does this work?
-
-							# restore some fields, because we are losing them in the asset preprocess if url is remote
-							if "originalWidth" in locals():
-								image["width"] = original_width
-								image["height"] = original_height
-
-							new_images.append(image)
-
-						embed["images"] = new_images
-
-					if "footer" in embed and "iconUrl" in embed["footer"]:
-						embed["footer"]["icon"] = self.asset_processor.process(embed["footer"].pop("iconUrl"), is_searchable=False)
-
-					if "author" in embed and "iconUrl" in embed["author"]:
-						embed["author"]["icon"] = self.asset_processor.process(embed["author"].pop("iconUrl"), is_searchable=False)
+			self.process_message_assets(message)
+			forward = message.get("forwardedMessage")
+			if isinstance(forward, dict):
+				self.process_message_assets(forward)
+			interaction = message.get("interaction")
+			if isinstance(interaction, dict) and isinstance(interaction.get("user"), dict):
+				user = interaction["user"]
+				user["_id"] = Formatters.pad_id(user.pop("id", None))
+				user["avatar"] = self.asset_processor.process(user.pop("avatarUrl", None), is_searchable=False)
 
 			if "reactions" in message:
 				for reaction in message["reactions"]:
@@ -193,27 +117,56 @@ class JsonProcessor:
 							user["_id"] = Formatters.pad_id(user.pop("id"))
 							user["avatar"] = self.asset_processor.process(user.pop("avatarUrl"), is_searchable=False)
 
-			new_attachments = []
-			if "attachments" in message:
-				for attachment in message["attachments"]:
-					new_attachment = self.asset_processor.process(attachment.pop("url"), is_searchable=True)
-
-					# restore some fields, because we are losing them in the asset preprocess if url is remote
-					if "fileSizeBytes" in attachment:
-						new_attachment["sizeBytes"] = attachment["fileSizeBytes"]
-
-					if "id" in attachment:
-						new_attachment["id"] = attachment["_id"]
-
-					new_attachments.append(new_attachment)
-
-				message["attachments"] = new_attachments
-
-			if "stickers" in message:
-				for sticker in message["stickers"]:
-					sticker["source"] = self.asset_processor.process(sticker.pop("sourceUrl"), is_searchable=False)
-
 		return messages
+
+
+	def process_message_assets(self, payload):
+		for embed in payload.get("embeds", []):
+			for field in ("thumbnail", "video"):
+				media = embed.get(field)
+				if media and media.get("url"):
+					asset = self.asset_processor.process(media["url"], is_searchable=False)
+					if asset:
+						embed[field] = {**asset, **{key: media[key] for key in ("width", "height") if media.get(key)}}
+
+			images = embed.get("images", []).copy()
+			if "image" in embed:
+				images.append(embed.pop("image"))
+			if images:
+				normalized_images = []
+				seen = set()
+				for image in images:
+					url = image.get("url")
+					if not url or url in seen:
+						continue
+					seen.add(url)
+					asset = self.asset_processor.process(url, is_searchable=False)
+					if asset:
+						normalized_images.append({**asset, **{key: image[key] for key in ("width", "height") if image.get(key)}})
+				embed["images"] = normalized_images
+
+			for field in ("footer", "author"):
+				if embed.get(field) and "iconUrl" in embed[field]:
+					embed[field]["icon"] = self.asset_processor.process(embed[field].pop("iconUrl"), is_searchable=False)
+
+		if "attachments" in payload:
+			attachments = []
+			for attachment in payload["attachments"]:
+				asset = self.asset_processor.process(attachment.get("url"), is_searchable=True)
+				if not asset:
+					continue
+				asset = dict(asset)
+				if attachment.get("fileSizeBytes") is not None:
+					asset["sizeBytes"] = attachment["fileSizeBytes"]
+				if attachment.get("id") is not None:
+					asset["id"] = Formatters.pad_id(attachment["id"])
+				attachments.append(asset)
+			payload["attachments"] = attachments
+
+		for sticker in payload.get("stickers", []):
+			if sticker.get("id") is not None:
+				sticker["_id"] = Formatters.pad_id(sticker.pop("id"))
+			sticker["source"] = self.asset_processor.process(sticker.pop("sourceUrl", None), is_searchable=False)
 
 	def process_authors(self, messages: list, guild_id: str) -> list:
 		"""
@@ -329,7 +282,7 @@ class JsonProcessor:
 
 		if existing_channel is None:
 			channel["msg_count"] = 0
-		elif existing_channel['exportedAt'] < exported_at:
+		elif existing_channel.get('exportedAt', '') < exported_at:
 			channel["msg_count"] = existing_channel["msg_count"]
 		else:
 			# channel is up to date
@@ -502,7 +455,8 @@ class JsonProcessor:
 			guild['exportedAt'] = exported_at
 			channel['exportedAt'] = exported_at
 
-			current_batch = 0
+			self.insert_channel(channel, exported_at)
+			self.insert_guild(guild, exported_at)
 			roles = {}  # role_id -> role_object
 
 			# print('    deleted messages - stage 1/3')
@@ -541,12 +495,6 @@ class JsonProcessor:
 					emojis = self.process_emojis(messages)
 					# print('        processing roles')
 					roles = self.process_roles(messages, guild["_id"], exported_at, roles)
-
-					if current_batch == 0:
-						# channel needs to be inserted before messages,
-						# because we count the messages per channel in insert_message()
-						self.insert_channel(channel, exported_at)
-						self.insert_guild(guild, exported_at)
 
 					# authors needs to be inserted before messages,
 					# because we count the messages per author in insert_message()
@@ -590,7 +538,6 @@ class JsonProcessor:
 					for emoji in emojis:
 						self.insert_emoji(emoji, guild["_id"])
 
-					current_batch += 1
 
 			except ijson.common.IncompleteJSONError as e:
 				print(f'    ERROR: IncompleteJSONError - file "{file_path_with_base_directory}" is corrupted or incomplete')

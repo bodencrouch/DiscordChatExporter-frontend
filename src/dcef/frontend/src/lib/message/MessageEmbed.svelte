@@ -17,8 +17,7 @@
     let fieldGroups = $derived.by(()=> {
         let groups = []
         let currentGroup = []
-        for (let i = 0; i < embed.fields.length; i += 1) {
-            let currentField = embed.fields[i]
+        for (const currentField of embed.fields ?? []) {
             if (!currentField.isInline) {
                 if (currentGroup.length > 0) {
                     groups.push(currentGroup)
@@ -136,11 +135,11 @@
 
                     {#if !twitchClipId}
                         <div class="description">
-                            <MessageMarkdown content={embed.description} />
+                            <MessageMarkdown content={embed.description ?? ""} />
                         </div>
                     {/if}
 
-                    {#if embed.fields.length > 0}
+                    {#if embed.fields?.length}
                         <div class="fields">
                             {#each fieldGroups as group}
                                 {#each group as field}
@@ -160,7 +159,7 @@
                             {#if thumbnailFailedToLoad}
                                 <Icon name="placeholder/poop" width={smallThumbnail ? 80 : 200} height={smallThumbnail ? 42 : 104} />
                             {:else}
-                                <Image asset={embed.thumbnail} onerror={onThumbnailError} forceSpoiler={messageState.messageContentLinkIsSpoilered} class="global-embedthumb" />
+                                <Image asset={embed.thumbnail} onerror={onThumbnailError} forceSpoiler={messageState?.messageContentLinkIsSpoilered ?? false} class="global-embedthumb" />
                                 {#if embed.video}
                                     <div class="pill">
                                         {#if twitchClipId || youtubeId}
@@ -201,7 +200,7 @@
                 {/if}
             </div>
 
-            {#if embed.images.length > 0}
+            {#if embed.images?.length}
                 <div class="image-embeds-wrapper">
                     <MessageTiledImages images={embed.images} isAttachment={false} />
                 </div>
