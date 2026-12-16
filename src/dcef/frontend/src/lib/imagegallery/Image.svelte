@@ -26,7 +26,7 @@
 
 {#snippet image()}
     <img src={checkUrl(asset)} width={asset?.width ?? undefined} height={asset?.height ?? undefined}
-        {alt} {...otherProps} onerror={onerror} />
+        {alt} data-archive-image={asset.filenameWithoutHash || 'Archived image'} {...otherProps} onerror={onerror} />
 {/snippet}
 
 <div class="image-wrapper {divclass}">
@@ -34,7 +34,7 @@
         <MediaSpoiler spoiler={isSpoiler} label="Reveal spoiler image"
             aspectRatio={asset?.width && asset.height ? asset.width / asset.height : undefined}>
             {#if clickable}
-                <button type="button" aria-label={alt || 'Open image'} onclick={viewGallery}>
+                <button type="button" data-archive-image-control aria-label={alt || 'Open image'} onclick={viewGallery}>
                     {@render image()}
                 </button>
             {:else}

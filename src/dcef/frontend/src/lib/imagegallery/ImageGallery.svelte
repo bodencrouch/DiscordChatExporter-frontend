@@ -1,14 +1,19 @@
 <script lang="ts">
     import { checkUrl, copyTextToClipboard, isSpoilerAttachment } from '../../js/helpers';
     import { hideSpoilers } from '../../js/stores/settingsStore.svelte';
+    import { contextMenu, showMenu } from '../../js/stores/menuStore';
+    import Menu from '../components/menu/Menu.svelte';
     import MediaSpoiler from '../message/MediaSpoiler.svelte';
+    import { canCopyImage, copyImage, imageMenuItems } from './imageActions';
     import { getImagegalleryState } from './imagegalleryState.svelte';
 
     const gallery = getImagegalleryState();
     window.globalShowSingleAsset = gallery.showSingleAsset;
 
-    let dialog: HTMLDialogElement;
-    let closeButton: HTMLButtonElement;
+    let dialog = $state<HTMLDialogElement>();
+    let closeButton = $state<HTMLButtonElement>();
+    let image = $state<HTMLImageElement>();
+    let loadedUrl = $state('');
     let asset = $derived(gallery.shownAsset);
     let filename = $derived(asset?.filenameWithoutHash || 'Archived image');
     let url = $derived(checkUrl(asset));
@@ -20,6 +25,7 @@
     let startedOnBackdrop = false;
 
     $effect(() => {
+        if (!dialog) return;
         if (gallery.isGalleryShown && !dialog.open) {
             dialog.showModal();
             closeButton?.focus();
@@ -29,15 +35,17 @@
     });
 
     function onClose() {
+        if ($contextMenu?.trigger?.closest('dialog') === dialog) contextMenu.set(null);
         copyStatus = '';
         failedUrl = '';
+        loadedUrl = '';
         swipe = null;
         startedOnBackdrop = false;
         gallery.closeGallery();
     }
 
     function navigate(direction: number) {
-        if (document.activeElement?.closest('.imgbox, footer')) closeButton.focus({ preventScroll: true });
+        if (document.activeElement?.closest('.imgbox, footer')) closeButton?.focus({ preventScroll: true });
         copyStatus = '';
         gallery.moveAsset(direction);
     }
@@ -70,12 +78,28 @@
         const ok = await copyTextToClipboard(new URL(copying, window.location.href).href);
         if (gallery.isGalleryShown && url === copying) copyStatus = ok ? 'Link copied' : 'Could not copy link';
     }
+
+    async function copyPixels() {
+        if (!image || concealed) return;
+        const copying = image;
+        const ok = await copyImage(copying);
+        if (gallery.isGalleryShown && copying === image) copyStatus = ok ? 'Image copied' : 'Could not copy image';
+    }
+
+    function showImageActions(event: MouseEvent) {
+        if (!(event.target instanceof HTMLImageElement) || concealed) return;
+        const target = event.target;
+        showMenu(event, imageMenuItems(target, filename, status => {
+            if (gallery.isGalleryShown && target === image) copyStatus = status;
+        }), closeButton);
+    }
 </script>
 
-<dialog class="gallery-wrapper" aria-label="Image gallery" bind:this={dialog} onclose={onClose}
-    onkeydown={handleKeys} onpointerdown={pointerDown} onpointerup={pointerUp} onpointercancel={() => swipe = null}
+<dialog class="gallery-wrapper" aria-label="Image gallery" data-context-host bind:this={dialog} onclose={onClose}
+    oncontextmenu={showImageActions} onkeydown={handleKeys}
+    onpointerdown={pointerDown} onpointerup={pointerUp} onpointercancel={() => swipe = null}
     onmousedown={(event) => { startedOnBackdrop = event.target === dialog; }}
-    onclick={(event) => { if (startedOnBackdrop && event.target === dialog) dialog.close(); }}>
+    onclick={(event) => { if (startedOnBackdrop && event.target === dialog) dialog?.close(); }}>
     {#if gallery.isGalleryShown && asset}
         <section class="gallery-panel">
             <header>
@@ -86,21 +110,23 @@
                     {/if}
                 </div>
                 <button type="button" class="navigation closebtn" aria-label="Close image gallery"
-                    bind:this={closeButton} onclick={() => dialog.close()}>×</button>
+                    bind:this={closeButton} onclick={() => dialog?.close()}>×</button>
             </header>
 
             <div class="stage">
                 {#if gallery.assetsCount > 1}
                     <button type="button" class="navigation previous" aria-label="Previous image" onclick={() => navigate(-1)}>‹</button>
                 {/if}
-                <div class="imgbox">
+                <div class="imgbox" data-context>
                     {#key gallery.shownAssetIndex}
                         <MediaSpoiler spoiler={isSpoilerAttachment(asset)} initiallyRevealed={gallery.isRevealed}
                             onReveal={gallery.revealAsset} label="Reveal spoiler image"
                             aspectRatio={asset.width && asset.height ? asset.width / asset.height : 1}>
                             {#if url && failedUrl !== url}
                                 <img src={url} alt={filename} width={asset.width || undefined} height={asset.height || undefined}
-                                    draggable="false" onerror={event => failedUrl = event.currentTarget.getAttribute('src') ?? ''}>
+                                    bind:this={image} draggable="false"
+                                    onload={() => loadedUrl = url}
+                                    onerror={event => failedUrl = event.currentTarget.getAttribute('src') ?? ''}>
                             {:else}
                                 <p class="missing">Image unavailable in this archive</p>
                             {/if}
@@ -119,11 +145,19 @@
                         <a href={url} download={filename}>Download</a>
                     {/if}
                     <button type="button" onclick={copyLink}>Copy image link</button>
+                    {#if loadedUrl === url && canCopyImage(image)}
+                        <button type="button" onclick={copyPixels}>Copy image</button>
+                    {/if}
                 {/if}
                 <span class="status" role="status">{copyStatus}</span>
             </footer>
         </section>
     {/if}
+    {#key $contextMenu}
+        {#if $contextMenu && dialog && $contextMenu.trigger?.closest('dialog') === dialog}
+            <Menu menu={$contextMenu} />
+        {/if}
+    {/key}
 </dialog>
 
 <style>

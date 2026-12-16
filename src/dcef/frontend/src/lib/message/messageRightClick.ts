@@ -8,6 +8,7 @@ import { getGuildState, isThread } from '../../js/stores/guildState.svelte'
 import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
+import { imageMenuItems } from '../imagegallery/imageActions'
 
 export async function searchArchive(prompt: string) {
     const guild = getGuildState()
@@ -94,9 +95,10 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
             }
         })
     }
-    if (target instanceof HTMLImageElement && !target.closest('.message-reaction') && /^https?:/.test(target.src)) {
-        const src = target.src
-        items.push(copyItem('Copy Image Link', src), {name: 'Open Image', icon: 'link', action: () => window.open(src, '_blank', 'noopener,noreferrer')})
+    const image = target instanceof HTMLImageElement ? target
+        : target?.closest('[data-archive-image-control]')?.querySelector('img[data-archive-image]')
+    if (image instanceof HTMLImageElement && !image.closest('.message-reaction')) {
+        items.push(...imageMenuItems(image, image.dataset.archiveImage || image.alt))
     }
     const text = target?.closest('[data-forwarded]')
         ? message.forwardedMessage?.content
@@ -112,5 +114,5 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     const original = originalDiscordMessageLink(message)
     if (original) items.push(copyItem('Copy Original Discord Link', original))
     items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
-    showMenu(e, items)
+    showMenu(e, items, target?.closest<HTMLButtonElement>('[data-archive-image-control]') ?? undefined)
 }

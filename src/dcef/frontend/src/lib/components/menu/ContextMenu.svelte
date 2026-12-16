@@ -10,7 +10,7 @@
         if (!target || event.target.closest('input, textarea, [contenteditable=true]')) return
         if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
             event.preventDefault()
-            target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+            event.target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
         } else if (event.target === target && target.matches('[role=button]') && ['Enter', ' '].includes(event.key)) {
             event.preventDefault()
             target.click()
