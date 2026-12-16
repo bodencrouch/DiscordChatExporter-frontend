@@ -1,44 +1,132 @@
 <script lang="ts">
-    import { onMount } from 'svelte'
+    import { onMount, tick, untrack } from 'svelte'
     import { contextMenu, type MenuItem } from '../../../js/stores/menuStore'
     import ArchiveIcon from '../../ArchiveIcon.svelte'
 
-    export let menu: { items: MenuItem[], x: number, y: number, trigger: HTMLElement | null }
-    let root: HTMLDivElement
-    let active = 0
-    const trigger = menu.trigger
+    let { menu }: { menu: {items: MenuItem[]; x: number; y: number; trigger: HTMLElement | null} } = $props()
+    const trigger = untrack(() => menu.trigger)
+    const compact = window.matchMedia('(hover: none), (max-width: 490px)').matches
+    let root = $state<HTMLDivElement>()
+    let submenu = $state<HTMLDivElement>()
+    let active = $state(0)
+    let branch = $state(-1)
+    let activeChild = $state(0)
+    let hoverTimer: ReturnType<typeof setTimeout> | undefined
     let typed = ''
     let typedAt = 0
+    const back: MenuItem = {name: 'Back', action: () => closeBranch(true)}
+    const children = $derived(menu.items[branch]?.children ?? [])
+    const childItems = $derived(compact ? [back, ...children] : children)
+
+    function cancelHover() {
+        clearTimeout(hoverTimer)
+        hoverTimer = undefined
+    }
+
+    function delayHover(callback: () => void) {
+        cancelHover()
+        hoverTimer = setTimeout(() => {
+            hoverTimer = undefined
+            callback()
+        }, 150)
+    }
 
     function close(restore = false) {
+        cancelHover()
         contextMenu.set(null)
         if (restore && trigger?.isConnected) trigger.focus({preventScroll: true})
     }
 
-    function choose(item: MenuItem) {
-        close(true)
-        item.action()
+    function move(index: number, child = false, scroll = true) {
+        const size = (child ? childItems : menu.items).length
+        if (!size) return
+        const next = (index + size) % size
+        if (child) activeChild = next
+        else active = next
+        const button = (child ? submenu : root)?.querySelectorAll<HTMLButtonElement>('[role=menuitem]')[next]
+        button?.focus({preventScroll: true})
+        if (scroll) button?.scrollIntoView({block: 'nearest'})
     }
 
-    function move(index: number, scroll = true) {
-        active = (index + menu.items.length) % menu.items.length
-        const button = root.querySelectorAll<HTMLButtonElement>('[role=menuitem]')[active]
-        button.focus({preventScroll: true})
-        if (scroll) button.scrollIntoView({block: 'nearest'})
+    function positionBranch() {
+        if (compact || !submenu) return
+        const anchor = root?.querySelectorAll<HTMLButtonElement>('[role=menuitem]')[branch]
+        if (!anchor) return
+        const rect = anchor.getBoundingClientRect()
+        const {width, height} = submenu.getBoundingClientRect()
+        const x = rect.right + width + 10 <= innerWidth ? rect.right + 4 : rect.left - width - 4
+        submenu.style.left = Math.max(6, Math.min(x, innerWidth - width - 6)) + 'px'
+        submenu.style.top = Math.max(6, Math.min(rect.top - 6, innerHeight - height - 6)) + 'px'
     }
 
-    function typeahead(key: string) {
-        const now = performance.now()
+    async function openBranch(index: number, focus: boolean) {
+        cancelHover()
+        if (!menu.items[index]?.children?.length) return
+        branch = index
+        active = index
+        activeChild = compact ? 1 : 0
+        typed = ''
+        await tick()
+        if (branch !== index) return
+        positionBranch()
+        if (focus) move(activeChild, true)
+    }
+
+    async function closeBranch(restore = false) {
+        cancelHover()
+        const previous = branch
+        branch = -1
+        typed = ''
+        if (restore) {
+            await tick()
+            move(previous)
+        }
+    }
+
+    function choose(item: MenuItem | undefined, index: number) {
+        if (!item) return
+        if (item === back) void closeBranch(true)
+        else if (item.children?.length) void openBranch(index, true)
+        else {
+            close(true)
+            item.action?.()
+        }
+    }
+
+    function hover(event: PointerEvent, index: number, child: boolean) {
+        if (compact || event.pointerType === 'touch') return
+        if (child) {
+            cancelHover()
+            if (index !== activeChild || !submenu?.contains(document.activeElement)) move(index, true, false)
+            return
+        }
+        if (active !== index || !root?.contains(document.activeElement)) {
+            cancelHover()
+            move(index, false, false)
+            if (index !== branch) {
+                delayHover(() => {
+                    if (menu.items[index]?.children?.length) void openBranch(index, false)
+                    else void closeBranch()
+                })
+            }
+        } else if (branch < 0 && menu.items[index]?.children?.length && !hoverTimer) {
+            delayHover(() => void openBranch(index, false))
+        }
+    }
+
+    function typeahead(key: string, child: boolean) {
+        const items = child ? childItems : menu.items
+        const current = child ? activeChild : active
+        const time = performance.now()
         const letter = key.toLocaleLowerCase()
-        typed = now - typedAt <= 700 ? typed + letter : letter
-        typedAt = now
+        typed = time - typedAt <= 700 ? typed + letter : letter
+        typedAt = time
         const prefix = [...typed].every(character => character === letter) ? letter : typed
-        // A new letter starts after the current item. A longer prefix includes the current item.
         const first = prefix.length === 1 ? 1 : 0
-        for (let offset = first; offset < menu.items.length + first; offset++) {
-            const index = (active + offset) % menu.items.length
-            if (menu.items[index].name.toLocaleLowerCase().startsWith(prefix)) {
-                move(index)
+        for (let offset = first; offset < items.length + first; offset++) {
+            const index = (current + offset) % items.length
+            if (items[index].name.toLocaleLowerCase().startsWith(prefix)) {
+                move(index, child)
                 return
             }
         }
@@ -46,18 +134,27 @@
 
     function keyboard(e: KeyboardEvent) {
         if (e.isComposing) return
+        cancelHover()
         if (e.key === 'Tab' || e.ctrlKey || e.metaKey || e.altKey) {
             close(true)
             return
         }
-        if (e.key === 'Escape') close(true)
-        else if (e.key === 'ArrowDown') move(active + 1)
-        else if (e.key === 'ArrowUp') move(active - 1)
-        else if (e.key === 'Home') move(0)
-        else if (e.key === 'End') move(menu.items.length - 1)
-        else if (e.key === 'Enter' || e.key === ' ') choose(menu.items[active])
-        else if (e.key.length === 1 && !/^\s$/.test(e.key)) typeahead(e.key)
+        const child = branch >= 0 && (compact || !!submenu?.contains(document.activeElement))
+        const items = child ? childItems : menu.items
+        const index = child ? activeChild : active
+        if (e.key === 'Escape') {
+            if (branch >= 0) void closeBranch(true)
+            else close(true)
+        } else if (e.key === 'ArrowLeft' && child) void closeBranch(true)
+        else if (e.key === 'ArrowRight' && !child && items[index]?.children?.length) void openBranch(index, true)
+        else if (e.key === 'ArrowDown') move(index + 1, child)
+        else if (e.key === 'ArrowUp') move(index - 1, child)
+        else if (e.key === 'Home') move(0, child)
+        else if (e.key === 'End') move(items.length - 1, child)
+        else if (e.key === 'Enter' || e.key === ' ') choose(items[index], index)
+        else if (e.key.length === 1 && !/^\s$/.test(e.key)) typeahead(e.key, child)
         else if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
+        if (!child && branch >= 0 && active !== branch) void closeBranch()
         if (e.key.length !== 1 || e.key === ' ') typed = ''
         e.preventDefault()
         e.stopImmediatePropagation()
@@ -65,16 +162,18 @@
 
     function outside(event: Event) {
         if (event.target instanceof Element && event.target.closest('.scrim')) return
-        if (!event.composedPath().includes(root)) close()
+        const path = event.composedPath()
+        if ((!root || !path.includes(root)) && (!submenu || !path.includes(submenu))) close()
     }
 
     onMount(() => {
+        if (!root) return
         const {width, height} = root.getBoundingClientRect()
         const x = menu.x + width + 6 > innerWidth ? menu.x - width : menu.x
         const y = menu.y + height + 6 > innerHeight ? menu.y - height : menu.y
         root.style.left = Math.max(6, Math.min(x, innerWidth - width - 6)) + 'px'
         root.style.top = Math.max(6, Math.min(y, innerHeight - height - 6)) + 'px'
-        root.querySelector('button')?.focus({preventScroll: true})
+        move(0, false, false)
         const controller = new AbortController()
         const options = { capture: true, signal: controller.signal }
         window.addEventListener('keydown', keyboard, options)
@@ -84,30 +183,49 @@
         // Let the touch handler discard a duplicate native context event before closing the menu.
         window.addEventListener('contextmenu', outside, { signal: controller.signal })
         window.addEventListener('blur', () => close(), {signal: controller.signal})
-        return () => controller.abort()
+        return () => {
+            cancelHover()
+            controller.abort()
+        }
     })
 </script>
 
-<button class="scrim" tabindex="-1" aria-label="Dismiss actions" on:click|stopPropagation={() => close(true)}></button>
-<div class="context" tabindex="-1" role="menu" aria-label="Actions" bind:this={root} on:contextmenu|preventDefault>
-    {#each menu.items as item, i}
-        {#if item.divider && i > 0}<hr />{/if}
-        <button role="menuitem" tabindex={active === i ? 0 : -1} class:active={active === i}
-            on:pointermove={event => { if (event.pointerType !== 'touch' && active !== i) move(i, false) }}
-            on:click|stopPropagation={() => choose(item)}>
-            {item.name}
-            {#if item.icon}<ArchiveIcon name={item.icon} size={17} />{/if}
-        </button>
-    {/each}
-</div>
+{#snippet row(item: MenuItem, i: number, child: boolean)}
+    {@const selected = (child ? activeChild : active) === i}
+    {#if item.divider && i > 0}<hr />{/if}
+    <button role="menuitem" tabindex={selected ? 0 : -1}
+        class:active={selected || (!child && branch === i)}
+        aria-haspopup={item.children ? 'menu' : undefined}
+        aria-expanded={item.children ? branch === i : undefined}
+        onfocus={() => { if (child) activeChild = i; else active = i }}
+        onpointermove={event => hover(event, i, child)}
+        onclick={event => { event.stopPropagation(); choose(item, i) }}>
+        {item.name}
+        {#if item.children}<span class="chevron" aria-hidden="true">›</span>
+        {:else if item.icon}<ArchiveIcon name={item.icon} size={17} />{/if}
+    </button>
+{/snippet}
 
+<button class="scrim" tabindex="-1" aria-label="Dismiss actions"
+    onclick={event => { event.stopPropagation(); close(true) }}></button>
+<div class="context" tabindex="-1" role="menu" aria-label="Actions" bind:this={root}
+    hidden={compact && branch >= 0} onscroll={positionBranch} oncontextmenu={event => event.preventDefault()}>
+    {#each menu.items as item, i}{@render row(item, i, false)}{/each}
+</div>
+{#if branch >= 0}
+    <div class="context submenu" tabindex="-1" role="menu" aria-label={menu.items[branch].name}
+        bind:this={submenu} oncontextmenu={event => event.preventDefault()}>
+        {#each childItems as item, i}{@render row(item, i, true)}{/each}
+    </div>
+{/if}
 <style>
     .scrim { display: none; }
     .context { position: fixed; left: 0; top: 0; width: min(232px, calc(100vw - 12px)); max-height: calc(100dvh - 12px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 6px; background: var(--sidebar); border: 1px solid var(--edge); border-radius: 10px; box-shadow: 0 8px 24px #0006, 0 2px 6px #0004; z-index: 100000; }
     button { display: flex; align-items: center; justify-content: space-between; width: 100%; box-sizing: border-box; min-height: 32px; padding: 6px 9px; border-radius: 5px; color: var(--text-normal); font-weight: 500; font-size: 14px; cursor: pointer; user-select: none; }
+    button .chevron { font-size: 21px; line-height: 1; }
     button.active { color: white; background: #4752c4; outline: none; }
     hr { height: 1px; border: 0; background: #ffffff18; margin: 5px 4px; }
-    @media (hover:none) {
+    @media (hover:none), (max-width: 490px) {
         .scrim { display: block; position: fixed; inset: 0; z-index: 99999; background: #0007; }
         .context { inset: auto 6px 6px 6px !important; width: auto; max-height: 80dvh; padding: 8px 8px max(8px, env(safe-area-inset-bottom)); border-radius: 16px; box-shadow: 0 4px 24px #0008; }
         button { min-height: 46px; padding-inline: 14px; font-size: 16px; }

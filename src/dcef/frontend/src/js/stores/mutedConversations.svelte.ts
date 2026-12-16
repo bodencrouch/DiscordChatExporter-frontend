@@ -6,7 +6,15 @@ import { archive, notify } from './archive.svelte'
 import { getGuildState } from './guildState.svelte'
 import type { MenuItem } from './menuStore'
 
-type Preferences = { muted: string[]; hidden: string[] }
+type Preferences = { muted: Record<string, number | null>; hidden: string[] }
+const muteDurations = [
+    [15, 'For 15 Minutes'],
+    [60, 'For 1 Hour'],
+    [180, 'For 3 Hours'],
+    [480, 'For 8 Hours'],
+    [1440, 'For 24 Hours'],
+    [null, 'Until I Turn It Back On']
+] as const
 const storageKey = 'dcef.mutedConversations.v1'
 const serverKey = (guild: string | null) => guild ?? directMessagesId
 const muteKey = (guild: string | null, channel?: string) => channel ? serverKey(guild) + ':' + channel : serverKey(guild)
@@ -15,13 +23,45 @@ function readPreferences(): Preferences {
     try {
         const value = JSON.parse(localStorage.getItem(storageKey) ?? '{}')
         const strings = (list: unknown) => Array.isArray(list) ? list.filter((item): item is string => typeof item === 'string') : []
-        return { muted: strings(value?.muted), hidden: strings(value?.hidden) }
+        const muteValue: unknown = value?.muted
+        // Earlier builds stored permanent mutes as an array of keys.
+        const muted = Array.isArray(muteValue)
+            ? Object.fromEntries(strings(muteValue).map(key => [key, null]))
+            : Object.fromEntries(Object.entries(muteValue && typeof muteValue === 'object' ? muteValue : {})
+                .filter(([, until]) => until === null || typeof until === 'number' && Number.isFinite(until) && until > 0))
+        return { muted, hidden: strings(value?.hidden) }
     } catch {
-        return { muted: [], hidden: [] }
+        return { muted: {}, hidden: [] }
     }
 }
 
 let preferences = $state(readPreferences())
+let now = $state(Date.now())
+let expiry: ReturnType<typeof setTimeout> | undefined
+const activeMutes = $derived(new Set(Object.entries(preferences.muted)
+    .filter(([, until]) => until === null || until > now).map(([key]) => key)))
+
+function scheduleExpiry() {
+    clearTimeout(expiry)
+    now = Date.now()
+    let next = Infinity
+    for (const until of Object.values(preferences.muted)) {
+        if (until !== null && until > now) next = Math.min(next, until)
+    }
+    if (Number.isFinite(next)) expiry = setTimeout(scheduleExpiry, Math.min(next - now, 2 ** 31 - 1))
+}
+
+scheduleExpiry()
+window.addEventListener('storage', event => {
+    if (event.storageArea !== localStorage || (event.key !== storageKey && event.key !== null)) return
+    preferences = readPreferences()
+    scheduleExpiry()
+})
+window.addEventListener('pageshow', scheduleExpiry)
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) scheduleExpiry()
+})
+
 let destinations = $state<ConversationDestination[]>([])
 const index = $derived(new Map(destinations.filter(item => item.channel).map(item => [item.channel, item])))
 const guildState = getGuildState()
@@ -54,20 +94,21 @@ export async function loadPreferenceDirectory(signal: AbortSignal) {
 export function needsPreferenceDirectory() {
     const unread = Object.values(archive.unread)
     return (archive.panel === 'inbox' && unread.some(marker => !marker.name)) ||
-        (preferences.muted.some(key => key.includes(':')) && unread.length > 0)
+        ([...activeMutes].some(key => key.includes(':')) && unread.length > 0)
 }
 
 function save(next: Preferences) {
     try {
         localStorage.setItem(storageKey, JSON.stringify(next))
         preferences = next
+        scheduleExpiry()
     } catch {
         notify('Could not update mute preferences in browser storage')
     }
 }
 
 export function isMuted(guild: string | null, id?: string) {
-    return preferences.muted.includes(muteKey(guild, id))
+    return activeMutes.has(muteKey(guild, id))
 }
 
 export function conversationMuted(guild: string | null, id: string, includeServer = true) {
@@ -91,19 +132,28 @@ export function showInSidebar(guild: string | null, id: string, active = false) 
 }
 
 export function muteMenuItem(guild: string | null, name: string, id?: string): MenuItem {
-    const muted = isMuted(guild, id)
     const key = muteKey(guild, id)
+    if (isMuted(guild, id)) {
+        return { name: 'Unmute ' + name, action: () => {
+            const muted = {...preferences.muted}
+            delete muted[key]
+            save({...preferences, muted})
+        }}
+    }
     return {
-        name: (muted ? 'Unmute ' : 'Mute ') + name,
-        action: async () => {
-            const opener = document.activeElement
-            const next = muted ? preferences.muted.filter(item => item !== key) : [...preferences.muted, key]
-            save({...preferences, muted: next})
-            await tick()
-            if (opener && !opener.isConnected && document.activeElement === document.body) {
-                document.querySelector<HTMLButtonElement>('.guild-name')?.focus()
+        name: 'Mute ' + name,
+        children: muteDurations.map(([minutes, label]) => ({
+            name: label,
+            action: async () => {
+                const opener = document.activeElement
+                const until = minutes === null ? null : Date.now() + minutes * 60_000
+                save({...preferences, muted: {...preferences.muted, [key]: until}})
+                await tick()
+                if (opener && !opener.isConnected && document.activeElement === document.body) {
+                    document.querySelector<HTMLButtonElement>('.guild-name')?.focus()
+                }
             }
-        }
+        }))
     }
 }
 

@@ -6,10 +6,9 @@ export const isMenuHidden = writable(false)
 
 export type MenuItem = {
     name: string
-    action: () => unknown
     divider?: boolean
     icon?: 'copy' | 'link' | 'saved' | 'search' | 'members' | 'info' | 'media'
-}
+} & ({ action: () => unknown; children?: never } | { children: MenuItem[]; action?: never })
 type Menu = { items: MenuItem[], x: number, y: number, trigger: HTMLElement | null }
 export const contextMenu = writable<Menu | null>(null)
 
