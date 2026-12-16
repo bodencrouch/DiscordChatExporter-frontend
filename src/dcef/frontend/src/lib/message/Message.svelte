@@ -5,7 +5,7 @@
     import type { Message } from "../../js/interfaces";
     import MessageSystemNotification from "./MessageSystemNotification.svelte";
     import MessageOrdinary from "./MessageOrdinary.svelte";
-    import { MessageType } from "./messageEnums";
+    import { messageKind, systemEvent } from "./messageEnums";
     import { snowflakeToDate } from "../../js/time";
     import MessageAutoModerationAction from "./MessageAutoModerationAction.svelte";
     import { getLayoutState } from "../../js/stores/layoutState.svelte";
@@ -17,34 +17,11 @@
         showJump?: boolean;
     }
     let { message, previousMessage, mergeMessages=true, showJump=false}: MyProps = $props();
+    const kind = $derived(messageKind(message.type))
+    const event = $derived(systemEvent(kind))
     const isDebugModeEnabled = typeof localStorage !== "undefined" && localStorage.getItem("DEBUG") === "1";
 
     function getMessageState(message: Message, previousMessage: Message | null) {
-        function isSystemNotification(messageType: string): boolean {
-            // https://github.com/Tyrrrz/DiscordChatExporter/blob/81a6d363d1e503787e1aebc5e30b411ef796ef77/DiscordChatExporter.Core/Discord/Data/MessageKind.cs#L20
-            const systemNotificationTypes = [
-                "RecipientAdd",  // 1
-                "RecipientRemove",  // 2
-                "Call",  // 3
-                "ChannelNameChange",  // 4
-                "ChannelIconChange",  // 5
-                "ChannelPinnedMessage",  // 6
-                "GuildMemberJoin",  // 7
-                "ThreadCreated",  // 18
-                MessageType.GuildBoost,
-                MessageType.GuildBoostTier1,
-                MessageType.GuildBoostTier2,
-                MessageType.GuildBoostTier3
-            ]
-
-            const notSystemNotificationTypes = [
-                "Default",  // 0
-                "Reply",  // 19
-            ]
-
-            return systemNotificationTypes.includes(messageType)
-        }
-
         function inviteIds(messageContent: string): string[] {
             const inviteRegex = /(https?:\/\/)?(www\.)?((discordapp\.com\/invite)|(discord\.gg))\/(\w+)/
             let ids = []
@@ -61,22 +38,10 @@
          * Should this message merge with the previous message?
          */
         function shouldMerge(previousMessage: Message | null, message: Message) {
-            if (!mergeMessages) {
-                return false;
-            }
-            // null checks
-            if (!previousMessage) {
-                console.log("should merge - NO PREVIOUS MESSAGE")
-                return false;
-            }
-            if (!message) {
-                return false;
-            }
-
-            // if from different author, don't merge
-            if (previousMessage.author?._id !== message.author._id) {
-                return false;
-            }
+            if (!mergeMessages || !previousMessage?.author || !message.author ||
+                kind === 'Reply' || kind === 'AutoModerationAction' || event ||
+                messageKind(previousMessage.type) !== kind ||
+                previousMessage.author._id !== message.author._id) return false
 
             // if from different channel, don't merge
             if (previousMessage.channelId !== message.channelId) {
@@ -88,21 +53,6 @@
             let prevDate = snowflakeToDate(previousMessage._id);
             let date = snowflakeToDate(message._id);
             if (date.getTime() - prevDate.getTime() > 7 * 60 * 1000 || date.toDateString() !== prevDate.toDateString()) {
-                return false;
-            }
-
-            // if is reply, don't merge
-            if (message.type === "Reply") {
-                return false;
-            }
-
-            // without this, join system message may for example be merged with first user message
-            if (previousMessage.type !== message.type) {
-                return false;
-            }
-
-            // if is system notification, don't merge
-            if (isSystemNotification(message.type)) {
                 return false;
             }
 
@@ -137,20 +87,17 @@
         }
 
         return {
-            get isSystemNotification(): boolean {
-                return isSystemNotification(message.type)
-            },
             get inviteIds(): string[] {
-                return inviteIds(message.content[0].content)
+                return inviteIds(message.content[0]?.content ?? '')
             },
             get shouldMerge(): boolean {
                 return shouldMerge(previousMessage, message)
             },
             get messageContentIsLink(): boolean {
-                return messageContentIsLink(message.content[0].content)
+                return messageContentIsLink(message.content[0]?.content ?? '')
             },
             get messageContentLinkIsSpoilered(): boolean {
-                return messageContentLinkIsSpoilered(message.content[0].content)
+                return messageContentLinkIsSpoilered(message.content[0]?.content ?? '')
             },
             get messageIsFromDifferentGuild(): boolean {
                 return messageIsFromDifferentGuild(message)
@@ -174,10 +121,10 @@
     <div data-context data-keyboard-item tabindex="0" role="group" oncontextmenu={e => onMessageRightClick(e, message)} class="message" class:mentioned={!!$currentUserId && message.mentions?.some(user => user._id === $currentUserId)} class:jumpable={showJump} class:notgrouped={!messageState.shouldMerge} data-id={message._id} data-message-text={messageCopyText(message)} class:ismobile={layoutState.mobile}>
         {#if !showJump}<MessageActions {message} />{/if}
         <button class="jump-btn" type="button" onclick={() => jumpToMessage(message)}>Jump</button>
-        {#if message.type == "24"}
+        {#if kind === "AutoModerationAction"}
             <MessageAutoModerationAction message={message} messageState={messageState} />
-        {:else if messageState.isSystemNotification}
-            <MessageSystemNotification message={message} />
+        {:else if event}
+            <MessageSystemNotification {message} {kind} {event} {messageState} />
         {:else}
             <MessageOrdinary message={message} messageState={messageState} />
         {/if}

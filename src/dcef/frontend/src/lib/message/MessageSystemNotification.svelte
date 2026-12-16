@@ -1,116 +1,119 @@
 <script lang="ts">
-    import type { Message } from "../../js/interfaces";
-    import { changeMessageId, getGuildState, isChannel } from "../../js/stores/guildState.svelte";
-    import { getLayoutState } from "../../js/stores/layoutState.svelte";
-    import { getViewUserState } from "../viewuser/viewUserState.svelte";
-    import MessageAuthorName from "./MessageAuthorName.svelte";
-    import MessageReactions from "./MessageReactions.svelte";
-    import MessageSystemNotificationIcon from "./MessageSystemNotificationIcon.svelte";
-    import MessageTimestamp from "./MessageTimestamp.svelte";
-    import { MessageType } from "./messageEnums";
-    import { onMessageRightClick } from "./messageRightClick";
+    import { archiveLink } from '../../js/helpers'
+    import type { Guild, Message } from '../../js/interfaces'
+    import { openArchiveDestination } from '../../js/stores/archiveNavigation'
+    import { findThread, getGuildState } from '../../js/stores/guildState.svelte'
+    import { getLayoutState } from '../../js/stores/layoutState.svelte'
+    import Icon from '../icons/Icon.svelte'
+    import { getViewUserState } from '../viewuser/viewUserState.svelte'
+    import MessageAttachments from './MessageAttachments.svelte'
+    import MessageAuthorName from './MessageAuthorName.svelte'
+    import MessageEmbed from './MessageEmbed.svelte'
+    import MessageMarkdown from './MessageMarkdown.svelte'
+    import MessageReactions from './MessageReactions.svelte'
+    import MessageReferenced from './MessageReferenced.svelte'
+    import MessageStickers from './MessageStickers.svelte'
+    import MessageTimestamp from './MessageTimestamp.svelte'
+    import type { systemEvent } from './messageEnums'
 
-    export let message: Message
-    const guildState = getGuildState()
-    const layoutState = getLayoutState()
+    let { message, kind, event, messageState }: {
+        message: Message
+        kind: string
+        event: NonNullable<ReturnType<typeof systemEvent>>
+        messageState: unknown
+    } = $props()
+    const guild = getGuildState()
+    const layout = getLayoutState()
+    const profile = getViewUserState()
+    let guildName = $derived(guild.guilds.find((server: Guild) => server._id === message.guildId)?.name ?? 'This server')
+    let content = $derived(message.content?.[0]?.content?.trim() ?? '')
+    let member = $derived(message.mentions?.[0])
+    let memberName = $derived(member?.nickname || member?.name)
+    let duration = $derived(formatDuration(message.timestamp, message.callEndedTimestamp))
+    let reference = $derived(message.reference)
+    let archivedThread = $derived(
+        message.thread ??
+        findThread(reference?.channelId ?? '') ??
+        findThread(reference?.messageId ?? '') ??
+        findThread(message._id)
+    )
+    let pinnedMessage = $derived(reference?.message ?? message.referencedMessage)
 
-    const viewUserState = getViewUserState()
-    $: guildName = guildState.guilds.find(guild => guild._id === message.guildId)?.name ?? "this server"
+    function formatDuration(started: string, ended: string | null) {
+        if (!ended) return ''
+        const seconds = Math.floor((Date.parse(ended) - Date.parse(started)) / 1000)
+        if (!Number.isFinite(seconds) || seconds < 0) return ''
+        if (!seconds) return 'less than a second'
+        const units = [[Math.floor(seconds / 3600), 'hour'], [Math.floor(seconds / 60) % 60, 'minute'], [seconds % 60, 'second']] as const
+        return units.filter(([value]) => value > 0).slice(0, 2)
+            .map(([value, unit]) => `${value} ${unit}${value === 1 ? '' : 's'}`).join(' ')
+    }
+
+    async function visit(e: MouseEvent, channel: string, id?: string, server: string | null = message.guildId) {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+        e.preventDefault()
+        await openArchiveDestination({guild: server, channel, id})
+    }
+
+    async function showPins() {
+        if (guild.threadId !== message.channelId && guild.channelId !== message.channelId) {
+            await openArchiveDestination({guild: message.guildId, channel: message.channelId, id: message._id})
+        }
+        if (guild.threadId === message.channelId) await layout.showThreadPinned()
+        else if (guild.channelId === message.channelId) await layout.showChannelPinned()
+    }
 </script>
 
 <div class="system-message-row">
-    <div class="system-message-icon">
-        <MessageSystemNotificationIcon messageType={message.type} />
-    </div>
+    <div class="system-message-icon" aria-hidden="true"><Icon name={event.icon} width={16} /></div>
     <div class="system-message-content">
-        <div class="system-message-content-row">
-            <div>
-                <MessageAuthorName author={message.author} on:click={() => viewUserState.setUser(message.author)} />
-            </div>
-
-            <span on:contextmenu|preventDefault={e=>onMessageRightClick(e, message)} role="button" tabindex="0">
-                {#if message.type == "RecipientAdd"}
-                    {#if message.mentions}
-                        <span class="system-message-text">added <a title={message.mentions[0].name}>{message.mentions[0].nickname}</a> to the group</span>
-                    {:else}
-                        <span class="system-message-text">added someone to the group</span>
-                    {/if}
-                {:else if message.type == "RecipientRemove"}
-                    {#if message.mentions}
-                        {#if message.author._id == message.mentions[0]._id}
-                            <span class="system-message-text">left the group</span>
-                        {:else}
-                            <span class="system-message-text">removed <a title={message.mentions[0].name}>{message.mentions[0].nickname}</a> from the group</span>
-                        {/if}
-                    {:else}
-                        <span class="system-message-text">Someone left the group</span>
-                    {/if}
-                {:else if message.type == "Call"}
-                    <span class="system-message-text">started a call that lasted {Math.floor((Date.parse(message.callEndedTimestamp ?? message.timestamp) - Date.parse(message.timestamp)) / 60000)} minutes</span>
-                {:else if message.type == "ChannelNameChange"}
-                    <span class="system-message-text">{message.content[0].content[0].toLowerCase()}{message.content[0].content.slice(1)}</span>
-                {:else if message.type == "ChannelIconChange"}
-                    <span class="system-message-text">changed the channel icon.</span>
-                {:else if message.type == "ChannelPinnedMessage"}
-                    {#if message?.reference?.messageId}
-                        <span class="system-message-text">pinned <span class="link" on:click={()=>changeMessageId(message.reference.channelId, message.reference.messageId)}>a message</span> to this channel. See all <span class="link" on:click={isChannel(message.reference.channelId) ? layoutState.toggleChannelPinned : layoutState.toggleThreadPinned}>pinned messages</span>.</span>
-                    {:else}
-                        <span class="system-message-text">pinned a message to this channel. See all <span class="link" on:click={isChannel(message.reference.channelId) ? layoutState.toggleChannelPinned : layoutState.toggleThreadPinned}>pinned messages</span>.</span>
-                    {/if}
-                {:else if message.type == "ThreadCreated"}
-                    <span class="system-message-text">started a thread.</span>
-                {:else if message.type == "GuildMemberJoin"}
-                    <span class="system-message-text">joined the server.</span>
-                    {:else if message.type == MessageType.GuildBoost} <!-- normal boost -->
-                    <span class="system-message-text">just boosted the server!</span>
-                    {:else if message.type == MessageType.GuildBoostTier1} <!-- Boost level 1 -->
-                    <span class="system-message-text">just boosted the server! {guildName} has achieved <strong>Level 1!</strong></span>
-                    {:else if message.type == MessageType.GuildBoostTier2} <!-- Boost level 2 -->
-                    <span class="system-message-text">just boosted the server! {guildName} has achieved <strong>Level 2!</strong></span>
-                    {:else if message.type == MessageType.GuildBoostTier3} <!-- Boost level 3 -->
-                    <span class="system-message-text">just boosted the server! {guildName} has achieved <strong>Level 3!</strong> </span>
-                {:else}
-                    <span class="system-message-text">{message.content[0].content.toLowerCase()}</span>
-                {/if}
-                <MessageTimestamp timestamp={message.timestamp} messageId={message._id} channelOrThreadId={message.channelId} />
-            </span>
+        <div class="system-message-text">
+            {#if kind !== 'ThreadStarterMessage' && event.showActor !== false && message.author}
+                <MessageAuthorName author={message.author} on:click={() => profile.setUser(message.author)} />
+            {/if}
+            {#if kind === 'RecipientAdd' && memberName}
+                added <strong>{memberName}</strong> to the group.
+            {:else if kind === 'RecipientRemove' && member}
+                {#if message.author?._id === member._id}left the group.
+                {:else}removed <strong>{memberName || 'someone'}</strong> from the group.{/if}
+            {:else if kind === 'Call' && duration}
+                started a call that lasted {duration}.
+            {:else if kind === 'ChannelNameChange' && content}
+                {content.charAt(0).toLowerCase() + content.slice(1)}
+            {:else if kind === 'ChannelPinnedMessage'}
+                pinned
+                {#if pinnedMessage?._id && pinnedMessage.channelId}
+                    <a href={archiveLink(pinnedMessage.guildId, pinnedMessage.channelId, pinnedMessage._id)}
+                        onclick={(e) => visit(e, pinnedMessage.channelId, pinnedMessage._id, pinnedMessage.guildId)}>a message</a>
+                {:else}a message{/if}.
+                <button type="button" onclick={showPins}>View pinned messages</button>
+            {:else if kind === 'ThreadCreated' && archivedThread}
+                started a thread:
+                <a href={archiveLink(message.guildId, archivedThread._id)} onclick={(e) => visit(e, archivedThread._id)}>{archivedThread.name}</a>
+            {:else}
+                {event.text}
+                {#if event.boostTier} {guildName} reached <strong>Level {event.boostTier}!</strong>{/if}
+            {/if}
+            <MessageTimestamp timestamp={message.timestamp} messageId={message._id} channelOrThreadId={message.channelId} />
         </div>
-        {#if message.reactions}
-            <MessageReactions reactions={message.reactions} />
+
+        {#if kind === 'ThreadStarterMessage'}<MessageReferenced {message} />{/if}
+        {#if content && (event.showContent || kind === 'ThreadStarterMessage')}
+            <MessageMarkdown {content} emotes={message.emotes ?? []} mentions={message.mentions ?? []}
+                roles={message.roles ?? []} channels={message.channels ?? []} />
         {/if}
+        {#each message.embeds ?? [] as embed}<MessageEmbed {embed} {messageState} />{/each}
+        {#if message.attachments?.length}<MessageAttachments attachments={message.attachments} />{/if}
+        {#if message.stickers?.length}<MessageStickers stickers={message.stickers} />{/if}
+        {#if message.reactions?.length}<MessageReactions reactions={message.reactions} />{/if}
     </div>
 </div>
 
-
-
 <style>
-    .link {
-        color: white;
-        font-weight: 500;
-        cursor: pointer;
-    }
-    .link:hover {
-        text-decoration: underline;
-    }
-
-    .system-message-row {
-        display: flex;
-        gap: 10px;
-
-        .system-message-icon {
-            width: 44px;
-            display: grid;
-            justify-content: center;
-        }
-
-        .system-message-content {
-            .system-message-content-row {
-                display: flex;
-                gap: 5px;
-                .system-message-text {
-                    color: #949ba4;
-                }
-            }
-        }
-    }
+    .system-message-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; }
+    .system-message-icon { justify-self: center; color: #a3a6aa; padding-top: 3px; }
+    .system-message-content { min-width: 0; overflow-wrap: anywhere; }
+    .system-message-text { color: #b5bac1; }
+    a, button { color: #a8c2ff; cursor: pointer; text-decoration: none; }
+    a:hover, button:hover { text-decoration: underline; }
 </style>

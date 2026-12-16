@@ -1,11 +1,11 @@
 <script lang="ts">
-    import Message from "./Message.svelte";
+    import type { Message } from "../../js/interfaces";
     import MessageMarkdown from "./MessageMarkdown.svelte";
 
-    export let message: Message[]
+    export let message: Message
 </script>
 
-<MessageMarkdown content={message.content[0].content} emotes={message?.emotes || []} mentions={message?.mentions || []} roles={message?.roles || []} channels={message?.channels || []} />
+<MessageMarkdown content={message.content?.[0]?.content ?? ''} emotes={message?.emotes || []} mentions={message?.mentions || []} roles={message?.roles || []} channels={message?.channels || []} />
 {#if message.timestampEdited != null}
     <span class="edited-or-deleted" title={message.timestampEdited}
         >(edited)</span

@@ -20,6 +20,7 @@
 	const viewUserState = getViewUserState();
 
 	$: poll = buildPoll(message);
+	$: content = message.content?.[0]?.content ?? '';
 
 </script>
 
@@ -46,7 +47,7 @@
 			</div>
 		{/if}
 		<div class="message-accessories">
-			{#if (!messageState.messageContentIsLink || !message.content[0].content.includes("https://tenor.com/view/")) && (!poll || message.content[0].content !== "")}
+			{#if (!messageState.messageContentIsLink || !content.includes("https://tenor.com/view/")) && (!poll || content !== "")}
 				<div><MessageContent {message} /></div>
 			{/if}
 			{#each messageState.inviteIds as inviteId}

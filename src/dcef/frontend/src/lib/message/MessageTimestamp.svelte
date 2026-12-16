@@ -9,7 +9,9 @@
 
 </script>
 
-<span class="timestamp" on:click={()=>changeMessageId(channelOrThreadId, messageId)}>{renderTimestamp(timestamp)}</span>
+<button type="button" class="timestamp" onclick={() => changeMessageId(channelOrThreadId, messageId)}>
+    <time datetime={timestamp}>{renderTimestamp(timestamp)}</time>
+</button>
 
 <style>
     .timestamp {

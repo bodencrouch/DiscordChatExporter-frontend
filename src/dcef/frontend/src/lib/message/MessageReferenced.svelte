@@ -5,12 +5,13 @@
     import MessageAuthorName from "./MessageAuthorName.svelte";
     import MessageMarkdown from "./MessageMarkdown.svelte";
     import { jumpToMessage } from "./messageRightClick";
+    import { messageKind } from "./messageEnums"
     import Icon from "../icons/Icon.svelte";
 
     let { message }: { message: Message } = $props();
     const viewUserState = getViewUserState();
     let original = $derived(message.reference?.message ?? message.referencedMessage);
-    let preview = $derived(original?.content[0]?.content ?? "");
+    let preview = $derived(original?.content?.[0]?.content ?? "");
 
     async function followReply(event: MouseEvent, destination: Message) {
         // Leave opening another tab or window to the anchor's native behavior.
@@ -53,7 +54,7 @@
                 onclick={(event) => followReply(event, destination)}></a>
         </div>
     </div>
-{:else if message.reference?.messageId || message.type === "Reply"}
+{:else if message.reference?.messageId || ["Reply", "ThreadStarterMessage"].includes(messageKind(message.type))}
     <div class="referenced">
         <div class="referenced-arrow" aria-hidden="true"></div>
         <span class="referenced-avatar unavailable" aria-hidden="true"><Icon name="reply/deleted" width={12} /></span>

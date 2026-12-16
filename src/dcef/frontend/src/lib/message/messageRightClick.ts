@@ -64,7 +64,7 @@ export async function jumpToMessage(message: Message) {
 }
 
 export function messageCopyText(message: Message) {
-    return message.content[0]?.content || message.forwardedMessage?.content || ''
+    return message.content?.[0]?.content || message.forwardedMessage?.content || ''
 }
 
 export function onMessageRightClick(e: MouseEvent, message: Message) {

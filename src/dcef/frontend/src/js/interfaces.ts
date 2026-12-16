@@ -186,11 +186,12 @@ export interface MessageContent {
 
 export interface Message {
 	_id: string;
-	type: "Default" | "RecipientAdd" | "RecipientRemove" | "Call" | "ChannelNameChange" | "ChannelIconChange" | "ChannelPinnedMessage" | "GuildMemberJoin" | "ThreadCreated" | "Reply" | "24" | "46";
+	type: string | number;
 	timestamp: string;
 	timestampEdited: string | null;
 	callEndedTimestamp: string | null;
 	isPinned: boolean;
+	isDeleted?: boolean;
 	content: MessageContent[];
 	author: Author;
 	stickers: Sticker[] | null;
