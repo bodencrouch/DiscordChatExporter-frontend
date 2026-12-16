@@ -62,7 +62,7 @@ const newRole = {
         for (const role of state.roles) {
             if (role._id == roleId) {
                 roleName = role.name
-                if (role.color !== null) {
+                if (typeof role.color === 'string' && /^#[0-9a-f]{6}$/i.test(role.color)) {
                     roleColor = role.color
                     backgroundColor = role.color + "15"
                 }
@@ -77,7 +77,7 @@ const newRole = {
         };
     },
     html: function(node, recurseOutput, state) {
-        return `<span class="message-mention" style="color: ${node.roleColor};background-color: ${node.backgroundColor}">@${node.roleName}</span>`;
+        return `<span class="message-mention" style="color: ${node.roleColor};background-color: ${node.backgroundColor}">@${SimpleMarkdown.sanitizeText(node.roleName)}</span>`;
     }
 }
 
@@ -239,23 +239,23 @@ function isAtStartOfLine(lookbehind: string | null) {
     return lookbehind === null || lookbehind.length === 0 || /[\r\n]$/.test(lookbehind);
 }
 
-const customHeading = {
+const customHeading: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
   order: SimpleMarkdown.defaultRules.heading.order - 0.1,
   match: function(source, state, lookbehind) {
         if (!isAtStartOfLine(lookbehind)) {
         return null;
     }
-        return /^ *(#{1,3}) ([^\r\n]+?)#* *(?=\r?\n|$)/.exec(source);
+        return /^ *(#{1,3}) ([^\r\n]+)/.exec(source);
   },
   parse: function(capture, recurseParse, state) {
       return {
           type: 'customHeading',
           level: capture[1].length,
-          content: capture[2]
+          content: SimpleMarkdown.parseInline(recurseParse, capture[2], state)
       };
   },
   html: function(node, recurseOutput, state) {
-      return `<div class="message-heading h${node.level}">${node.content}</div>`;
+      return `<h${node.level} class="message-heading h${node.level}">${recurseOutput(node.content, state)}</h${node.level}>`;
   },
 }
 
@@ -269,8 +269,26 @@ const subtext : SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
         }
         return /^ *-# ([^\r\n]+)/.exec(source);
     },
-  parse: capture => ({ type: 'subtext', content: capture[1] }),
-  html: node => `<span class="message-subtext">${node.content}</span>`
+  parse: (capture, parse, state) => ({ content: SimpleMarkdown.parseInline(parse, capture[1], state) }),
+  html: (node, output, state) => `<span class="message-subtext">${output(node.content, state)}</span>`
+}
+
+const discordQuote: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
+    order: SimpleMarkdown.defaultRules.blockQuote.order,
+    match(source, _state, previous) {
+        if (!isAtStartOfLine(previous)) return null
+        return /^ {0,3}>>>[ \t]+([\s\S]+)/.exec(source)
+            ?? /^((?: {0,3}>(?:[ \t][^\n]*|(?=\n|$))(?:\n|$))+)/.exec(source)
+    },
+    parse(capture, parse, state) {
+        const content = /^ {0,3}>>>/.test(capture[0])
+            ? capture[1]
+            : capture[1].replace(/^ {0,3}>[ \t]?/gm, '')
+        return { content: SimpleMarkdown.parseInline(parse, content.replace(/\n+$/, ''), state) }
+    },
+    html(node, output, state) {
+        return `<blockquote class="message-quote">${output(node.content, state)}</blockquote>`
+    }
 }
 
 // Older exports can serialize a custom emoji as :name:.
@@ -393,7 +411,7 @@ parse: function(capture, recurseParse, state) {
       };
   },
   html: function(node, recurseOutput, state) {
-      return `${node.textBefore}<span class="message-highlight">${node.searchTerm}</span>`;
+      return `${SimpleMarkdown.sanitizeText(node.textBefore)}<span class="message-highlight">${SimpleMarkdown.sanitizeText(node.searchTerm)}</span>`;
   },
 }
 
@@ -402,64 +420,26 @@ parse: function(capture, recurseParse, state) {
 // code
 // ```
 
-const codeBlock = {
+const codeBlock: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
     order: SimpleMarkdown.defaultRules.codeBlock.order - 0.2,
-    match: function(source, state, lookbehind) {
-        return /^```([a-z0-9]*)\n([\s\S]*?)\n?```/.exec(source);
+    match(source) {
+        return /^```([\w+#.-]*)[ \t]*\n([\s\S]*?)\n?```/.exec(source)
+            ?? /^```([\s\S]*?)```/.exec(source)
     },
-    parse: function(capture, recurseParse, state) {
+    parse(capture) {
         return {
-            type: 'codeBlock',
-            language: capture[1],
-            content: capture[2].trim(),
-        };
-    },
-    html: function(node, recurseOutput, state) {
-        try {
-            let highlightedCode = ''
-            if (node.language === '') {
-                highlightedCode = node.content;
-            }
-            else {
-                highlightedCode = hljs.highlight(node.language, node.content).value;
-            }
-            return `<pre><code class="hljs-codeblock language-${node.language}">${highlightedCode}</code></pre>`;
-        }
-        catch (error) {
-            return `<pre><code class="hljs-codeblock language-${node.language}">${node.content}</code></pre>`;
+            language: capture[2] === undefined ? '' : capture[1].toLowerCase(),
+            content: capture[2] ?? capture[1]
         }
     },
+    html(node) {
+        let code = SimpleMarkdown.sanitizeText(node.content)
+        if (node.language && hljs.getLanguage(node.language)) {
+            code = hljs.highlight(node.content, { language: node.language, ignoreIllegals: true }).value
+        }
+        return `<div class="message-code"><div class="code-toolbar"><button type="button" data-copy-code>Copy Code</button></div><pre><code class="hljs-codeblock">${code}</code></pre></div>`
+    }
 }
-
-// badly formatted code blocks - without language and code in the first or last line
-// ```private void main() {
-// code
-// }```
-const badlyFormattedCodeBlock = {
-    order: SimpleMarkdown.defaultRules.codeBlock.order - 0.1,
-    match: function(source, state, lookbehind) {
-        return /^```([\s\S]*?\n[\s\S]*?)```/.exec(source);
-    },
-    parse: function(capture, recurseParse, state) {
-        return {
-            type: 'codeBlock',
-            content: capture[1].trim(),
-        };
-    },
-    html: function(node, recurseOutput, state) {
-        try {
-            const highlightedCode = hljs.highlight("txt", node.content).value;
-            return `<pre><code class="hljs-codeblock">${highlightedCode}</code></pre>`;
-        }
-        catch (error) {
-            return `<pre><code class="hljs-codeblock">${node.content}</code></pre>`;
-        }
-    },
-}
-
-
-
-
 
 export const rules = {
     array: SimpleMarkdown.defaultRules.array,
@@ -470,10 +450,9 @@ export const rules = {
     // lheading: SimpleMarkdown.defaultRules.lheading,
     hr: SimpleMarkdown.defaultRules.hr,
     codeBlock: codeBlock,
-    badlyFormattedCodeBlock: badlyFormattedCodeBlock,
     // codeBlock: SimpleMarkdown.defaultRules.codeBlock,
     fence: SimpleMarkdown.defaultRules.fence,
-    blockQuote: SimpleMarkdown.defaultRules.blockQuote,
+    discordQuote,
     list: SimpleMarkdown.defaultRules.list,
     def: SimpleMarkdown.defaultRules.def,
     table: SimpleMarkdown.defaultRules.table,

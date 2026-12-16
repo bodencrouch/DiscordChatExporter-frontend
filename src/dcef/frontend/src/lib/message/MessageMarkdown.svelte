@@ -5,6 +5,8 @@
     import { onUserRightClick } from "./messageRightClick";
     import { formatRelativeTimestamp, timestampClock } from "../../js/discordTimestamp";
     import { parseMarkdown } from "../../js/markdownParser";
+    import { copyTextToClipboard } from "../../js/helpers";
+    import { notify } from "../../js/stores/archive.svelte";
 
     export let content: string
     export let emotes: Emoji[] = []
@@ -39,6 +41,13 @@
     }
 
     function handleClick(event: MouseEvent) {
+        if (event.target instanceof HTMLButtonElement && event.target.hasAttribute('data-copy-code')) {
+            const code = event.target.closest('.message-code')?.querySelector('code')?.textContent
+            if (code !== null && code !== undefined) {
+                void copyTextToClipboard(code).then(ok => notify(ok ? 'Code copied' : 'Clipboard unavailable'))
+            }
+            return
+        }
         if (!handleMention(event)) revealSpoiler(event)
     }
 
@@ -208,12 +217,12 @@
         border-radius: 3px;
         padding: 0 2px;
     }
-    :global(blockquote) {
-        border-left: 5px solid #4F545C;
-        margin: 1.5em 0px;
-        padding: 0.5em 10px;
-        width: 100%;
-        border-radius: 4px;
+    :global(.message-quote) {
+        border-left: 4px solid #4f545c;
+        margin: 4px 0;
+        padding: 0 8px 0 12px;
+        white-space: pre-wrap;
+        border-radius: 2px;
     }
 
     :global(#search-results .message-highlight) {
@@ -235,22 +244,38 @@
         color: #DBDEE1;
     }
 
-    :global(.hljs-codeblock) {
-		display: block;
-		background-color: #2b2d31;
-		border-radius: 4px;
-		border: 1px solid #232428;
-
-		font-size: 14px;
-		padding: 7px !important;
-		white-space: pre-wrap;
-		line-height: 18px;
-        width: 100%;
-
-        font-family: 'gg mono', monospace;
-
-        overflow-wrap: break-word;
-        text-wrap: wrap;
-	}
+    :global(.message-code) {
+        min-width: 0;
+        margin: 4px 0;
+        border: 1px solid var(--edge);
+        border-radius: 5px;
+        background: var(--sidebar);
+        white-space: normal;
+    }
+    :global(.message-code .code-toolbar) {
+        display: flex;
+        justify-content: end;
+        padding: 3px 5px 0;
+    }
+    :global(.message-code button) {
+        min-height: 32px;
+        padding: 3px 8px;
+        border-radius: 4px;
+        font-size: 13px;
+        cursor: pointer;
+    }
+    :global(.message-code button:hover) { background: var(--hover); }
+    :global(.message-code pre) {
+        margin: 0;
+        overflow-x: auto;
+        padding: 4px 8px 8px;
+    }
+    :global(.message-code .hljs-codeblock) {
+        display: block;
+        background: transparent;
+        padding: 0;
+        font: 13px/18px 'gg mono', monospace;
+        white-space: pre;
+    }
 
 </style>

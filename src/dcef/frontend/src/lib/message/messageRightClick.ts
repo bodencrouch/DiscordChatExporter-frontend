@@ -89,6 +89,8 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     if (image instanceof HTMLImageElement && !image.closest('.message-reaction')) {
         items.push(...imageMenuItems(image, image.dataset.archiveImage || image.alt))
     }
+    const code = target?.closest('.message-code')?.querySelector('code')?.textContent
+    if (code !== null && code !== undefined) items.push(copyItem('Copy Code', code))
     const text = target?.closest('[data-forwarded]')
         ? message.forwardedMessage?.content
         : messageCopyText(message)
@@ -103,5 +105,5 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     const original = originalDiscordMessageLink(message)
     if (original) items.push(copyItem('Copy Original Discord Link', original))
     items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
-    showMenu(e, items, anchor ?? target?.closest<HTMLButtonElement>('[data-archive-image-control]') ?? undefined)
+    showMenu(e, items, anchor ?? target?.closest<HTMLButtonElement>('[data-archive-image-control], [data-copy-code]') ?? undefined)
 }
