@@ -22,6 +22,8 @@ export interface Category {
 }
 
 export interface Asset {
+	id?: string;
+	fileName?: string;
 	durationSecs?: number;
 	waveform?: string;
 	spoiler?: boolean;
@@ -189,6 +191,8 @@ export interface Poll {
 }
 
 export interface ForwardedMessage {
+	components?: unknown[] | null;
+	componentText?: string;
 	flags?: number | string;
 	poll?: Poll | null;
 	timestamp?: string | null;
@@ -239,7 +243,8 @@ export interface Message {
 		user?: (Partial<Author> & { id?: string }) | null;
 	} | null;
 	poll?: Poll | null;
-	components?: any[] | null;
+	components?: unknown[] | null;
+	componentText?: string;
 	inlineEmojis?: any[] | null;
 	guildId: string;
 	channelId: string;

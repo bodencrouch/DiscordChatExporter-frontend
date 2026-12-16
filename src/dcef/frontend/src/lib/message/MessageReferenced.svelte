@@ -1,5 +1,6 @@
 <script lang="ts">
     import { archiveMessageLink, checkUrl, originalDiscordMessageLink, referencedArchiveMessage } from "../../js/helpers";
+    import { componentText } from '../../js/messageComponents'
     import { voicePlayback } from '../../js/attachment'
     import type { Message } from "../../js/interfaces";
     import { getViewUserState } from "../viewuser/viewUserState.svelte";
@@ -11,7 +12,7 @@
     let { message }: { message: Message } = $props();
     const viewUserState = getViewUserState();
     let original = $derived(referencedArchiveMessage(message));
-    let preview = $derived(original?.content?.[0]?.content ?? "");
+    let preview = $derived(original?.content?.[0]?.content || componentText(original?.components));
     let location = $derived(original?.channelName && original.channelId !== message.channelId
         ? (original.guildId && !/^0+$/.test(original.guildId) ? '#' : '') + original.channelName : '');
 

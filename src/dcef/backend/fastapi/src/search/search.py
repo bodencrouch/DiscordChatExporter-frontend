@@ -500,39 +500,17 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 				query["$or"] = [{"isDeleted": False}, {"isDeleted": None}]
 
 
-		if len(message_contains) > 0:
-			and_ = []
-			for message_should_contain in message_contains:
-				and_.append({
-					"$or": [
-						{
-							"content.content": {
-								"$regex": message_should_contain,
-								"$options": "i"
-							}
-						},
-						{
-							"forwardedMessage.content": {
-								"$regex": message_should_contain,
-								"$options": "i"
-							}
-						},
-						{
-							"embeds.title": {
-								"$regex": message_should_contain,
-								"$options": "i"
-							},
-						},
-						{
-							"embeds.description": {
-								"$regex": message_should_contain,
-								"$options": "i"
-							},
-						},
-					]
-				})
-
-			query["$and"].append({"$and": and_})
+		if message_contains:
+			text_fields = (
+				"content.content", "forwardedMessage.content", "embeds.title", "embeds.description",
+				"componentText", "forwardedMessage.componentText",
+				*(prefix + "components." * depth + "content"
+				  for prefix in ("", "forwardedMessage.") for depth in range(1, 4)),
+			)
+			query["$and"].extend(
+				{"$or": [{field: {"$regex": term, "$options": "i"}} for field in text_fields]}
+				for term in message_contains
+			)
 
 		if len(query["$and"]) == 0:
 			query.pop("$and")

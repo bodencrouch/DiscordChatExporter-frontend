@@ -1,0 +1,173 @@
+<script lang="ts">
+    import { attachmentKind } from '../../js/attachment'
+    import { checkUrl, isSpoilerAttachment } from '../../js/helpers'
+    import type { Asset, Message } from '../../js/interfaces'
+    import { componentGallery, componentKind, componentLink, componentList, componentMedia, type MessageComponent } from '../../js/messageComponents'
+    import { online } from '../../js/stores/settingsStore.svelte'
+    import AudioPlayer from '../audioplayer/AudioPlayer.svelte'
+    import Image from '../imagegallery/Image.svelte'
+    import AttachmentDownload from './AttachmentDownload.svelte'
+    import MediaSpoiler from './MediaSpoiler.svelte'
+    import MessageMarkdown from './MessageMarkdown.svelte'
+    import MessageVideo from './MessageVideo.svelte'
+
+    let { components, attachments = [], context = {} }: {
+        components: unknown
+        attachments?: Asset[]
+        context?: Partial<Pick<Message, 'mentions' | 'emotes' | 'roles' | 'channels'>>
+    } = $props()
+
+    function accent(value: unknown) {
+        return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffffff
+            ? '#' + value.toString(16).padStart(6, '0') : undefined
+    }
+</script>
+
+{#snippet media(asset: Asset | undefined, label: string, spoiler: boolean, file = false, assets?: Asset[])}
+    {@const url = checkUrl(asset, $online)}
+    {@const kind = asset ? attachmentKind(asset) : 'unknown'}
+    {#if !file && kind === 'image' && asset && url}
+        <Image {asset} {assets} alt={label} class="component-image" />
+    {:else}
+        <MediaSpoiler spoiler={spoiler || isSpoilerAttachment(asset)} label={file ? 'Reveal spoiler file' : 'Reveal spoiler media'}>
+            {#if !asset || !url}
+                <span class="unavailable">{label} · {asset && checkUrl(asset, true) ? 'Online mode is off' : 'Unavailable in this archive'}</span>
+            {:else if !file && kind === 'video'}
+                <MessageVideo attachment={asset} />
+            {:else if !file && kind === 'audio'}
+                <AudioPlayer src={url} />
+            {:else}
+                <div class="file"><span>{label}</span><AttachmentDownload attachment={asset} /></div>
+            {/if}
+        </MediaSpoiler>
+    {/if}
+{/snippet}
+
+{#snippet render(component: MessageComponent, depth: number)}
+    {@const kind = componentKind(component)}
+    {@const children = componentList(component.components)}
+    {#if depth <= 8}
+        {#if kind === 10 && typeof component.content === 'string'}
+            <div class="text">
+                <MessageMarkdown content={component.content} mentions={context.mentions ?? []}
+                    emotes={context.emotes ?? []} roles={context.roles ?? []} channels={context.channels ?? []} />
+            </div>
+        {:else if kind === 1}
+            <div class="action-row">
+                {#each children as child}{@render render(child, depth + 1)}{/each}
+            </div>
+        {:else if kind === 2}
+            {@const style = Number(component.style)}
+            {@const link = !component.disabled && (style === 5 || component.style === 'Link' || component.style === undefined) ? componentLink(component.url) : ''}
+            {@const label = component.label || component.emoji?.name || 'Archived action'}
+            <span class="button-slot">
+                {#if link}
+                    <a class="button" href={link} target={link === component.url ? '_blank' : undefined} rel="noopener noreferrer"
+                        data-original-discord-link={link !== component.url ? component.url : undefined}>{label}<span aria-hidden="true">↗</span></a>
+                {:else}
+                    <button type="button" class="button" data-style={style} disabled title="Action unavailable in this archive">{label}</button>
+                {/if}
+            </span>
+        {:else if kind >= 3 && kind <= 8 && kind !== 4}
+            <details class="select">
+                <summary>{component.placeholder || 'Archived choices'}</summary>
+                {#if Array.isArray(component.options) && component.options.length}
+                    <ul>
+                        {#each component.options as option}
+                            {#if option && typeof option.label === 'string'}
+                                <li><span>{option.label}</span>{#if option.default}<small>Default</small>{/if}
+                                    {#if option.description}<small>{option.description}</small>{/if}
+                                </li>
+                            {/if}
+                        {/each}
+                    </ul>
+                {:else}
+                    <p>Choices unavailable in this export.</p>
+                {/if}
+            </details>
+        {:else if kind === 9}
+            <div class="section">
+                <div class="section-text">{#each children as child}{@render render(child, depth + 1)}{/each}</div>
+                {#each componentList([component.accessory]) as accessory}
+                    <div class="accessory">{@render render(accessory, depth + 1)}</div>
+                {/each}
+            </div>
+        {:else if kind === 11}
+            {@const asset = componentMedia(component.media, attachments, undefined, component.spoiler)}
+            <div class="thumbnail">
+                {@render media(asset, component.description || 'Thumbnail', !!component.spoiler)}
+            </div>
+        {:else if kind === 12}
+            {@const entries = componentGallery(component).map(item => ({
+                asset: componentMedia(item.media, attachments, undefined, item.spoiler), item
+            }))}
+            {@const images = entries.flatMap(({asset}) => asset && attachmentKind(asset) === 'image' && checkUrl(asset, $online) ? [asset] : [])}
+            <div class="gallery" class:single={entries.length === 1}>
+                {#each entries as {asset, item}}
+                    <div>{@render media(asset, item.description || asset?.filenameWithoutHash || 'Gallery media', !!item.spoiler, false, images)}</div>
+                {/each}
+            </div>
+        {:else if kind === 13}
+            {@const asset = componentMedia(component.file, attachments, component.name, component.spoiler)}
+            {@render media(asset, component.name || asset?.filenameWithoutHash || 'Archived file', !!component.spoiler, true)}
+        {:else if kind === 14}
+            <div class="separator" class:large={component.spacing === 2} class:divider={component.divider !== false} aria-hidden="true"></div>
+        {:else if kind === 17}
+            <div class="container" style:--accent={accent(component.accent_color ?? component.accentColor)}>
+                {#each children as child}{@render render(child, depth + 1)}{/each}
+            </div>
+        {:else if children.length}
+            {#each children as child}{@render render(child, depth + 1)}{/each}
+        {:else}
+            <small class="unavailable">Unknown archived component</small>
+        {/if}
+    {/if}
+{/snippet}
+
+<div class="components">
+    {#each componentList(components) as component}{@render render(component, 0)}{/each}
+</div>
+
+<style>
+    .components, .container, .section-text { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .components { width: min(100%, 520px); }
+    .container {
+        padding: 12px;
+        border: 1px solid var(--edge);
+        border-inline-start: 4px solid var(--accent, var(--edge-strong));
+        border-radius: 9px;
+        background: var(--surface-raised);
+    }
+    .section { display: flex; align-items: start; gap: 10px; }
+    .section-text { flex: 1; }
+    .accessory { max-width: 42%; min-width: 0; }
+    .text, .unavailable, .file span { overflow-wrap: anywhere; }
+    .thumbnail { width: min(80px, 100%); }
+    .gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; min-width: 0; }
+    .gallery.single { grid-template-columns: minmax(0, 1fr); }
+    .gallery > div { min-width: 0; }
+    .gallery :global(.component-image), .thumbnail :global(.component-image) { border-radius: 6px; }
+    .action-row { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+    .button-slot { display: inline-flex; min-width: 0; max-width: 100%; }
+    .button {
+        display: inline-flex; gap: 6px; align-items: center; justify-content: center;
+        min-height: 34px; padding: 4px 10px; border-radius: 5px;
+        background: var(--surface-selected); color: var(--text);
+        font-size: 14px; font-weight: 600; text-decoration: none; overflow-wrap: anywhere;
+    }
+    a.button:hover { text-decoration: underline; }
+    button.button:disabled { cursor: default; opacity: .7; }
+    button.button[data-style="1"] { background: #4350ca; color: #fff; }
+    button.button[data-style="3"] { background: #176845; color: #fff; }
+    button.button[data-style="4"] { background: #ab2f38; color: #fff; }
+    .select { padding: 6px 9px; background: var(--surface-selected); border-radius: 5px; width: min(100%, 265px); overflow-wrap: anywhere; }
+    summary { cursor: pointer; }
+    .select ul { display: grid; gap: 5px; list-style: none; padding: 0; margin: 8px 0 2px; }
+    .select li { display: flex; flex-wrap: wrap; gap: 3px 6px; }
+    .select small, .select p, .unavailable { color: var(--muted); font-size: 13px; }
+    .select p { margin: 6px 0 0; }
+    .separator { height: 4px; }
+    .separator.large { height: 10px; }
+    .separator.divider { border-bottom: 1px solid var(--edge-strong); }
+    .file { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; padding: 3px 8px; border: 1px solid var(--edge); border-radius: 6px; }
+</style>

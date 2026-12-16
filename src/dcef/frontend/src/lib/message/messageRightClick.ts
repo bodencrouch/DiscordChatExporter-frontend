@@ -1,5 +1,6 @@
 import { archiveMessageLink, checkUrl, originalDiscordMessageLink } from '../../js/helpers'
-import type { Author, Message, ReactionUser } from '../../js/interfaces'
+import { componentText } from '../../js/messageComponents'
+import type { Author, ForwardedMessage, Message, ReactionUser } from '../../js/interfaces'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { setCurrentUser } from '../../js/stores/settingsStore.svelte'
 import { archive, markUnread, toggleBookmark } from '../../js/stores/archive.svelte'
@@ -70,8 +71,13 @@ export async function jumpToMessage(message: Message) {
     await guild.pushState()
 }
 
+function forwardedCopyText(forward: ForwardedMessage | null | undefined) {
+    return [forward?.content, componentText(forward?.components)].filter(Boolean).join('\n')
+}
+
 export function messageCopyText(message: Message) {
-    return message.content?.[0]?.content || message.forwardedMessage?.content || ''
+    return [message.content?.[0]?.content, componentText(message.components)].filter(Boolean).join('\n')
+        || forwardedCopyText(message.forwardedMessage)
 }
 
 export function onMessageRightClick(e: MouseEvent, message: Message) {
@@ -92,7 +98,7 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     const code = target?.closest('.message-code')?.querySelector('code')?.textContent
     if (code !== null && code !== undefined) items.push(copyItem('Copy Code', code))
     const text = target?.closest('[data-forwarded]')
-        ? message.forwardedMessage?.content
+        ? forwardedCopyText(message.forwardedMessage)
         : messageCopyText(message)
     if (text) items.push(copyItem('Copy Text', text, true))
     const reaction = target?.closest<HTMLElement>('.message-reaction') ?? row?.querySelector<HTMLElement>('.message-reaction')

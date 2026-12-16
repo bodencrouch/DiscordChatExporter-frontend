@@ -4,6 +4,8 @@
 	import { messageDisplay } from "../../js/stores/settingsStore.svelte";
 	import MessageCommandContext from "./MessageCommandContext.svelte";
 	import { buildPoll } from "./messagePollData";
+	import { componentList, remainingAttachments } from "../../js/messageComponents";
+	import MessageComponents from "./MessageComponents.svelte";
 	import MessageAttachments from "./MessageAttachments.svelte";
 	import MessageAuthorName from "./MessageAuthorName.svelte";
 	import MessageAvatar from "./MessageAvatar.svelte";
@@ -28,7 +30,9 @@
 	$: links = /\|\||discord(?:app)?\.com\/invite|discord\.gg/i.test(content) ? markdownLinks(content) : { visible: [], hidden: [] };
 	$: embedSpoiler = embedSpoilerSource(links);
 	$: invites = archivedInvites(links);
-	$: showContent = !poll || content !== "";
+	$: components = componentList(message.components);
+	$: attachments = remainingAttachments(components, message.attachments ?? []);
+	$: showContent = content !== "" || (!poll && !components.length) || !!message.timestampEdited || !!message.isDeleted;
 
 </script>
 
@@ -71,8 +75,11 @@
 			{#each message.embeds ?? [] as embed}
 				{#if embed !== poll?.summaryEmbed}<div><MessageEmbed {embed} spoiler={embedSpoiler(embed.url)} /></div>{/if}
 			{/each}
-			{#if message.attachments}
-				<div><MessageAttachments attachments={message.attachments} flags={message.flags} /></div>
+			{#if components.length}
+				<MessageComponents {components} attachments={message.attachments ?? []} context={message} />
+			{/if}
+			{#if attachments.length}
+				<div><MessageAttachments {attachments} flags={message.flags} /></div>
 			{/if}
 			{#if message.stickers}
 				<MessageStickers stickers={message.stickers} />

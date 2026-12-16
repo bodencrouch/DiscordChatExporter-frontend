@@ -8,6 +8,7 @@ import hashlib
 from itertools import zip_longest
 import math
 import os
+import re
 import ijson
 from pprint import pprint
 
@@ -172,6 +173,9 @@ class JsonProcessor:
 				if not asset:
 					continue
 				asset = dict(asset)
+				file_name = attachment.get("fileName") or attachment.get("filename")
+				if isinstance(file_name, str) and file_name:
+					asset["fileName"] = file_name
 				if attachment.get("fileSizeBytes") is not None:
 					asset["sizeBytes"] = attachment["fileSizeBytes"]
 				if attachment.get("id") is not None:
@@ -180,10 +184,41 @@ class JsonProcessor:
 				attachments.append(asset)
 			payload["attachments"] = attachments
 
+		text = self.process_components(payload.get("components"))
+		if text:
+			payload["componentText"] = "\n".join(text)
+
 		for sticker in payload.get("stickers", []):
 			if sticker.get("id") is not None:
 				sticker["_id"] = Formatters.pad_id(sticker.pop("id"))
 			sticker["source"] = self.asset_processor.process(sticker.pop("sourceUrl", None), is_searchable=False)
+
+	def process_components(self, components, depth=0):
+		if depth > 8 or not isinstance(components, list):
+			return []
+		text = []
+		for component in components:
+			if not isinstance(component, dict):
+				continue
+			kind = re.sub(r"[_ -]", "", str(component.get("type", "")).lower())
+			if kind in ("10", "textdisplay") and isinstance(component.get("content"), str):
+				text.append(component["content"])
+			items = component.get("items")
+			media = [component.get("media"), component.get("file")]
+			if isinstance(items, list):
+				media.extend(item.get("media") for item in items if isinstance(item, dict))
+			for item in media:
+				if not isinstance(item, dict):
+					continue
+				url = item.get("url")
+				if not isinstance(url, str) or not url or url.lower().startswith("attachment://"):
+					continue
+				asset = self.asset_processor.process(url, is_searchable=False)
+				if asset:
+					item["asset"] = {**asset, **{key: item[key] for key in ("width", "height") if item.get(key)}}
+			text.extend(self.process_components(component.get("components"), depth + 1))
+			text.extend(self.process_components([component.get("accessory")], depth + 1))
+		return text
 
 	@staticmethod
 	def audio_metadata(attachment):

@@ -7,6 +7,8 @@
     import { getLayoutState } from '../../js/stores/layoutState.svelte'
     import Icon from '../icons/Icon.svelte'
     import { getViewUserState } from '../viewuser/viewUserState.svelte'
+    import { componentList, remainingAttachments } from "../../js/messageComponents"
+    import MessageComponents from "./MessageComponents.svelte"
     import MessageAttachments from './MessageAttachments.svelte'
     import MessageAuthorName from './MessageAuthorName.svelte'
     import MessageEmbed from './MessageEmbed.svelte'
@@ -27,6 +29,8 @@
     const profile = getViewUserState()
     let guildName = $derived(guild.guilds.find((server: Guild) => server._id === message.guildId)?.name ?? 'This server')
     let content = $derived(message.content?.[0]?.content?.trim() ?? '')
+    let components = $derived(componentList(message.components))
+    let attachments = $derived(remainingAttachments(components, message.attachments ?? []))
     let embedSpoiler = $derived(embedSpoilerForText(content))
     let member = $derived(message.mentions?.[0])
     let memberName = $derived(member?.nickname || member?.name)
@@ -97,7 +101,8 @@
                 roles={message.roles ?? []} channels={message.channels ?? []} />
         {/if}
         {#each message.embeds ?? [] as embed}<MessageEmbed {embed} spoiler={embedSpoiler(embed.url)} />{/each}
-        {#if message.attachments?.length}<MessageAttachments attachments={message.attachments} flags={message.flags} />{/if}
+        {#if components.length}<MessageComponents {components} attachments={message.attachments ?? []} context={message} />{/if}
+        {#if attachments.length}<MessageAttachments {attachments} flags={message.flags} />{/if}
         {#if message.stickers?.length}<MessageStickers stickers={message.stickers} />{/if}
         {#if message.reactions?.length}<MessageReactions reactions={message.reactions} />{/if}
     </div>

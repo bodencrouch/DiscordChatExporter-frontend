@@ -11,10 +11,10 @@ def add_archived_emotes(messages: list, guild_id: str):
 	needed = set()
 	for message in messages:
 		message_text = " ".join(row["content"] for row in message["content"])
-		parts.append((message, message_text))
+		parts.append((message, message_text + " " + (message.get("componentText") or "")))
 		forward = message.get("forwardedMessage")
 		if isinstance(forward, dict):
-			parts.append((forward, forward.get("content") or ""))
+			parts.append((forward, (forward.get("content") or "") + " " + (forward.get("componentText") or "")))
 		for parent in (message, forward or {}):
 			for embed in parent.get("embeds") or []:
 				parts.append((embed, embed.get("description") or ""))

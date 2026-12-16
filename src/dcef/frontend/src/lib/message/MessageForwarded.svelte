@@ -4,6 +4,8 @@
     import { embedSpoilerForText } from "../../js/markdownLinks"
     import { renderTimestamp } from "../../js/time"
     import MessageMarkdown from "./MessageMarkdown.svelte"
+    import { componentList, remainingAttachments } from "../../js/messageComponents"
+    import MessageComponents from "./MessageComponents.svelte"
     import MessageAttachments from "./MessageAttachments.svelte"
     import MessageStickers from "./MessageStickers.svelte"
     import MessageEmbed from "./MessageEmbed.svelte"
@@ -21,6 +23,8 @@
         embeds: forward?.embeds ?? []
     })
     let media = $derived(snapshotMedia())
+    let components = $derived(componentList(forward?.components))
+    let attachments = $derived(remainingAttachments(components, media.attachments))
     let source = $derived(reference?._id && reference.channelId ? archiveMessageLink(reference) : null)
     let originalLink = $derived(reference ? originalDiscordMessageLink(reference) ?? undefined : undefined)
 </script>
@@ -33,7 +37,8 @@
         {#each media.embeds as embed}
             {#if embed !== poll?.summaryEmbed}<MessageEmbed {embed} spoiler={embedSpoiler(embed.url)} />{/if}
         {/each}
-        {#if media.attachments.length}<MessageAttachments attachments={media.attachments} flags={forward.flags} />{/if}
+        {#if components.length}<MessageComponents {components} attachments={media.attachments} context={forward} />{/if}
+        {#if attachments.length}<MessageAttachments {attachments} flags={forward.flags} />{/if}
         {#if media.stickers.length}<MessageStickers stickers={media.stickers} />{/if}
         {#if forward.timestamp || source}
             <footer>
