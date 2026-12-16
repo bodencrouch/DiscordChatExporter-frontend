@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from ..common.helpers import pad_id
 from ..common.cursor_pagination import cursor_pagination
 from ..common.enrich_messages import enrich_messages_with_referenced, filter_mentioned_users
+from ..common.media_query import media_kind_conditions
 
 
 from ..common.Database import Database
@@ -108,32 +109,7 @@ def get_shared_messages(
 			for field in ("content.content", "forwardedMessage.content", "embeds.url", "forwardedMessage.embeds.url")
 		]
 	else:
-		# Keep these suffixes aligned with the image and video types in attachment.ts.
-		media_extensions = r"(?:png|jpe?g|gif|webp|avif|bmp|mp4|webm|mov|m4v)"
-		media_attachment = {
-			"$or": [
-				{"type": {"$in": ["image", "video"]}},
-				{
-					"type": {"$nin": ["image", "video", "audio"]},
-					"$or": [
-						{"extension": {"$regex": rf"^\.?{media_extensions}$", "$options": "i"}},
-						{
-							"extension": {"$in": [None, ""]},
-							"filenameWithoutHash": {"$regex": rf"\.{media_extensions}$", "$options": "i"},
-						},
-					],
-				},
-			],
-		}
-		matches = [
-			condition for prefix in prefixes for condition in (
-				{f"{prefix}attachments": {"$elemMatch": media_attachment}},
-				{f"{prefix}embeds.images.0": {"$exists": True}},
-				{f"{prefix}embeds.image.path": {"$exists": True}},
-				{f"{prefix}embeds.thumbnail.path": {"$exists": True}},
-				{f"{prefix}embeds.video.path": {"$exists": True}},
-			)
-		]
+		matches = media_kind_conditions(("image", "video"))
 	query = {
 		"channelId": pad_id(channel_id),
 		"author._id": {"$nin": Database.get_denylisted_user_ids()},

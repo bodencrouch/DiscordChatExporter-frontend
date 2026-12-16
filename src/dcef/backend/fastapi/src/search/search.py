@@ -9,6 +9,7 @@ from ..common.cursor_pagination import cursor_pagination
 
 from ..common.enrich_messages import enrich_messages_with_referenced
 from ..common.helpers import pad_id, print_json
+from ..common.media_query import asset_conditions, asset_extension_filter, media_kind_conditions
 from ..common.Database import Database
 
 from fastapi import APIRouter, Query
@@ -123,11 +124,12 @@ def parse_prompt(prompt: str):
 						print("Invalid number")
 				elif search_category["type"] == "choice":
 					if current_key.lower() == "has":
-						if word.lower() == "link":
+						word = word.lower()
+						if word == "link":
 							search["containing_links"] = True
 						elif word == "embed":
 							search["containing_embeds"] = True
-						elif word.lower() == "poll":
+						elif word == "poll":
 							search["containing_polls"] = True
 						elif word == "file":
 							search["containing_attachments"] = True
@@ -379,7 +381,7 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		reaction_ids = [pad_id(id) for id in reaction_ids]
 		reactions = [reaction.lower() for reaction in reactions]
 		reaction_ids = extend_reactions(reaction_ids, reactions, guild_id)
-		extensions = [ext.lower() for ext in extensions]
+		extensions = [ext.lower().removeprefix(".") for ext in extensions if ext.lstrip(".")]
 		filter_channels = bool(in_channel_ids or in_channels)
 		filter_categories = bool(in_category_ids or in_categories)
 		in_channels = [*in_channels, *(name[1:] for name in in_channels if name.startswith("#"))]
@@ -425,19 +427,12 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		if filter_mentions:
 			query["mentions._id"] = {"$in": mentions_user_ids}
 
-		media_paths = (
-			"attachments", "embeds.thumbnail",
-			"forwardedMessage.attachments", "forwardedMessage.embeds.thumbnail"
-		)
 		if extensions:
-			query["$and"].append({"$or": [
-				{f"{path}.extension": {"$in": extensions}} for path in media_paths
-			]})
+			query["$and"].append({"$or": asset_conditions(asset_extension_filter(extensions))})
 		if filenames:
-			query["$and"].append({"$or": [
-				{f"{path}.filenameWithoutHash": {"$regex": filename, "$options": "i"}}
-				for filename in filenames for path in media_paths
-			]})
+			query["$and"].append({"$or": asset_conditions({"$or": [
+				{"filenameWithoutHash": {"$regex": filename, "$options": "i"}} for filename in filenames
+			]})})
 
 
 		if filter_channels:
@@ -448,14 +443,11 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		if is_pinned is not None:
 			query["isPinned"] = is_pinned
 
-		media_conditions = []
-		for kind, enabled in (("audio", attachment_is_audio), ("image", attachment_is_image), ("video", attachment_is_video)):
-			if enabled is not None:
-				operator = "$or" if enabled else "$and"
-				condition = kind if enabled else {"$nin": [kind]}
-				media_conditions.append({operator: [{f"{path}.type": condition} for path in media_paths]})
-		if media_conditions:
-			query["$and"].append({"$or": media_conditions})
+		media_kinds = tuple(kind for kind, enabled in (
+			("audio", attachment_is_audio), ("image", attachment_is_image), ("video", attachment_is_video)
+		) if enabled)
+		if media_kinds:
+			query["$and"].append({"$or": media_kind_conditions(media_kinds)})
 
 		if containing_links:
 			query["$and"].append({"$or": [
