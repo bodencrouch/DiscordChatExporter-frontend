@@ -7,7 +7,7 @@
     import Inbox from './lib/Inbox.svelte'
     import ArchiveSwitcher from './lib/ArchiveSwitcher.svelte'
     import Authors from './lib/Authors.svelte'
-    import { archive } from './js/stores/archive.svelte'
+    import { archive, markGuildRead, markRead } from './js/stores/archive.svelte'
     import { followArchiveLink, openArchiveDestination } from './js/stores/archiveNavigation'
 
     import { getImagegalleryState } from './lib/imagegallery/imagegalleryState.svelte'
@@ -167,7 +167,13 @@
                 event.preventDefault()
                 scroller.scrollBy({ top: scroller.clientHeight * (key === 'pageup' ? -0.9 : 0.9) })
             }
-        } else if (key === 'escape') {
+        } else if (key === 'escape' && event.shiftKey && !event.altKey && !mod) {
+            if (guildState.guildId) {
+                event.preventDefault()
+                markGuildRead(guildState.guildId)
+            }
+        } else if (key === 'escape' && !mod && !event.altKey) {
+            const conversation = guildState.threadId ?? guildState.channelId
             if (layoutState.threadpinnedshown) layoutState.hideThreadPinned()
             else if (layoutState.channelpinnedshown) layoutState.hideChannelPinned()
             else if (archive.members && !layoutState.threadshown && !layoutState.searchshown) archive.members = false
@@ -178,10 +184,14 @@
                     await tick()
                     document.querySelector<HTMLButtonElement>('.thread-search')?.focus({ preventScroll: true })
                 }
+            } else if (layoutState.searchshown) search.hideSearch(true)
+            else if (conversation && archive.unread[conversation] && !isTextControl(event.target)) {
+                event.preventDefault()
+                markRead(conversation)
             } else if (layoutState.threadshown) {
                 await guildState.changeThreadId(null, null)
                 await guildState.pushState()
-            } else if (layoutState.searchshown || layoutState.mobile) search.hideSearch(true)
+            } else if (layoutState.mobile) search.hideSearch(true)
         } else if (event.altKey && mod && ['arrowup', 'arrowdown'].includes(key)) {
             event.preventDefault()
             const servers: (string | null)[] = [null, ...guildState.sidebarServers.map(server => server._id)]

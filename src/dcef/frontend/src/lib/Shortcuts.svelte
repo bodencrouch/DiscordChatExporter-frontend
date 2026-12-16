@@ -21,7 +21,8 @@
         ['User settings', mod, ','],
         ['Actions for focused item', 'Shift', 'F10'],
         ['Previous or next image', '← / →'],
-        ['Close the current panel', 'Esc'],
+        ['Close the current panel or mark conversation as read', 'Esc'],
+        ['Mark current server as read', 'Shift', 'Esc'],
         ['Keyboard shortcuts', mod, '/']
     ]
     function close() { archive.panel = '' }
