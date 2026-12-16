@@ -7,7 +7,8 @@
     import { onMount, tick, type Snippet } from 'svelte'
     import type { Message } from '../js/interfaces'
 
-    type Direction = 'before' | 'after' | 'around' | 'first' | 'last'
+    type Edge = 'before' | 'after'
+    type Direction = Edge | 'around' | 'first' | 'last'
     type Page = { messages: Message[], prevPage: string | null, nextPage: string | null }
     interface Props {
         conversationId: string
@@ -28,6 +29,8 @@
     let initialized = $state(false)
     let unavailableMessage = $state(false)
     let failed = $state(false)
+    let failedEdge = $state<Edge | null>(null)
+    let pendingPage: { edge: Edge; done: Promise<void> } | undefined
     let mounted = false
     const requests = new AbortController()
 
@@ -108,29 +111,38 @@
     }
 
     function onScroll() {
-        if (loading) return
+        if (loading || !initialized) return
         rememberPosition()
-        void loadAtEdge()
+        if (failed) return
+        const { scrollTop, scrollHeight, clientHeight } = scrollContainer
+        if (prevPage && scrollTop <= 2) void loadPage('before')
+        else if (nextPage && scrollHeight - scrollTop - clientHeight <= 2) void loadPage('after')
     }
 
-    async function loadAtEdge() {
-        if (loading || !initialized || !scrollContainer) return
-        const { scrollTop, scrollHeight, clientHeight } = scrollContainer
-        const older = prevPage && scrollTop <= 2
-        const cursor = older ? prevPage : (scrollHeight - scrollTop - clientHeight <= 2 ? nextPage : null)
-        if (!cursor) return
+    function loadPage(edge: Edge) {
+        if (pendingPage) return pendingPage.edge === edge ? pendingPage.done : undefined
+        const cursor = edge === 'before' ? prevPage : nextPage
+        if (!cursor || loading || !initialized) return
+
+        const done = appendPage(edge, cursor).finally(() => pendingPage = undefined)
+        pendingPage = { edge, done }
+        return done
+    }
+
+    async function appendPage(edge: Edge, cursor: string) {
         loading = true
         failed = false
+        failedEdge = null
         try {
-            const page = await request(older ? 'before' : 'after', cursor, 25)
+            const page = await request(edge, cursor, 25)
             if (!mounted) return
             const seen = new Set(messages.map(message => message._id))
             const added = page.messages.filter(message => !seen.has(message._id))
-            if (older) {
-                messages = [...added, ...messages]
-                prevPage = page.prevPage === cursor ? null : page.prevPage
+            if (edge === 'before') {
                 const offset = scrollContainer.scrollTop
                 const height = scrollContainer.scrollHeight
+                messages = [...added, ...messages]
+                prevPage = page.prevPage === cursor ? null : page.prevPage
                 await tick()
                 if (mounted) scrollContainer.scrollTop = offset + scrollContainer.scrollHeight - height
             } else {
@@ -141,6 +153,7 @@
         } catch (error) {
             if (mounted) {
                 failed = true
+                failedEdge = edge
                 console.error(error)
             }
         } finally {
@@ -148,6 +161,30 @@
                 loading = false
                 rememberPosition()
             }
+        }
+    }
+
+    function adjacentMessage(row: Element, edge: Edge) {
+        const adjacent = edge === 'before' ? row.previousElementSibling : row.nextElementSibling
+        return adjacent?.querySelector<HTMLElement>('.message[data-id][data-keyboard-item]')
+    }
+
+    async function moveMessage(event: KeyboardEvent) {
+        const target = event.target
+        if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
+            !(target instanceof HTMLElement) || !target.matches('.message[data-id][data-keyboard-item]')) return
+        const edge = event.key === 'ArrowUp' ? 'before' : event.key === 'ArrowDown' ? 'after' : null
+        const row = target.closest('.scroll-container > [data-messageid]')
+        if (!edge || !row) return
+
+        const adjacent = adjacentMessage(row, edge)
+        if (adjacent) {
+            event.preventDefault()
+            adjacent.focus()
+        } else if (edge === 'before' ? prevPage : nextPage) {
+            event.preventDefault()
+            await loadPage(edge)
+            if (mounted && document.activeElement === target) adjacentMessage(row, edge)?.focus()
         }
     }
 
@@ -170,7 +207,8 @@
     {@render emptySnippet()}
 {:else}
     <div class="wrapper">
-        <div class="scroll-container" onscroll={onScroll} bind:this={scrollContainer} aria-busy={loading}>
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="scroll-container" onkeydown={moveMessage} onscroll={onScroll} bind:this={scrollContainer} aria-busy={loading}>
             {#if !prevPage && channelStartSnippet && messages.length}
                 {@render channelStartSnippet(messages[0])}
             {/if}
@@ -181,7 +219,7 @@
             {/each}
         </div>
         {#if failed}
-            <button class="retry" onclick={() => initialized ? loadAtEdge() : initialize()}>Could not load messages. Retry</button>
+            <button class="retry" onclick={() => failedEdge ? loadPage(failedEdge) : initialize()}>Could not load messages. Retry</button>
         {/if}
     </div>
 {/if}

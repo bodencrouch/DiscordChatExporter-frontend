@@ -32,16 +32,27 @@
 
     function jumpSection(direction: number) {
         const groups = Array.from(document.querySelectorAll<HTMLElement>('[data-keyboard-section]'))
-            .filter(group => !group.inert && group.getClientRects().length && group.querySelector(navigationItems))
+            .filter(group => !group.inert && group.getClientRects().length)
+            .map(group => ({
+                group,
+                items: Array.from(group.querySelectorAll<HTMLElement>(navigationItems))
+                    .filter(item => item.closest('[data-keyboard-section]') === group && item.getClientRects().length)
+            }))
+            .filter(section => section.items.length)
         if (!groups.length) return
-        const current = groups.findIndex(group => group.contains(document.activeElement))
+        const activeGroup = document.activeElement?.closest('[data-keyboard-section]')
+        const current = groups.findIndex(section => section.group === activeGroup)
         const index = current < 0 ? (direction > 0 ? 0 : groups.length - 1)
             : (current + direction + groups.length) % groups.length
-        const group = groups[index]
-        const items = Array.from(group.querySelectorAll<HTMLElement>(navigationItems))
-            .filter(item => item.closest('[data-keyboard-section]') === group && item.getClientRects().length)
-        const selected = items.find(item => item.classList.contains('selected')) || items[0]
-        selected?.focus()
+        const { items } = groups[index]
+        const scroller = items[0].closest('.scroll-container')?.getBoundingClientRect()
+        const visibleMessage = scroller && items.find(item => {
+            const bounds = item.getBoundingClientRect()
+            return bounds.bottom > scroller.top && bounds.top < scroller.bottom
+        })
+        const selected = items.find(item => item.classList.contains('selected')) || visibleMessage || items[0]
+        selected.focus()
+
     }
 
     function listKeys(event: KeyboardEvent) {

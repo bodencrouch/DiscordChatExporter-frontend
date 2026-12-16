@@ -14,6 +14,7 @@
         ['Pinned messages', mod, 'P'],
         ['Return to previous channel', mod, 'B'],
         ['Move between sections', 'F6 / Shift F6'],
+        ['Previous or next message', '↑ / ↓'],
         ['Scroll messages', 'PgUp / PgDn'],
         ['Copy focused message', mod, 'C'],
         ['User settings', mod, ','],
