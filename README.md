@@ -33,6 +33,7 @@ Use `dcef-local-mongo7` in the run command above and replace `dcef_local_cache` 
 - Select a channel name to read its topic, find threads or search for images, files, video, links, embeds, sounds and stickers.
 - Open a forum to filter posts by title or sort by creation time and message count. An exported forum can have zero messages of its own and still show its exported posts.
 - Forwarded messages show the exported snapshot with its text, attachments, embeds, and stickers. Search includes the forwarded snapshot. When the original message is available in the archive, its link opens inside DCEF.
+- Select the preview above a reply to jump to the archived original, including originals from another imported server or forum post. Use Back to return to the reply.
 - Bot replies show the exported command and who ran it.
 - Select a spoiler to reveal its text or attachment. The image gallery keeps spoiler images covered when you browse from another image. Privacy & Safety settings let you show spoilers by default.
 - Open **Archived authors** to find people who posted in the selected archive and search their messages. The export cannot show live presence or a complete membership list.

@@ -26,12 +26,10 @@
 	let pollMessage = false;
 	$: pollMessage = isPollMessage(message);
 
-	let referencedMessage: Message | null = null;
-	$: referencedMessage = message.reference?.message ?? message.referencedMessage ?? null;
 </script>
 
 {#if !pollMessage && !message.forwardedMessage && message.reference?.type !== "Forward"}
-	<MessageReferenced {message} {referencedMessage} {messageState} />
+	<MessageReferenced {message} />
 {/if}
 {#if message.interaction?.name}
 	<div class="command-context">

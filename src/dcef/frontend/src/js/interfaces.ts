@@ -184,7 +184,9 @@ export interface Message {
 	author: Author;
 	stickers: Sticker[] | null;
 	reactions: Emoji[] | null;
-	emotes: Reaction[] | null;   // emotes in the message
+	emotes?: Emoji[] | null;
+	roles?: Role[];
+	channels?: Channel[];
 	mentions: Mention[] | null;
 	attachments: Asset[] | null;
 	embeds: Embed[] | null;

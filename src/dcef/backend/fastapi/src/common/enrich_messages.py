@@ -1,4 +1,5 @@
 import re
+from collections import defaultdict
 from .Database import Database
 from .helpers import pad_id
 
@@ -168,7 +169,9 @@ def enrich_messages(list_of_messages: list, guild_id: str) -> list:
 
 	for message in list_of_messages:
 		if message["type"] == "ThreadCreated":
-			message["thread"] = get_channel_info(message["reference"]["channelId"], guild_id)
+			channel_id = (message.get("reference") or {}).get("channelId")
+			if channel_id:
+				message["thread"] = get_channel_info(channel_id, guild_id)
 
 	return list_of_messages
 
@@ -176,12 +179,11 @@ def message_ids_to_messages(guild_id, message_ids: list):
 	"""
 	Convert message ids to messages.
 	"""
-	collection_messages = Database.get_guild_collection(guild_id, "messages")
-	denylisted_user_ids = Database.get_denylisted_user_ids()
-
 	if len(message_ids) == 0:
 		return []
 
+	collection_messages = Database.get_guild_collection(guild_id, "messages")
+	denylisted_user_ids = Database.get_denylisted_user_ids()
 	messages = collection_messages.find(
 		{
 			"_id": {
@@ -197,26 +199,43 @@ def message_ids_to_messages(guild_id, message_ids: list):
 
 
 def enrich_messages_with_referenced(list_of_messages: list, guild_id: str):
-	ref_messageids = []
+	"""Attach one level of reply previews from the archive's visible guilds."""
+	guild_id = pad_id(guild_id)
+	requested_ids = defaultdict(set)
+	references = []
 	for message in list_of_messages:
-		if "reference" in message:
-			ref_messageids.append(message["reference"]["messageId"])
+		reference = message.get("reference")
+		if not isinstance(reference, dict):
+			continue
+		reference["message"] = None
+		target_guild = pad_id(reference.get("guildId")) or guild_id
+		target_id = pad_id(reference.get("messageId"))
+		if not re.fullmatch(r"[0-9]{24}", target_guild or "") or not re.fullmatch(r"[0-9]{24}", target_id or ""):
+			continue
+		requested_ids[target_guild].add(target_id)
+		references.append((reference, target_guild, target_id))
 
-	print("ref_messageids", ref_messageids)
+	previews = {}
+	allowed_guilds = set(Database.get_allowlisted_guild_ids()) if requested_ids else set()
+	for target_guild, ids in requested_ids.items():
+		if allowed_guilds and target_guild not in allowed_guilds:
+			continue
+		targets = message_ids_to_messages(target_guild, list(ids))
+		if target_guild == guild_id:
+			enrich_messages(list_of_messages + targets, guild_id)
+		else:
+			enrich_messages(targets, target_guild)
+		for target in targets:
+			preview = {key: value for key, value in target.items() if key not in ("reference", "referencedMessage")}
+			previews[target_guild, target["_id"]] = preview
 
-	ref_messages = message_ids_to_messages(guild_id, ref_messageids)
+	if guild_id not in requested_ids:
+		enrich_messages(list_of_messages, guild_id)
 
-	all_messages = ref_messages + list_of_messages
+	for reference, target_guild, target_id in references:
+		preview = previews.get((target_guild, target_id))
+		channel_id = pad_id(reference.get("channelId"))
+		if preview and (not channel_id or channel_id == preview["channelId"]):
+			reference["message"] = preview
 
-	# enriching messages is a heavy operation - run it only one for initial list + referenced messages - then sort them later
-	enriched_all_messages = enrich_messages(all_messages, guild_id)
-
-	enriched_all_messages_lookup = {str(message["_id"]): message for message in enriched_all_messages}
-
-	list_of_messages_enriched = [enriched_all_messages_lookup.get(str(message["_id"]), None) for message in list_of_messages]
-
-	for message in list_of_messages_enriched:
-		if "reference" in message:
-			message["reference"]["message"] = enriched_all_messages_lookup.get(message["reference"]["messageId"], None)
-
-	return list_of_messages_enriched
+	return list_of_messages
