@@ -120,7 +120,7 @@
         const key = event.key.toLowerCase()
         const mod = event.ctrlKey || event.metaKey
         if (gallery.isGalleryShown) return
-        if (profile.shown || document.querySelector('dialog[data-reactions-dialog][open]')) return
+        if (profile.shown || document.querySelector('dialog[data-reactions-dialog][open], dialog[data-server-folder-dialog][open]')) return
         const modal = document.querySelector<HTMLElement>('.gallery-wrapper .gallery-closebtn')
         if (modal || layoutState.settingsshown) {
             if (key === 'escape') {
@@ -194,7 +194,7 @@
             } else if (layoutState.mobile) search.hideSearch(true)
         } else if (event.altKey && mod && ['arrowup', 'arrowdown'].includes(key)) {
             event.preventDefault()
-            const servers: (string | null)[] = [null, ...guildState.sidebarServers.map(server => server._id)]
+            const servers: (string | null)[] = [null, ...guildState.serverRail.flatMap(entry => entry.servers.map(server => server._id))]
             const next = servers.indexOf(guildState.guildId) + (key === 'arrowdown' ? 1 : -1)
             await guildState.selectServer(servers[(next + servers.length) % servers.length])
             document.querySelector('.guild.selected')?.scrollIntoView({block: 'nearest'})

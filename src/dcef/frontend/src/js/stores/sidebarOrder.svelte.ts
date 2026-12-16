@@ -17,7 +17,7 @@ function read(): Record<string, string[]> {
 }
 
 let orders = $state(read())
-type Drag = { group: string; id: string; over: string | null; after: boolean }
+type Drag = { group: string; id: string; over: string | null; after: boolean; center: boolean }
 export const sidebarDrag = $state({ current: null as Drag | null })
 
 export function sidebarGroup(guild: string | null, category?: string) {
@@ -81,7 +81,8 @@ export function orderMenuItems(group: string, entries: Entry[], id: string): Men
 
 let pointerListeners: AbortController | undefined
 
-export function startSidebarDrag(event: PointerEvent, group: string, id: string, entries: Entry[]) {
+export function startSidebarDrag(event: PointerEvent, group: string, id: string, entries: Entry[],
+    onDrop?: (target: string, after: boolean, center: boolean) => void) {
     if (event.button !== 0 || event.pointerType === 'touch' || entries.length < 2) return
     pointerListeners?.abort()
     sidebarDrag.current = null
@@ -97,7 +98,7 @@ export function startSidebarDrag(event: PointerEvent, group: string, id: string,
     function track(pointer: PointerEvent) {
         if (pointer.pointerId !== event.pointerId) return
         if (!sidebarDrag.current && Math.hypot(pointer.clientX - event.clientX, pointer.clientY - event.clientY) < 6) return
-        if (!sidebarDrag.current) sidebarDrag.current = {group, id, over: null, after: false}
+        if (!sidebarDrag.current) sidebarDrag.current = {group, id, over: null, after: false, center: false}
         const drag = sidebarDrag.current
         const target = document.elementFromPoint(pointer.clientX, pointer.clientY)
             ?.closest<HTMLElement>('[data-sidebar-group]')
@@ -107,7 +108,9 @@ export function startSidebarDrag(event: PointerEvent, group: string, id: string,
         }
         const rect = target.getBoundingClientRect()
         drag.over = target.dataset.sidebarId || null
-        drag.after = pointer.clientY > rect.top + rect.height / 2
+        const position = (pointer.clientY - rect.top) / rect.height
+        drag.after = position > 0.5
+        drag.center = Boolean(onDrop && position >= 0.3 && position <= 0.7)
         pointer.preventDefault()
     }
 
@@ -123,7 +126,10 @@ export function startSidebarDrag(event: PointerEvent, group: string, id: string,
         }
         window.addEventListener('click', suppressClick, {capture: true, once: true})
         requestAnimationFrame(() => window.removeEventListener('click', suppressClick, true))
-        if (drag.over) move(group, entries, id, drag.over, drag.after)
+        if (drag.over) {
+            if (onDrop) onDrop(drag.over, drag.after, drag.center)
+            else move(group, entries, id, drag.over, drag.after)
+        }
     }
 
     window.addEventListener('pointermove', track, options)
