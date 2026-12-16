@@ -3,6 +3,7 @@ import type { Author, Message, ReactionUser } from '../../js/interfaces'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { setCurrentUser } from '../../js/stores/settingsStore.svelte'
 import { archive, markUnread, toggleBookmark } from '../../js/stores/archive.svelte'
+import { archiveDestinationFromHref, openArchiveDestination } from '../../js/stores/archiveNavigation'
 import { getGuildState, isThread } from '../../js/stores/guildState.svelte'
 import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
@@ -76,7 +77,13 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     }
     const anchor = target?.closest<HTMLAnchorElement>('a[href]')
     if (anchor && /^https?:$/.test(anchor.protocol)) {
-        items.push(copyItem('Copy Link', anchor.href), {name: 'Open Link', icon: 'link', action: () => window.open(anchor.href, '_blank', 'noopener,noreferrer')})
+        const destination = archiveDestinationFromHref(anchor.href)
+        items.push(copyItem('Copy Link', anchor.href), {
+            name: 'Open Link', icon: 'link', action: () => {
+                if (destination) return openArchiveDestination(destination)
+                window.open(anchor.href, '_blank', 'noopener,noreferrer')
+            }
+        })
     }
     if (target instanceof HTMLImageElement && !target.closest('.message-reaction') && /^https?:/.test(target.src)) {
         const src = target.src

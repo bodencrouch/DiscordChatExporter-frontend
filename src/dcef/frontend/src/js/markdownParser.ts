@@ -2,7 +2,7 @@
 
 import SimpleMarkdown from 'simple-markdown';
 import { renderTimestamp } from './time';
-import { checkUrl, importedConversationLink, isDiscordUrl } from './helpers';
+import { archiveLink, checkUrl, importedConversationLink, isDiscordUrl } from './helpers';
 import hljs from 'highlight.js';
 import { twemojiToFilename } from './emojis/twemojiToFilename';
 import type { Asset, Emoji } from './interfaces';
@@ -167,9 +167,9 @@ const newChannel = {
         if (node.guildId == null) {
             return `<span class="message-mention" data-channelid="${node.channelId}">${NO_ACCESS_ICON} No Access</span>`;
         }
-        else {
-            return `<a class="message-mention" onclick="window.globalSetChannel('${node.guildId}', '${node.paddedChannelId}')"  href="javascript:void(0)">${CHANNEL_ICON} ${node.channelName}</a>`;
-        }
+        const href = SimpleMarkdown.sanitizeText(archiveLink(node.guildId, node.paddedChannelId))
+        const name = SimpleMarkdown.sanitizeText(node.channelName)
+        return `<a class="message-mention" href="${href}">${CHANNEL_ICON} ${name}</a>`;
     }
 }
 

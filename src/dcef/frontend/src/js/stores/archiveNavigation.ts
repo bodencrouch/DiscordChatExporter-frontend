@@ -3,7 +3,48 @@ import { getGuildState } from './guildState.svelte'
 import { getLayoutState } from './layoutState.svelte'
 import { getSearchState } from '../../lib/search/searchState.svelte'
 
-export async function openArchiveDestination(item: { guild: string | null; channel?: string; id?: string }) {
+type ArchiveDestination = { guild: string | null; channel?: string; id?: string }
+
+export function archiveDestinationFromHref(href: string): ArchiveDestination | null {
+    let url: URL
+    try {
+        url = new URL(href, window.location.href)
+    } catch {
+        return null
+    }
+    if (url.origin !== window.location.origin || url.pathname !== window.location.pathname || url.hash) return null
+
+    const params = url.searchParams
+    const keys = [...params.keys()]
+    if (!keys.length || keys.some(key => !['guild', 'channel', 'channelmessage'].includes(key)) ||
+        new Set(keys).size !== keys.length) return null
+
+    const guild = params.get('guild')
+    const channel = params.get('channel')
+    const id = params.get('channelmessage')
+    if (!(guild || channel) || (id && !channel) ||
+        [guild, channel, id].some(value => value !== null && !/^\d{17,24}$/.test(value))) return null
+    return {
+        guild: guild && !/^0+$/.test(guild) ? guild.padStart(24, '0') : null,
+        channel: channel?.padStart(24, '0'),
+        id: id?.padStart(24, '0')
+    }
+}
+
+export function followArchiveLink(event: MouseEvent) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+        event.shiftKey || event.altKey || !(event.target instanceof Element)) return
+    const anchor = event.target.closest<HTMLAnchorElement>('a[href]:not([download])')
+    if (!anchor) return
+    const destination = archiveDestinationFromHref(anchor.href)
+    if (!destination) return
+
+    event.preventDefault()
+    if (archive.panel && anchor.closest('dialog')) archive.panel = ''
+    void openArchiveDestination(destination)
+}
+
+export async function openArchiveDestination(item: ArchiveDestination) {
     const guild = getGuildState()
     const layout = getLayoutState()
     getSearchState().hideSearch()

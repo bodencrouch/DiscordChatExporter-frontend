@@ -49,12 +49,6 @@
             .map(([value, unit]) => `${value} ${unit}${value === 1 ? '' : 's'}`).join(' ')
     }
 
-    async function visit(e: MouseEvent, channel: string, id?: string, server: string | null = message.guildId) {
-        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-        e.preventDefault()
-        await openArchiveDestination({guild: server, channel, id})
-    }
-
     async function showPins() {
         if (guild.threadId !== message.channelId && guild.channelId !== message.channelId) {
             await openArchiveDestination({guild: message.guildId, channel: message.channelId, id: message._id})
@@ -83,13 +77,12 @@
             {:else if kind === 'ChannelPinnedMessage'}
                 pinned
                 {#if pinnedMessage?._id && pinnedMessage.channelId}
-                    <a href={archiveLink(pinnedMessage.guildId, pinnedMessage.channelId, pinnedMessage._id)}
-                        onclick={(e) => visit(e, pinnedMessage.channelId, pinnedMessage._id, pinnedMessage.guildId)}>a message</a>
+                    <a href={archiveLink(pinnedMessage.guildId, pinnedMessage.channelId, pinnedMessage._id)}>a message</a>
                 {:else}a message{/if}.
                 <button type="button" onclick={showPins}>View pinned messages</button>
             {:else if kind === 'ThreadCreated' && archivedThread}
                 started a thread:
-                <a href={archiveLink(message.guildId, archivedThread._id)} onclick={(e) => visit(e, archivedThread._id)}>{archivedThread.name}</a>
+                <a href={archiveLink(message.guildId, archivedThread._id)}>{archivedThread.name}</a>
             {:else}
                 {event.text}
                 {#if event.boostTier} {guildName} reached <strong>Level {event.boostTier}!</strong>{/if}

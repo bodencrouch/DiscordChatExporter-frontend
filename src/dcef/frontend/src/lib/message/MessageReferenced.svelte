@@ -4,7 +4,6 @@
     import { getViewUserState } from "../viewuser/viewUserState.svelte";
     import MessageAuthorName from "./MessageAuthorName.svelte";
     import MessageMarkdown from "./MessageMarkdown.svelte";
-    import { jumpToMessage } from "./messageRightClick";
     import { messageKind } from "./messageEnums"
     import Icon from "../icons/Icon.svelte";
 
@@ -13,17 +12,9 @@
     let original = $derived(message.reference?.message ?? message.referencedMessage);
     let preview = $derived(original?.content?.[0]?.content ?? "");
 
-    async function followReply(event: MouseEvent, destination: Message) {
-        // Leave opening another tab or window to the anchor's native behavior.
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        await jumpToMessage(message);
-        await jumpToMessage(destination);
-    }
 </script>
 
 {#if original?._id && original.channelId}
-    {@const destination = original}
     <div class="referenced">
         <div class="referenced-arrow" aria-hidden="true"></div>
         {#if original.author}
@@ -49,9 +40,8 @@
                     <span>Original message</span>
                 {/if}
             </div>
-            <a class="jump-to-original" href={archiveMessageLink(destination)}
-                aria-label={original.author ? `Jump to original message from ${original.author.nickname || original.author.name}` : "Jump to original message"}
-                onclick={(event) => followReply(event, destination)}></a>
+            <a class="jump-to-original" href={archiveMessageLink(original)}
+                aria-label={original.author ? `Jump to original message from ${original.author.nickname || original.author.name}` : "Jump to original message"}></a>
         </div>
     </div>
 {:else if message.reference?.messageId || ["Reply", "ThreadStarterMessage"].includes(messageKind(message.type))}

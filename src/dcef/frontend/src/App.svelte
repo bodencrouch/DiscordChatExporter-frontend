@@ -6,6 +6,7 @@
     import ArchiveSwitcher from './lib/ArchiveSwitcher.svelte'
     import Authors from './lib/Authors.svelte'
     import { archive } from './js/stores/archive.svelte'
+    import { followArchiveLink } from './js/stores/archiveNavigation'
 
     import { getImagegalleryState } from './lib/imagegallery/imagegalleryState.svelte'
     import { getViewUserState } from './lib/viewuser/viewUserState.svelte'
@@ -188,11 +189,6 @@
     const guildState = getGuildState()
     const layoutState = getLayoutState()
 
-    // Navigate when a channel mention is selected.
-    window.globalSetChannel = async (guildId: string, channelId: string) => {
-      await guildState.comboSetGuildChannel(guildId, channelId)
-      await guildState.pushState()
-    }
 </script>
 
 <svelte:head>
@@ -200,7 +196,7 @@
     <meta name="description" content="View your JSON DiscordChatExporter exports as if you were using Discord interface"/>
 </svelte:head>
 
-<svelte:window on:keydown={shortcut} on:pointerdown={outsidePins} />
+<svelte:window on:keydown={shortcut} on:pointerdown={outsidePins} on:click={followArchiveLink} />
 {#if archive.panel === 'shortcuts'}<Shortcuts />{:else if archive.panel === 'switch'}<ArchiveSwitcher />{:else if archive.panel === 'inbox'}<Inbox />{:else if archive.panel === 'shared' && archive.sharedChannel}<SharedItems channel={archive.sharedChannel} />{:else if archive.panel}<ArchiveDialog />{/if}
 {#if archive.notice && !$contextMenu}<div role="status" class="toast">{archive.notice}</div>{/if}
 <span id="archive-unread-status" hidden>Unread messages</span>

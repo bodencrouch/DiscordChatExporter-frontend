@@ -243,25 +243,6 @@ export function getGuildState() {
 	}
 
 
-	/**
-	 * Switch to guildId and channelOrThreadId (will be automatically detected if it's a channel or thread id)
-	 * Call pushState() after calling this to add new state to the history
-	 */
-	async function comboSetGuildChannel(guildId: string, channelOrThreadId: string) {
-        await changeGuildId(guildId)
-        if (isChannel(channelOrThreadId)) {
-          await changeChannelId(channelOrThreadId, null)
-        }
-        else if (isThread(channelOrThreadId)) {
-          await changeThreadId(channelOrThreadId, null)
-        }
-		else {
-		  console.warn("router - comboSetGuildChannel - channel or thread not exported", channelOrThreadId)
-		}
-    }
-	/**
-	 * Same as above, but also sets the message id (in the channel if it's a channel, in the thread if it's a thread)
-	 */
 	async function comboSetGuildChannelMessage(guildId: string, channelOrThreadId: string, messageId: string) {
         await changeGuildId(guildId)
         if (isChannel(channelOrThreadId)) {
@@ -327,7 +308,6 @@ export function getGuildState() {
 		},
 		changeChannelId,
 		changeThreadId,
-		comboSetGuildChannel,
 		comboSetGuildChannelMessage,
 		getUrlState,
 		pushState,
