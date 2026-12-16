@@ -2,11 +2,13 @@
     import { tick, type Snippet } from 'svelte'
     import { hideSpoilers } from '../../js/stores/settingsStore.svelte'
 
-    let { spoiler, aspectRatio, children, label = 'Reveal spoiler' }: {
+    let { spoiler, aspectRatio, children, label = 'Reveal spoiler', initiallyRevealed = false, onReveal }: {
         spoiler: boolean
         aspectRatio?: number
         children: Snippet
         label?: string
+        initiallyRevealed?: boolean
+        onReveal?: () => void
     } = $props()
     let revealed = $state(false)
     let container: HTMLDivElement
@@ -14,6 +16,7 @@
     async function reveal(event: MouseEvent) {
         event.stopPropagation()
         revealed = true
+        onReveal?.()
         await tick()
         container?.focus()
     }
@@ -21,7 +24,7 @@
 
 {#if spoiler}
     <div class="spoiler" bind:this={container} tabindex="-1">
-        {#if $hideSpoilers && !revealed}
+        {#if $hideSpoilers && !revealed && !initiallyRevealed}
             <button type="button" aria-label={label} style:aspect-ratio={aspectRatio} onclick={reveal}>Spoiler</button>
         {:else}
             {@render children()}

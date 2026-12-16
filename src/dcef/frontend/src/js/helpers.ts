@@ -52,30 +52,31 @@ export function checkUrl(asset: unknown): string {
 }
 
 
-function fallbackCopyTextToClipboard(text) {
-    var textArea = document.createElement("textarea");
+function fallbackCopyTextToClipboard(text: string) {
+    const active = document.activeElement;
+    const modal = active?.closest("dialog[open]");
+    const textArea = document.createElement("textarea");
     textArea.value = text;
+    textArea.readOnly = true;
 
     // Avoid scrolling to bottom
     textArea.style.top = "0";
     textArea.style.left = "0";
     textArea.style.position = "fixed";
+    textArea.style.opacity = "0";
 
-    document.body.appendChild(textArea);
+    (modal ?? document.body).appendChild(textArea);
     textArea.focus();
     textArea.select();
 
-    let successful = false;
     try {
-        successful = document.execCommand('copy');
-        var msg = successful ? 'successful' : 'unsuccessful';
-        console.log('Fallback: Copying text command was ' + msg);
-    } catch (err) {
-        console.error('Fallback: Oops, unable to copy', err);
+        return document.execCommand('copy');
+    } catch {
+        return false;
+    } finally {
+        textArea.remove();
+        if (active instanceof HTMLElement && active.isConnected) active.focus({ preventScroll: true });
     }
-
-    document.body.removeChild(textArea);
-    return successful;
 }
 export async function copyTextToClipboard(text: string | bigint): Promise<boolean> {
     if (navigator.clipboard) {

@@ -1,134 +1,240 @@
 <script lang="ts">
-    import { checkUrl, isSpoilerAttachment } from '../../js/helpers';
+    import { checkUrl, copyTextToClipboard, isSpoilerAttachment } from '../../js/helpers';
+    import { hideSpoilers } from '../../js/stores/settingsStore.svelte';
     import MediaSpoiler from '../message/MediaSpoiler.svelte';
-    import Icon from '../icons/Icon.svelte';
     import { getImagegalleryState } from './imagegalleryState.svelte';
 
-	const imagegalleryState = getImagegalleryState();
-    window.globalShowSingleAsset = imagegalleryState.showSingleAsset;
+    const gallery = getImagegalleryState();
+    window.globalShowSingleAsset = gallery.showSingleAsset;
 
-    let shownAsset = $derived(imagegalleryState.shownAsset)
+    let dialog: HTMLDialogElement;
+    let closeButton: HTMLButtonElement;
+    let asset = $derived(gallery.shownAsset);
+    let filename = $derived(asset?.filenameWithoutHash || 'Archived image');
+    let url = $derived(checkUrl(asset));
+    let canDownload = $derived(!!url && new URL(url, window.location.href).origin === window.location.origin);
+    let concealed = $derived($hideSpoilers && isSpoilerAttachment(asset) && !gallery.isRevealed);
+    let failedUrl = $state('');
+    let copyStatus = $state('');
+    let swipe: { x: number; y: number; pointerId: number } | null = null;
+    let startedOnBackdrop = false;
+
+    $effect(() => {
+        if (gallery.isGalleryShown && !dialog.open) {
+            dialog.showModal();
+            closeButton?.focus();
+        } else if (!gallery.isGalleryShown && dialog.open) {
+            dialog.close();
+        }
+    });
+
+    function onClose() {
+        copyStatus = '';
+        failedUrl = '';
+        swipe = null;
+        startedOnBackdrop = false;
+        gallery.closeGallery();
+    }
+
+    function navigate(direction: number) {
+        if (document.activeElement?.closest('.imgbox, footer')) closeButton.focus({ preventScroll: true });
+        copyStatus = '';
+        gallery.moveAsset(direction);
+    }
+
+    function handleKeys(event: KeyboardEvent) {
+        if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        event.stopPropagation();
+        navigate(event.key === 'ArrowRight' ? 1 : -1);
+    }
+
+    function pointerDown(event: PointerEvent) {
+        startedOnBackdrop = event.target === dialog;
+        if (event.pointerType !== 'touch' || !(event.target instanceof HTMLImageElement)) return;
+        swipe = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+    }
+
+    function pointerUp(event: PointerEvent) {
+        if (!swipe || swipe.pointerId !== event.pointerId) return;
+        const { x, y } = swipe;
+        swipe = null;
+        const dx = event.clientX - x;
+        const dy = event.clientY - y;
+        if (Math.abs(dx) >= 55 && Math.abs(dx) > Math.abs(dy) * 1.4) navigate(dx < 0 ? 1 : -1);
+    }
+
+    async function copyLink() {
+        const copying = url;
+        const ok = await copyTextToClipboard(new URL(copying, window.location.href).href);
+        if (gallery.isGalleryShown && url === copying) copyStatus = ok ? 'Link copied' : 'Could not copy link';
+    }
 </script>
 
-{#if imagegalleryState.isGalleryShown}
-	<div class="gallery-wrapper" on:click={imagegalleryState.closeGallery}>
-        {#if imagegalleryState.assetsCount > 1}
-            <button class="prevbtn" aria-label="Previous image" on:click|stopPropagation={imagegalleryState.previousAsset}>
-                <Icon name="modal/arrowUp" width={26} />
-            </button>
-            <button class="nextbtn" aria-label="Next image" on:click|stopPropagation={imagegalleryState.nextAsset}>
-                <Icon name="modal/arrowUp" width={26} />
-            </button>
-        {/if}
-		<button class="closebtn" aria-label="Close image gallery" on:click={imagegalleryState.closeGallery}>&times;</button>
-		<div class="imgbox" on:click|stopPropagation>
-            {#key shownAsset?._id}
-                <MediaSpoiler spoiler={!imagegalleryState.isInitialAsset && isSpoilerAttachment(shownAsset)}
-                    label="Reveal spoiler image" aspectRatio={shownAsset?.width && shownAsset.height ? shownAsset.width / shownAsset.height : 1}>
-                    <img src={checkUrl(shownAsset)} alt={shownAsset?.filenameWithoutHash ?? 'Archived image'}
-                        width={shownAsset?.width ?? undefined} height={shownAsset?.height ?? undefined}>
-                    <div class="open-original">
-                        <a href={checkUrl(shownAsset)} target="_blank" rel="noopener noreferrer">Open in Browser</a>
-                    </div>
-                </MediaSpoiler>
-            {/key}
-		</div>
-	</div>
-{/if}
+<dialog class="gallery-wrapper" aria-label="Image gallery" bind:this={dialog} onclose={onClose}
+    onkeydown={handleKeys} onpointerdown={pointerDown} onpointerup={pointerUp} onpointercancel={() => swipe = null}
+    onmousedown={(event) => { startedOnBackdrop = event.target === dialog; }}
+    onclick={(event) => { if (startedOnBackdrop && event.target === dialog) dialog.close(); }}>
+    {#if gallery.isGalleryShown && asset}
+        <section class="gallery-panel">
+            <header>
+                <div class="asset-info" aria-live="polite">
+                    <strong>{concealed ? 'Spoiler image' : filename}</strong>
+                    {#if gallery.assetsCount > 1}
+                        <span>Image {gallery.shownAssetIndex + 1} of {gallery.assetsCount}</span>
+                    {/if}
+                </div>
+                <button type="button" class="navigation closebtn" aria-label="Close image gallery"
+                    bind:this={closeButton} onclick={() => dialog.close()}>×</button>
+            </header>
 
+            <div class="stage">
+                {#if gallery.assetsCount > 1}
+                    <button type="button" class="navigation previous" aria-label="Previous image" onclick={() => navigate(-1)}>‹</button>
+                {/if}
+                <div class="imgbox">
+                    {#key gallery.shownAssetIndex}
+                        <MediaSpoiler spoiler={isSpoilerAttachment(asset)} initiallyRevealed={gallery.isRevealed}
+                            onReveal={gallery.revealAsset} label="Reveal spoiler image"
+                            aspectRatio={asset.width && asset.height ? asset.width / asset.height : 1}>
+                            {#if url && failedUrl !== url}
+                                <img src={url} alt={filename} width={asset.width || undefined} height={asset.height || undefined}
+                                    draggable="false" onerror={event => failedUrl = event.currentTarget.getAttribute('src') ?? ''}>
+                            {:else}
+                                <p class="missing">Image unavailable in this archive</p>
+                            {/if}
+                        </MediaSpoiler>
+                    {/key}
+                </div>
+                {#if gallery.assetsCount > 1}
+                    <button type="button" class="navigation next" aria-label="Next image" onclick={() => navigate(1)}>›</button>
+                {/if}
+            </div>
 
+            <footer>
+                {#if !concealed && url && failedUrl !== url}
+                    <a href={url} target="_blank" rel="noopener noreferrer">Open original</a>
+                    {#if canDownload}
+                        <a href={url} download={filename}>Download</a>
+                    {/if}
+                    <button type="button" onclick={copyLink}>Copy image link</button>
+                {/if}
+                <span class="status" role="status">{copyStatus}</span>
+            </footer>
+        </section>
+    {/if}
+</dialog>
 
 <style>
     .gallery-wrapper {
         position: fixed;
-        top: 0;
-        left: 0;
+        inset: 0;
+        box-sizing: border-box;
+        margin: 0;
         width: 100%;
         height: 100%;
-        background-color: rgba(0,0,0,0.8);
-        z-index: 1020;
+        max-width: none;
+        max-height: none;
+        border: 0;
+        padding: clamp(8px, 3vw, 24px);
+        background: transparent;
+        color: #eeeef0;
+        overflow: auto;
+    }
+
+    .gallery-wrapper[open] {
+        display: grid;
+        place-items: center;
+    }
+
+    .gallery-wrapper::backdrop { background: #101019eb; }
+
+    .gallery-panel {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        width: min(100%, 1100px);
+        height: min(100%, 860px);
+        min-height: 0;
+        border: 1px solid #393944;
+        border-radius: 14px;
+        background: #20212b;
+        box-shadow: 0 18px 64px #0007;
+        overflow: hidden;
+    }
+
+    header, footer {
+        min-width: 0;
         display: flex;
-        justify-content: center;
         align-items: center;
+        gap: 10px;
+        padding: 8px 12px;
+    }
 
-        display: flex;
-        flex-direction: column;
-        padding-top: .7rem;
+    header { justify-content: space-between; border-bottom: 1px solid #393944; }
+    footer { flex-wrap: wrap; border-top: 1px solid #393944; min-height: 43px; }
+    .asset-info { min-width: 0; display: grid; gap: 2px; }
+    .asset-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .asset-info span, .status { color: #bfc1cc; font-size: 0.8rem; }
 
-        .closebtn {
-            position: absolute;
-            top: -15px;
-            right: 0;
-            padding: 10px;
-            color: white;
-            cursor: pointer;
+    .stage { display: grid; min-height: 0; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+    .previous { grid-column: 1; grid-row: 1; }
+    .next { grid-column: 3; grid-row: 1; }
+    .imgbox {
+        grid-column: 2;
+        grid-row: 1;
+        min-width: 0;
+        min-height: 0;
+        height: 100%;
+        display: grid;
+        grid-template-rows: minmax(0, 1fr);
+        align-items: center;
+        justify-items: center;
+        touch-action: pan-y pinch-zoom;
+        overflow: hidden;
+    }
 
-            font-size: 3rem;
-            font-weight: 600;
-        }
+    .imgbox :global(.spoiler) {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr);
+        align-items: center;
+        justify-items: center;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+    }
 
-        .prevbtn,
-        .nextbtn {
-            position: absolute;
-            top: 50%;
-            color: #9d9d9d;
-            cursor: pointer;
+    img {
+        display: block;
+        width: auto;
+        height: auto;
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
+    }
 
-            width: 50px;
-            height: 50px;
+    .missing { margin: 12px; color: #bfc1cc; }
+    .navigation, footer a, footer button {
+        display: inline-grid;
+        place-items: center;
+        min-height: 44px;
+        border: 0;
+        border-radius: 7px;
+        padding: 0 10px;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+        text-decoration: none;
+    }
 
-            display: grid;
-            place-items: center;
-        }
+    .navigation { min-width: 44px; font-size: 28px; line-height: 1; }
+    .navigation:hover, footer a:hover, footer button:hover { background: #ffffff14; }
+    .status { margin-inline-start: auto; }
+    .status:empty { display: none; }
 
-        .prevbtn:hover,
-        .nextbtn:hover {
-            color: white;
-        }
-
-        .prevbtn {
-            left: 10px;
-            transform: rotate(270deg);
-        }
-
-        .nextbtn {
-            right: 10px;
-            transform: rotate(90deg);
-        }
-
-        .imgbox {
-            display: grid;
-            margin: .7rem;
-            text-align: left;
-
-            /* Make SVGs larger in the gallery */
-            img[src$=".svg"] {
-                width: 100%;
-                height: 100%;
-            }
-
-            img {
-                width: 100%;
-                height: 100%;
-                max-width: 100%;
-                max-height: calc(100vh - 40px);
-                margin: auto;
-            }
-
-            .open-original {
-                margin-bottom: .6rem;
-                margin-top: .2rem;
-
-                & > a {
-                    color: #878788;
-                    font-size: 14px;
-                    text-decoration: none;
-                    font-weight: 500;
-                }
-                & > a:hover {
-                    text-decoration: underline;
-                }
-            }
-        }
+    @media (max-width: 450px) {
+        .gallery-panel { border-radius: 9px; }
+        footer { column-gap: 2px; }
+        footer a, footer button { padding: 0 7px; }
     }
 </style>

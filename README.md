@@ -36,6 +36,7 @@ Use `dcef-local-mongo7` in the run command above and replace `dcef_local_cache` 
 - Select the preview above a reply to jump to the archived original, including originals from another imported server or forum post. Use Back to return to the reply.
 - Bot replies show the exported command and who ran it.
 - Select a spoiler to reveal its text or attachment. The image gallery keeps spoiler images covered when you browse from another image. Privacy & Safety settings let you show spoilers by default.
+- Open an image to browse attachments with **← / →** or by swiping. The viewer can copy an image link or download an archived file. **Esc** closes the viewer and returns focus to the image you opened.
 - Open **Archived authors** to find people who posted in the selected archive and search their messages. The export cannot show live presence or a complete membership list.
 - Hover over a message or tap **•••** to copy its text, copy a link to the archived message or save its location. The bookmark icon in the header opens saved messages. The browser stores IDs, author and channel names, and timestamps locally. Remove bookmarks on shared devices.
 - Use **Oldest**, **Latest** or a date to move through channel and thread history. Date jumps use local midnight and show nearby messages when that day is empty.

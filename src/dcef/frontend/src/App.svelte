@@ -16,7 +16,7 @@
     const search = getSearchState()
 
     function outsidePins(event: PointerEvent) {
-        if (!(event.target instanceof Element) || event.target.closest('[role=menu]')) return
+        if (gallery.isGalleryShown || !(event.target instanceof Element) || event.target.closest('[role=menu]')) return
         if (!event.target.closest('.channel-pins')) layoutState.hideChannelPinned()
         if (!event.target.closest('.thread-pins')) layoutState.hideThreadPinned()
     }
@@ -69,12 +69,7 @@
         if (event.defaultPrevented || event.isComposing || $contextMenu || archive.panel) return
         const key = event.key.toLowerCase()
         const mod = event.ctrlKey || event.metaKey
-        if (gallery.isGalleryShown) {
-            if (key === 'escape') gallery.closeGallery()
-            if (key === 'arrowleft') gallery.previousAsset()
-            if (key === 'arrowright') gallery.nextAsset()
-            return
-        }
+        if (gallery.isGalleryShown) return
         if (profile.shown) {
             if (key === 'escape') profile.setUser(null)
             return

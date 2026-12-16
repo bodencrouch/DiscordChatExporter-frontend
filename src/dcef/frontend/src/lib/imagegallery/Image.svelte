@@ -15,9 +15,9 @@
     let { assets = null, asset, inline = false, class: divclass = "", alt = "", clickable = true, onerror = undefined, ...otherProps}: MyProps = $props();
     let isSpoiler = $derived(isSpoilerAttachment(asset))
 
-    function viewGallery() {
-        if (assets) imagegalleryState.showMultipleAssets(assets, asset)
-        else imagegalleryState.showSingleAsset(asset)
+    function viewGallery(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+        if (assets) imagegalleryState.showMultipleAssets(assets, asset, event.currentTarget)
+        else imagegalleryState.showSingleAsset(asset, event.currentTarget)
     }
     const imagegalleryState = getImagegalleryState();
 </script>
