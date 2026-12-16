@@ -33,8 +33,8 @@
     let apiGuildId = $derived(guildState.guildId ? guildState.guildId : "000000000000000000000000")
     let apiThreadId = $derived(guildState.threadId)
 
-    export async function fetchMessagesWrapper(direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit: number) {
-        return fetchMessages(apiGuildId, apiThreadId, direction, messageId, limit)
+    export async function fetchMessagesWrapper(direction: "before" | "after" | "around" | "first" | "last", messageId: string | null, limit: number, signal: AbortSignal) {
+        return fetchMessages(apiGuildId, apiThreadId, direction, messageId, limit, { signal })
     }
 </script>
 
@@ -93,11 +93,13 @@
     </div>
     {#if apiThreadId}<UnreadBar channelId={apiThreadId} />{/if}
     <div class="thread">
-        <!-- TODO: support change of threadMessageId without rerender -->
+
         {#if apiThreadId}
             {#key apiThreadId}
-                {#key guildState.threadMessageId}
+                {#key guildState.threadMessageRevision}
                     <InfiniteScroll3
+                        conversationId={apiThreadId}
+                        defaultTarget={guildState.channel?.type === 'GuildForum' ? 'first' : 'last'}
                         fetchMessages={fetchMessagesWrapper}
                         scrollToMessageId={guildState.threadMessageId}
                         snippetMessage={renderMessageSnippet2}

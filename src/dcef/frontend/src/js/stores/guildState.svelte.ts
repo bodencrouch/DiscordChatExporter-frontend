@@ -16,11 +16,13 @@ let channelId: string | null = $state(null);
 let baseCategories = $state<Category[]>([]);
 let categories = $derived(orderedSidebar(guildId, baseCategories));
 let channel = $derived(categories.flatMap(c => c.channels).find(c => c._id === channelId) || null);
-let channelMessageId = $state(null);
+let channelMessageId = $state<string | null>(null);
+let channelMessageRevision = $state(0)
 
 let threadId: string | null  = $state(null);
 let thread = $derived(categories.flatMap(c => c.channels).flatMap(c => c.threads).find(t => t._id === threadId) || null);
 let threadMessageId: string | null  = $state(null);
+let threadMessageRevision = $state(0)
 
 // fast lookups:
 // key is channelId, value is channel object
@@ -183,7 +185,7 @@ export function getGuildState() {
 		if (guildId !== id) return
 		const channels = categories.flatMap(c => c.channels)
 		const next = channels.find(c => c._id === lastChannels.get(id)) || channels[0]
-		if (!channelId && next) await changeChannelId(next._id, 'last')
+		if (!channelId && next) await changeChannelId(next._id, null)
 		if (channelId) layoutState.hideSidePanel()
 		else layoutState.showSidePanel()
 		await pushState()
@@ -191,6 +193,7 @@ export function getGuildState() {
 
 	async function changeChannelId(newChannelId: string | null, newChannelMessageId: string | null) {
 		if (channelId === newChannelId && channelMessageId === newChannelMessageId) {
+			if (newChannelId && newChannelMessageId) channelMessageRevision++
 			return;
 		}
 
@@ -203,6 +206,7 @@ export function getGuildState() {
 
 		if (channelMessageId !== newChannelMessageId) {
 			channelMessageId = newChannelMessageId
+			channelMessageRevision++
 		}
 
 		if (!newChannelId) {
@@ -214,6 +218,7 @@ export function getGuildState() {
 
 	async function changeThreadId(newThreadId: string | null, newThreadMessageId: string | null) {
 		if (threadId === newThreadId && threadMessageId === newThreadMessageId) {
+			if (newThreadId && newThreadMessageId) threadMessageRevision++
 			return;
 		}
 
@@ -224,6 +229,7 @@ export function getGuildState() {
 
 		if (threadMessageId !== newThreadMessageId) {
 			threadMessageId = newThreadMessageId
+			threadMessageRevision++
 		}
 
 		if (newThreadId && guildId) {
@@ -296,8 +302,14 @@ export function getGuildState() {
 		get thread() {
 			return thread;
 		},
+		get channelMessageRevision() {
+			return channelMessageRevision
+		},
 		get channelMessageId() {
 			return channelMessageId;
+		},
+		get threadMessageRevision() {
+			return threadMessageRevision
 		},
 		get threadMessageId() {
 			return threadMessageId;
@@ -309,7 +321,7 @@ export function getGuildState() {
 			const destination = previousChannel
 			await changeGuildId(destination.guild)
 			if (guildId !== destination.guild || !isChannel(destination.channel)) return
-			await changeChannelId(destination.channel, 'last')
+			await changeChannelId(destination.channel, null)
 			layoutState.hideSidePanel()
 			await pushState()
 		},
@@ -347,7 +359,7 @@ async function restoreGuildState(state) {
 	if (state.channel && isThread(state.channel) && !state.thread) {
 		const parent = categories.flatMap(category => category.channels)
 			.find(channel => channel.threads.some(thread => thread._id === state.channel))
-		await guildState.changeChannelId(parent?._id ?? null, 'last')
+		await guildState.changeChannelId(parent?._id ?? null, null)
 		await guildState.changeThreadId(state.channel, state.channelmessage)
 	} else {
 		await guildState.changeChannelId(state.channel, state.channelmessage);

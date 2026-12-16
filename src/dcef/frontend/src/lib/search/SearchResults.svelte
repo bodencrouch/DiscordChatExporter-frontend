@@ -90,8 +90,8 @@
 
     async function openResult(channelId: string, threadId: string | null = null) {
         await guildState.changeThreadId(null, null)
-        await guildState.changeChannelId(channelId, 'last')
-        if (threadId) await guildState.changeThreadId(threadId, 'last')
+        await guildState.changeChannelId(channelId, null)
+        if (threadId) await guildState.changeThreadId(threadId, null)
         if (layoutState.mobile) searchState.hideSearch()
         await guildState.pushState()
     }

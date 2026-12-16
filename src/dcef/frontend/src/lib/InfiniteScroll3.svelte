@@ -1,3 +1,8 @@
+<script module lang="ts">
+    type ReadingPosition = { id: string, offset: number } | 'last'
+    const readingPositions = new Map<string, ReadingPosition>()
+</script>
+
 <script lang="ts">
     import { onMount, tick, type Snippet } from 'svelte'
     import type { Message } from '../js/interfaces'
@@ -5,13 +10,15 @@
     type Direction = 'before' | 'after' | 'around' | 'first' | 'last'
     type Page = { messages: Message[], prevPage: string | null, nextPage: string | null }
     interface Props {
-        fetchMessages: (direction: Direction, cursor: string | null, limit: number) => Promise<unknown>
+        conversationId: string
+        defaultTarget?: 'first' | 'last'
+        fetchMessages: (direction: Direction, cursor: string | null, limit: number, signal: AbortSignal) => Promise<unknown>
         snippetMessage: Snippet<[Message, Message | null]>
         scrollToMessageId: string | null
         emptySnippet?: Snippet
         channelStartSnippet?: Snippet<[Message]>
     }
-    let { fetchMessages, snippetMessage, scrollToMessageId, emptySnippet, channelStartSnippet }: Props = $props()
+    let { conversationId, defaultTarget = 'last', fetchMessages, snippetMessage, scrollToMessageId, emptySnippet, channelStartSnippet }: Props = $props()
 
     let scrollContainer: HTMLDivElement
     let messages = $state<Message[]>([])
@@ -21,9 +28,10 @@
     let initialized = $state(false)
     let failed = $state(false)
     let mounted = false
+    const requests = new AbortController()
 
     async function request(direction: Direction, cursor: string | null, limit: number): Promise<Page> {
-        const response = await fetchMessages(direction, cursor, limit) as Page | null
+        const response = await fetchMessages(direction, cursor, limit, requests.signal) as Page | null
         if (!Array.isArray(response?.messages)) throw new Error('Invalid message response')
         return response!
     }
@@ -31,7 +39,9 @@
     async function initialize() {
         loading = true
         failed = false
-        const target = scrollToMessageId || 'last'
+        const remembered = scrollToMessageId ? undefined : readingPositions.get(conversationId)
+        const anchor = typeof remembered === 'object' ? remembered : undefined
+        const target = scrollToMessageId ?? (remembered === 'last' ? remembered : anchor?.id) ?? defaultTarget
         try {
             const direction = target === 'first' || target === 'last' ? target : 'around'
             const page = await request(direction, target, 50)
@@ -46,14 +56,53 @@
                 scrollContainer.scrollTop = scrollContainer.scrollHeight
             } else if (target !== 'first') {
                 const id = messages.find(message => message._id >= target)?._id ?? messages.at(-1)?._id
-                if (id) scrollContainer.querySelector(`[data-messageid="${CSS.escape(id)}"]`)?.scrollIntoView({block: 'center'})
+                const row = id ? scrollContainer.querySelector<HTMLElement>(`:scope > [data-messageid="${CSS.escape(id)}"]`) : null
+                if (row) {
+                    const top = row.getBoundingClientRect().top - scrollContainer.getBoundingClientRect().top
+                    const offset = anchor && anchor.id === id ? anchor.offset : (scrollContainer.clientHeight - row.offsetHeight) / 2
+                    scrollContainer.scrollTop += top - offset
+                }
             }
         } catch (error) {
-            if (mounted) failed = true
-            console.error(error)
+            if (mounted) {
+                failed = true
+                console.error(error)
+            }
         } finally {
-            if (mounted) loading = false
+            if (mounted) {
+                loading = false
+                rememberPosition()
+            }
         }
+    }
+
+    function rememberPosition() {
+        if (!initialized || !scrollContainer?.clientHeight || !messages.length) return
+        const { scrollTop, scrollHeight, clientHeight, children } = scrollContainer
+        if (!nextPage && scrollHeight - scrollTop - clientHeight <= 2) {
+            readingPositions.set(conversationId, 'last')
+            return
+        }
+
+        const top = scrollContainer.getBoundingClientRect().top
+        // The rows are in vertical order. Locate the first visible row without
+        // measuring every message on each scroll event.
+        let start = children.length - messages.length
+        let end = children.length
+        while (start < end) {
+            const middle = (start + end) >>> 1
+            if (children[middle].getBoundingClientRect().bottom <= top) start = middle + 1
+            else end = middle
+        }
+        const row = children[start] as HTMLElement | undefined
+        const id = row?.dataset.messageid
+        if (id) readingPositions.set(conversationId, { id, offset: row.getBoundingClientRect().top - top })
+    }
+
+    function onScroll() {
+        if (loading) return
+        rememberPosition()
+        void loadAtEdge()
     }
 
     async function loadAtEdge() {
@@ -79,19 +128,28 @@
             } else {
                 messages = [...messages, ...added]
                 nextPage = page.nextPage === cursor ? null : page.nextPage
+                await tick()
             }
         } catch (error) {
-            if (mounted) failed = true
-            console.error(error)
+            if (mounted) {
+                failed = true
+                console.error(error)
+            }
         } finally {
-            if (mounted) loading = false
+            if (mounted) {
+                loading = false
+                rememberPosition()
+            }
         }
     }
 
     onMount(() => {
         mounted = true
         initialize()
-        return () => { mounted = false }
+        return () => {
+            mounted = false
+            requests.abort()
+        }
     })
 </script>
 
@@ -99,7 +157,7 @@
     {@render emptySnippet()}
 {:else}
     <div class="wrapper">
-        <div class="scroll-container" onscroll={loadAtEdge} bind:this={scrollContainer} aria-busy={loading}>
+        <div class="scroll-container" onscroll={onScroll} bind:this={scrollContainer} aria-busy={loading}>
             {#if !prevPage && channelStartSnippet && messages.length}
                 {@render channelStartSnippet(messages[0])}
             {/if}

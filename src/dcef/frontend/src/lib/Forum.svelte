@@ -107,7 +107,7 @@
     })
 
     async function openPost(id: string) {
-        await guild.changeThreadId(id, archive.unread[id]?.message || 'first')
+        await guild.changeThreadId(id, archive.unread[id]?.message ?? null)
         layout.hideSidePanel()
         await guild.pushState()
     }

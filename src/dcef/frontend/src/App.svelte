@@ -145,7 +145,7 @@
             const index = channels.findIndex(c => c._id === guildState.channelId)
             const next = key === 'arrowdown' ? index + 1 : (index < 0 ? channels.length : index) - 1
             await guildState.changeThreadId(null, null)
-            await guildState.changeChannelId(channels[(next + channels.length) % channels.length]._id, 'last')
+            await guildState.changeChannelId(channels[(next + channels.length) % channels.length]._id, null)
             layoutState.hideSidePanel()
             await guildState.pushState()
             await tick()

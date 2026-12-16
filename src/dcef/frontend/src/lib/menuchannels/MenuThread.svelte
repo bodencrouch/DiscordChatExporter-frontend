@@ -14,10 +14,10 @@
     async function changeThread(guildId: string, channelId: string, threadId: string) {
         await guildState.changeGuildId(guildId)
         if (guildState.channelId !== channelId) {
-            await guildState.changeChannelId(channelId, "last")
+            await guildState.changeChannelId(channelId, null)
         }
         if (guildState.threadId !== threadId) {
-            await guildState.changeThreadId(threadId, archive.unread[threadId]?.message || "last")
+            await guildState.changeThreadId(threadId, archive.unread[threadId]?.message ?? null)
         }
         layoutState.hideSidePanel()
         await guildState.pushState()

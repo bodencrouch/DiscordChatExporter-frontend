@@ -25,7 +25,7 @@
 
     async function toggle() {
         if (guildState.channelId !== channel._id) {
-            await guildState.changeChannelId(channel._id, archive.unread[channel._id]?.message || 'last')
+            await guildState.changeChannelId(channel._id, archive.unread[channel._id]?.message ?? null)
         } else if (guildState.threadId) {
             await guildState.changeThreadId(null, null)
         }

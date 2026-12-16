@@ -18,9 +18,11 @@ export async function openArchiveDestination(item: { guild: string | null; chann
         return
     }
     const thread = parent._id !== item.channel
-    const cursor = item.id || archive.unread[item.channel]?.message || 'last'
+    const cursor = item.id ?? archive.unread[item.channel]?.message ?? null
     await guild.changeThreadId(null, null)
-    await guild.changeChannelId(parent._id, thread ? 'last' : cursor)
+    if (!thread || guild.channelId !== parent._id) {
+        await guild.changeChannelId(parent._id, thread ? null : cursor)
+    }
     if (thread) await guild.changeThreadId(item.channel, cursor)
     layout.hideSidePanel()
     await guild.pushState()

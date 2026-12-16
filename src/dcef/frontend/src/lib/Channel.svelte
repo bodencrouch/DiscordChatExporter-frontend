@@ -20,8 +20,8 @@
     let apiChannelId = $derived(guildState.channelId)
 
 
-    async function fetchMessagesWrapper(direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit: number) {
-        return fetchMessages(apiGuildId, apiChannelId, direction, messageId, limit)
+    async function fetchMessagesWrapper(direction: "before" | "after" | "around" | "first" | "last", messageId: string | null, limit: number, signal: AbortSignal) {
+        return fetchMessages(apiGuildId, apiChannelId, direction, messageId, limit, { signal })
     }
 </script>
 
@@ -61,10 +61,11 @@
         {#if guildState.channel?.type === 'GuildForum'}
             {#key apiChannelId}<Forum forum={guildState.channel} posts={guildState.channel.threads} />{/key}
         {:else if apiChannelId}
-            <!-- TODO: support change of selectedMessageId without rerender -->
-            {#key guildState.channelMessageId}
+
+            {#key guildState.channelMessageRevision}
                 {#key apiChannelId}
                     <InfiniteScroll3
+                        conversationId={apiChannelId}
                         emptySnippet={empty}
                         fetchMessages={fetchMessagesWrapper}
                         scrollToMessageId={guildState.channelMessageId}

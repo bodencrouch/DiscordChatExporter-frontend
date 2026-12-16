@@ -54,7 +54,7 @@ export async function jumpToMessage(message: Message) {
     await guild.changeGuildId(message.guildId)
     if (isThread(message.channelId)) {
         const parent = guild.categories.flatMap(c => c.channels).find(c => c.threads.some(t => t._id === message.channelId))
-        if (parent && guild.channelId !== parent._id) await guild.changeChannelId(parent._id, 'last')
+        if (parent && guild.channelId !== parent._id) await guild.changeChannelId(parent._id, null)
     } else {
         await guild.changeThreadId(null, null)
     }
