@@ -4,7 +4,6 @@ const searchState = getSearchState();
 
 let mobilesidepanelshown = $state(false);
 let threadshown = $state(false);
-let searchshown = $derived(!searchState.searchManuallyHidden && searchState.canBeVisible && !threadshown);
 let settingsshown = $state(false);
 let debuglayout = $state(false);
 let settingssidemenushown = $state(true);
@@ -12,6 +11,8 @@ let settingssidemenushown = $state(true);
 let windowWidth = $state(window.innerWidth);
 let windowHeight = $state(window.innerHeight);
 let mobile = $derived(windowWidth < 800);
+let mobileSearchOpen = $derived(mobile && !searchState.searchManuallyHidden);
+let searchshown = $derived(!searchState.searchManuallyHidden && searchState.canBeVisible && (!threadshown || mobile));
 
 let channelpinnedshown = $state(false);
 let threadpinnedshown = $state(false);
@@ -135,6 +136,9 @@ export function getLayoutState() {
         },
         get mobile() {
             return mobile;
+        },
+        get mobileSearchOpen() {
+            return mobileSearchOpen;
         },
         get windowWidth() {
             return windowWidth;

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { tick } from 'svelte'
     import { channelMenu } from "./menuchannels/channelMenu"
     import UnreadBar from './UnreadBar.svelte'
     import UnreadDivider from './UnreadDivider.svelte'
@@ -16,6 +17,7 @@
     import ChannelIcon from "./menuchannels/ChannelIcon.svelte";
     import ChannelStart from "./message/ChannelStart.svelte";
     import Message from "./message/Message.svelte";
+    import { getSearchState } from './search/searchState.svelte'
 
     function destroyThreadView() {
         guildState.changeThreadId(null, null)
@@ -24,6 +26,7 @@
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
+    const search = getSearchState()
     let pinButton = $state<HTMLButtonElement>()
     function closePins() {
         layoutState.hideThreadPinned()
@@ -32,6 +35,17 @@
 
     let apiGuildId = $derived(guildState.guildId ? guildState.guildId : "000000000000000000000000")
     let apiThreadId = $derived(guildState.threadId)
+
+    async function searchThread() {
+        if (!apiThreadId) return
+        layoutState.hideThreadPinned()
+        layoutState.hideSidePanel()
+        search.clearSearch(false)
+        search.setSearchPrompt('in_id:' + BigInt(apiThreadId) + ' ')
+        search.showSearch()
+        await tick()
+        document.querySelector<HTMLInputElement>('.searchbar input')?.focus()
+    }
 
     export async function fetchMessagesWrapper(direction: "before" | "after" | "around" | "first" | "last", messageId: string | null, limit: number, signal: AbortSignal) {
         return fetchMessages(apiGuildId, apiThreadId, direction, messageId, limit, { signal })
@@ -93,6 +107,11 @@
             {/if}
         </div>
         <InboxButton />
+        {#if layoutState.mobile && guildState.thread}
+            <button type="button" class="thread-search" aria-label="Search thread" onclick={searchThread}>
+                <Icon name="other/magnifying-glass" width={20} />
+            </button>
+        {/if}
         <button aria-label="Close thread" onclick={destroyThreadView} style="cursor:pointer; display: grid; place-items: center;">
             <Icon name="modal/x" width={24} />
         </button>
@@ -124,6 +143,8 @@
 </div>
 
 <style>
+    .thread-search { color: #b5bac1; padding: 4px; border-radius: 5px; display: grid; place-items: center; cursor: pointer; }
+    .thread-search:hover { background: var(--hover); color: white; }
     .hamburger-icon {
         cursor: pointer;
         color: #b5bac1;

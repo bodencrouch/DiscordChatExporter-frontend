@@ -223,6 +223,7 @@ export function getGuildState() {
 
 		if (threadId !== newThreadId) {
 			layoutState.hideThreadPinned()
+			if (newThreadId && layoutState.mobile) searchState.hideSearch()
 		}
 		threadId = newThreadId;
 

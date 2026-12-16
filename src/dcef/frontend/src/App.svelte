@@ -105,10 +105,7 @@
         } else if (mod && key === 'f' && !event.shiftKey) {
             event.preventDefault()
             layoutState.hideSidePanel()
-            if (layoutState.mobile) {
-                await guildState.changeThreadId(null, null)
-                search.showSearch()
-            }
+            if (layoutState.mobile) search.showSearch()
             await tick()
             const input = document.querySelector<HTMLInputElement>('.searchinput-wrapper input')
             input?.focus()
@@ -142,7 +139,13 @@
             else if (layoutState.channelpinnedshown) layoutState.hideChannelPinned()
             else if (archive.members && !layoutState.threadshown && !layoutState.searchshown) archive.members = false
             else if (layoutState.mobile && layoutState.mobilesidepanelshown) layoutState.hideSidePanel()
-            else if (layoutState.threadshown) {
+            else if (layoutState.mobileSearchOpen) {
+                search.hideSearch()
+                if (layoutState.threadshown) {
+                    await tick()
+                    document.querySelector<HTMLButtonElement>('.thread-search')?.focus({ preventScroll: true })
+                }
+            } else if (layoutState.threadshown) {
                 await guildState.changeThreadId(null, null)
                 await guildState.pushState()
             } else if (layoutState.searchshown || layoutState.mobile) search.hideSearch()
@@ -222,10 +225,11 @@
     class:searchshown={layoutState.searchshown} class:searchhidden={!layoutState.searchshown}
     class:mobilesidepanelshown={layoutState.mobilesidepanelshown} class:mobilesidepanelhidden={!layoutState.mobilesidepanelshown}
     class:threadshown={layoutState.threadshown} class:threadhidden={!layoutState.threadshown}
+    class:mobilesearchopen={layoutState.mobileSearchOpen}
     >
       <div data-keyboard-section class="guilds" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><Guilds /></div>
       <div data-keyboard-section class="channels" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><MenuCategories /></div>
-      <div class="header-main" inert={layoutState.mobile && layoutState.threadshown}><HeaderMain /></div>
+      <div class="header-main" inert={layoutState.mobile && layoutState.threadshown && !layoutState.mobileSearchOpen}><HeaderMain /></div>
       <div data-keyboard-section class="channel" inert={layoutState.mobile && (layoutState.threadshown || layoutState.mobilesidepanelshown || layoutState.searchshown)}>
         <Channel />
         {#if archive.members && !layoutState.searchshown && !layoutState.threadshown}
@@ -362,9 +366,11 @@
 
   /* hide hidden elements */
   main.mobile.threadhidden .thread,
+  main.mobile.mobilesearchopen.threadshown > .thread,
   main.mobile.searchhidden .search-results {
     display: none;
   }
+  main.mobile.mobilesearchopen.threadshown > .channel { visibility: hidden; }
 
 
   /* animate side panel */

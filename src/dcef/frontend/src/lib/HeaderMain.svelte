@@ -25,7 +25,7 @@
 
 
 
-    let showSearchBar = $derived(!searchState.searchManuallyHidden && layoutState.mobile)
+    let showSearchBar = $derived(layoutState.mobileSearchOpen)
     const topicChannels = $derived(guildState.categories.flatMap(category => category.channels.flatMap(channel => [channel, ...channel.threads])))
 
 
@@ -36,8 +36,12 @@
         document.querySelector<HTMLInputElement>('.searchinput-wrapper input')?.focus()
     }
 
-    function hideSearch() {
+    async function hideSearch() {
         searchState.hideSearch()
+        if (layoutState.threadshown) {
+            await tick()
+            document.querySelector<HTMLButtonElement>('.thread-search')?.focus({ preventScroll: true })
+        }
     }
 </script>
 
