@@ -1,10 +1,11 @@
 <script lang="ts">
-    import { checkUrl, humanFileSize } from "../../js/helpers";
+    import { checkUrl, humanFileSize, isSpoilerAttachment } from "../../js/helpers";
     import type { Asset } from "../../js/interfaces";
     import MessageAttachmentTxt from "./MessageAttachmentTxt.svelte";
     import AudioPlayer from "../audioplayer/AudioPlayer.svelte";
     import MessageTiledImages from "./MessageTiledImages.svelte";
     import Icon from "../icons/Icon.svelte";
+    import MediaSpoiler from "./MediaSpoiler.svelte";
     import MessageVideo from "./MessageVideo.svelte";
 
 	interface MyProps {
@@ -27,47 +28,50 @@
 
 <!-- unknown because attachment name can be extensionless -->
 <div class="attachment-container">
-	{#each otherAttachments as attachment}
+	{#each otherAttachments as attachment, index (`${attachment._id}:${index}`)}
 		{@const attachmentExtension: string = attachment?.filenameWithoutHash.toLowerCase().split('.').pop() ?? 'invalid-fileextension'}
-		{#if attachment.type == 'video'}
-			<MessageVideo attachment={attachment} />
-		{:else if ['txt'].includes(attachmentExtension)}
-			<MessageAttachmentTxt attachment={attachment} />
-		{:else}
-			<div class="attachment-wrapper">
-				<div class="attachment" style="width: 100%;">
-					{#if ['pdf'].includes(attachmentExtension)}
-						<Icon name="filetype/pdf" width={24} height={32} />
-					{:else if ['zip', 'rar', '7z'].includes(attachmentExtension)}
-						<Icon name="filetype/archive" width={24} height={32} />
-					{:else if ['xls', 'xlsx', 'ods'].includes(attachmentExtension)}
-						<Icon name="filetype/spreadsheet" width={24} height={32} />
-					{:else if ['ppt', 'pptx', 'doc', 'docx'].includes(attachmentExtension)}
-						<Icon name="filetype/document" width={24} height={32} />
-					{:else if audioExtensions.includes(attachmentExtension)}
-						<Icon name="filetype/audio" width={24} height={32} />
-					{:else}
-						<Icon name="filetype/unknown" width={24} height={32} />
+        <MediaSpoiler spoiler={isSpoilerAttachment(attachment)} label="Reveal spoiler attachment"
+            aspectRatio={attachment.type === 'video' && attachment.width && attachment.height ? attachment.width / attachment.height : undefined}>
+			{#if attachment.type == 'video'}
+				<MessageVideo attachment={attachment} />
+			{:else if ['txt'].includes(attachmentExtension)}
+				<MessageAttachmentTxt attachment={attachment} />
+			{:else}
+				<div class="attachment-wrapper">
+					<div class="attachment" style="width: 100%;">
+						{#if ['pdf'].includes(attachmentExtension)}
+							<Icon name="filetype/pdf" width={24} height={32} />
+						{:else if ['zip', 'rar', '7z'].includes(attachmentExtension)}
+							<Icon name="filetype/archive" width={24} height={32} />
+						{:else if ['xls', 'xlsx', 'ods'].includes(attachmentExtension)}
+							<Icon name="filetype/spreadsheet" width={24} height={32} />
+						{:else if ['ppt', 'pptx', 'doc', 'docx'].includes(attachmentExtension)}
+							<Icon name="filetype/document" width={24} height={32} />
+						{:else if audioExtensions.includes(attachmentExtension)}
+							<Icon name="filetype/audio" width={24} height={32} />
+						{:else}
+							<Icon name="filetype/unknown" width={24} height={32} />
+						{/if}
+
+						<div>
+							<a class="attachment-filename" href={checkUrl(attachment)} target="_blank" rel="noreferrer">{attachment.filenameWithoutHash}</a>
+							<div class="attachment-filesize">{humanFileSize(attachment.sizeBytes, 2)}</div>
+						</div>
+					</div>
+					{#if audioExtensions.includes(attachmentExtension)}
+						<div style="width: 100%;padding: 0 15px 15px 15px; margin-top: -5px;">
+							<AudioPlayer
+								src="{checkUrl(attachment)}"
+							></AudioPlayer>
+						</div>
 					{/if}
 
-					<div>
-						<a class="attachment-filename" href={checkUrl(attachment)} target="_blank" rel="noreferrer">{attachment.filenameWithoutHash}</a>
-						<div class="attachment-filesize">{humanFileSize(attachment.sizeBytes, 2)}</div>
-					</div>
+					<a class="download-attachment" href={checkUrl(attachment)} target="_blank" rel="noreferrer">
+						<Icon name="other/download" width={20}/>
+					</a>
 				</div>
-				{#if audioExtensions.includes(attachmentExtension)}
-					<div style="width: 100%;padding: 0 15px 15px 15px; margin-top: -5px;">
-						<AudioPlayer
-							src="{checkUrl(attachment)}"
-						></AudioPlayer>
-					</div>
-				{/if}
-
-				<a class="download-attachment" href={checkUrl(attachment)} target="_blank" rel="noreferrer">
-					<Icon name="other/download" width={20}/>
-				</a>
-			</div>
-		{/if}
+			{/if}
+        </MediaSpoiler>
 	{/each}
 </div>
 

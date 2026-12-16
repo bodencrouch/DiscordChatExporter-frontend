@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { online } from "../../js/stores/settingsStore.svelte";
+    import { hideSpoilers, online } from "../../js/stores/settingsStore.svelte";
     import type { Channel, Emoji, Role } from "../../js/interfaces";
     import { parseMarkdown } from "../../js/markdownParser";
 
@@ -8,6 +8,17 @@
     export let mentions: any[] = []
     export let roles: Role[] = []
     export let channels: Channel[] = []
+
+    function revealSpoiler(event: MouseEvent) {
+        if (!(event.target instanceof HTMLButtonElement) || !event.target.hasAttribute('data-reveal-spoiler')) return
+        const spoiler = event.target.parentElement
+        const content = event.target.nextElementSibling
+        if (!(content instanceof HTMLTemplateElement) || !spoiler) return
+        event.stopPropagation()
+        content.replaceWith(content.content)
+        spoiler.focus()
+        event.target.remove()
+    }
 
     function onlyEmoji(value: string) {
         const parts = value.trim().split(/\s+/)
@@ -22,14 +33,28 @@
         roles,
         channels,
         onlyOffline: !$online,
+        hideSpoilers: $hideSpoilers,
     }).html
 </script>
 
 
-<span class:onlyemojis={bigEmojis} class:smallemojis={!bigEmojis} class="message-markdown">{@html processedHtml}</span>
+<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+<span class:onlyemojis={bigEmojis} class:smallemojis={!bigEmojis} class="message-markdown" on:click={revealSpoiler}>{@html processedHtml}</span>
 
 
 <style>
+    :global(.text-spoiler) {
+        background: #ffffff15;
+        border-radius: 4px;
+    }
+    :global(.text-spoiler > button) {
+        border: 1px solid var(--edge);
+        border-radius: 4px;
+        padding: 0 6px;
+        background: var(--sidebar);
+        color: inherit;
+        cursor: pointer;
+    }
     :global(.message-markdown) {
         overflow-wrap: break-word;
         word-wrap: break-word;

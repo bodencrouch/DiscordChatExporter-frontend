@@ -1,6 +1,7 @@
 <script lang="ts">
-    import { checkUrl } from '../../js/helpers';
+    import { checkUrl, isSpoilerAttachment } from '../../js/helpers';
     import type { Asset } from '../../js/interfaces';
+    import MediaSpoiler from '../message/MediaSpoiler.svelte';
     import { getImagegalleryState } from './imagegalleryState.svelte';
     interface MyProps {
         assets?: Asset[] | null;
@@ -9,70 +10,62 @@
 		class?: string;
 		alt?: string;
 		clickable?: boolean;
-		forceSpoiler?: boolean | null;
 		onerror?: (event: Event) => void;
     }
-    let { assets = null, asset, inline = false, class: divclass = "", alt = "", clickable = true, forceSpoiler = null, onerror = undefined, ...otherProps}: MyProps = $props();
-	let manualSpoilerHidden = $state(false)
-	let isBlurred = $derived.by(()=> {
-		if (manualSpoilerHidden) {
-			return false
-		}
-		if (forceSpoiler !== null) {
-			return forceSpoiler
-		}
-		if (asset?.filenameWithoutHash?.startsWith('SPOILER')) {
-			return true
-		}
-		return false
-	});
+    let { assets = null, asset, inline = false, class: divclass = "", alt = "", clickable = true, onerror = undefined, ...otherProps}: MyProps = $props();
+    let isSpoiler = $derived(isSpoilerAttachment(asset))
 
-	function viewGallery() {
-		if (isBlurred) {
-			manualSpoilerHidden = true
-		}
-		else {
-			if (assets) {
-				imagegalleryState.showMultipleAssets(assets, asset)
-			}
-			else {
-				imagegalleryState.showSingleAsset(asset)
-			}
-		}
-	}
+    function viewGallery() {
+        if (assets) imagegalleryState.showMultipleAssets(assets, asset)
+        else imagegalleryState.showSingleAsset(asset)
+    }
     const imagegalleryState = getImagegalleryState();
 </script>
 
 
-<div class="spoiler-wrapper {divclass}" onclick={clickable ? viewGallery : undefined} class:clickable={clickable}>
-	<img
-		class:media-spoiler={isBlurred}
-		src={checkUrl(asset)}
-		width="{asset?.width ?? undefined}"
-		height="{asset?.height ?? undefined}"
-		{alt}
-		{...otherProps}
-		onerror={onerror}
-	/>
+
+{#snippet image()}
+    <img src={checkUrl(asset)} width={asset?.width ?? undefined} height={asset?.height ?? undefined}
+        {alt} {...otherProps} onerror={onerror} />
+{/snippet}
+
+<div class="image-wrapper {divclass}">
+    {#key asset?._id ?? asset?.path}
+        <MediaSpoiler spoiler={isSpoiler} label="Reveal spoiler image"
+            aspectRatio={asset?.width && asset.height ? asset.width / asset.height : undefined}>
+            {#if clickable}
+                <button type="button" aria-label={alt || 'Open image'} onclick={viewGallery}>
+                    {@render image()}
+                </button>
+            {:else}
+                {@render image()}
+            {/if}
+        </MediaSpoiler>
+    {/key}
 </div>
 
-
 <style>
-	.clickable {
-		cursor: pointer;
-	}
-	.spoiler-wrapper {
-		overflow: hidden;
-		img.media-spoiler {
-			filter: blur(100px);
-			cursor: pointer;
-		}
+    .image-wrapper {
+        overflow: hidden;
+    }
 
-		img {
-			width: 100%;
-			height: 100%;
-			object-fit: cover;
-		}
-	}
+    button {
+        background: transparent;
+        border: 0;
+        cursor: pointer;
+        display: block;
+        width: 100%;
+        height: 100%;
+        padding: 0;
+    }
 
+    button:focus-visible {
+        outline-offset: -3px;
+    }
+
+    img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
 </style>

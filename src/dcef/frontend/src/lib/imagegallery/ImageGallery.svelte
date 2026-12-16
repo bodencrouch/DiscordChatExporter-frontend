@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { checkUrl } from '../../js/helpers';
+    import { checkUrl, isSpoilerAttachment } from '../../js/helpers';
+    import MediaSpoiler from '../message/MediaSpoiler.svelte';
     import Icon from '../icons/Icon.svelte';
     import { getImagegalleryState } from './imagegalleryState.svelte';
 
@@ -12,19 +13,25 @@
 {#if imagegalleryState.isGalleryShown}
 	<div class="gallery-wrapper" on:click={imagegalleryState.closeGallery}>
         {#if imagegalleryState.assetsCount > 1}
-            <button class="prevbtn" on:click|stopPropagation={imagegalleryState.previousAsset}>
+            <button class="prevbtn" aria-label="Previous image" on:click|stopPropagation={imagegalleryState.previousAsset}>
                 <Icon name="modal/arrowUp" width={26} />
             </button>
-            <button class="nextbtn" on:click|stopPropagation={imagegalleryState.nextAsset}>
+            <button class="nextbtn" aria-label="Next image" on:click|stopPropagation={imagegalleryState.nextAsset}>
                 <Icon name="modal/arrowUp" width={26} />
             </button>
         {/if}
-		<button class="closebtn" on:click={imagegalleryState.closeGallery}>&times;</button>
+		<button class="closebtn" aria-label="Close image gallery" on:click={imagegalleryState.closeGallery}>&times;</button>
 		<div class="imgbox" on:click|stopPropagation>
-			<img src={checkUrl(shownAsset)} width={shownAsset?.width ?? undefined} height={shownAsset?.height ?? undefined}>
-			<div class="open-original">
-				<a href={checkUrl(shownAsset)} target="_blank">Open in Browser</a>
-			</div>
+            {#key shownAsset?._id}
+                <MediaSpoiler spoiler={!imagegalleryState.isInitialAsset && isSpoilerAttachment(shownAsset)}
+                    label="Reveal spoiler image" aspectRatio={shownAsset?.width && shownAsset.height ? shownAsset.width / shownAsset.height : 1}>
+                    <img src={checkUrl(shownAsset)} alt={shownAsset?.filenameWithoutHash ?? 'Archived image'}
+                        width={shownAsset?.width ?? undefined} height={shownAsset?.height ?? undefined}>
+                    <div class="open-original">
+                        <a href={checkUrl(shownAsset)} target="_blank" rel="noopener noreferrer">Open in Browser</a>
+                    </div>
+                </MediaSpoiler>
+            {/key}
 		</div>
 	</div>
 {/if}

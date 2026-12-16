@@ -169,29 +169,24 @@
     import Settings from "./lib/settings/Settings.svelte";
     import ContextMenu from "./lib/components/menu/ContextMenu.svelte";
     import { onMount } from "svelte";
-    import { font, hideSpoilers, theme } from './js/stores/settingsStore.svelte';
+    import { font, theme } from './js/stores/settingsStore.svelte';
     import { getGuildState } from './js/stores/guildState.svelte';
     import { getLayoutState } from './js/stores/layoutState.svelte';
     import ViewUser from './lib/viewuser/ViewUser.svelte';
     import ImageGallery from './lib/imagegallery/ImageGallery.svelte';
 
     onMount(() => {
-      const unsubscribe1 = theme.subscribe(value => {
+      const unsubscribeTheme = theme.subscribe(value => {
         document.documentElement.setAttribute('data-theme', value);
       });
 
-      const unsubscribe2 = hideSpoilers.subscribe(value => {
-        document.documentElement.setAttribute('data-hidespoilers', String(value));
-      });
-
-      const unsubscribe3 = font.subscribe(value => {
+      const unsubscribeFont = font.subscribe(value => {
         document.documentElement.setAttribute('data-font', value);
       });
 
       return () => {
-        unsubscribe1()
-        unsubscribe2()
-        unsubscribe3()
+        unsubscribeTheme()
+        unsubscribeFont()
       }
     })
 

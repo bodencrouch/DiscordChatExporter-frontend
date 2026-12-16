@@ -1,6 +1,7 @@
 <script lang="ts">
-    import { archiveHref, checkUrl } from "../../js/helpers";
+    import { archiveHref, checkUrl, isSpoilerAttachment } from "../../js/helpers";
     import type { Embed } from "../../js/interfaces";
+    import MediaSpoiler from "./MediaSpoiler.svelte";
     import MessageMarkdown from "./MessageMarkdown.svelte";
     import { renderTimestamp } from "../../js/time";
     import MessageTiledImages from "./MessageTiledImages.svelte";
@@ -96,6 +97,8 @@
     }
 </script>
 
+<MediaSpoiler spoiler={!!messageState?.messageContentLinkIsSpoilered || isSpoilerAttachment(embed.video)}
+    label="Reveal spoiler embed">
 <div class="main-wrapper">
     {#if tenorId}
         {#if embed.hasOwnProperty('video')}
@@ -166,7 +169,7 @@
                             {#if thumbnailFailedToLoad}
                                 <Icon name="placeholder/poop" width={smallThumbnail ? 80 : 200} height={smallThumbnail ? 42 : 104} />
                             {:else}
-                                <Image asset={embed.thumbnail} onerror={onThumbnailError} forceSpoiler={messageState?.messageContentLinkIsSpoilered ?? false} class="global-embedthumb" />
+                                <Image asset={embed.thumbnail} onerror={onThumbnailError} class="global-embedthumb" />
                                 {#if embed.video}
                                     <div class="pill">
                                         {#if twitchClipId || youtubeId}
@@ -229,6 +232,7 @@
         </div>
     {/if}
 </div>
+</MediaSpoiler>
 
 <style>
     .youtube-video-container {

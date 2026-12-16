@@ -8,7 +8,6 @@
     import { MessageType } from "./messageEnums";
     import { snowflakeToDate } from "../../js/time";
     import MessageAutoModerationAction from "./MessageAutoModerationAction.svelte";
-    import MesssageSpoilerHandler from "../MesssageSpoilerHandler.svelte";
     import { getLayoutState } from "../../js/stores/layoutState.svelte";
 
     interface MyProps {
@@ -170,7 +169,7 @@
 </script>
 
 
-<MesssageSpoilerHandler>
+<div>
 
     <div data-context data-keyboard-item tabindex="0" role="group" oncontextmenu={e => onMessageRightClick(e, message)} class="message" class:mentioned={!!$currentUserId && message.mentions?.some(user => user._id === $currentUserId)} class:jumpable={showJump} class:notgrouped={!messageState.shouldMerge} data-id={message._id} data-message-text={messageCopyText(message)} class:ismobile={layoutState.mobile}>
         {#if !showJump}<MessageActions {message} />{/if}
@@ -187,7 +186,7 @@
             <button class="debug-btn" type="button" onclick={printMessageToConsole}>Print message object to devtools (F12)</button>
         {/if}
     </div>
-</MesssageSpoilerHandler>
+</div>
 
 <style>
     .message {

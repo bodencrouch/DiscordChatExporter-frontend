@@ -5,6 +5,7 @@ let assets: Asset[] = $state([]);
 let shownAssetIndex: number = $state(0);
 let assetsCount: number = $derived(assets.length);
 let shownAsset: Asset | null = $state(null);
+let initialAsset: Asset | null = $state(null);
 
 export function getImagegalleryState() {
 
@@ -30,6 +31,7 @@ export function getImagegalleryState() {
             return;
         }
         assets = newAssets;
+        initialAsset = assetToShow;
         shownAssetIndex = assets.findIndex((asset) => asset._id === assetToShow._id);
         _updateShownAsset();
         isGalleryShown = true;
@@ -58,6 +60,9 @@ export function getImagegalleryState() {
         },
         get shownAsset() {
             return shownAsset;
+        },
+        get isInitialAsset() {
+            return shownAsset?._id === initialAsset?._id;
         },
         get assetsCount() {
             return assetsCount;

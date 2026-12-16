@@ -1,4 +1,4 @@
-import type { Message } from "./interfaces";
+import type { Asset, Message } from "./interfaces";
 import { snowflakeToDate } from "./time";
 
 export function archiveLink(guildId: string | null, channelId?: string, messageId?: string) {
@@ -37,6 +37,10 @@ export function isDiscordUrl(value: unknown) {
 export function archiveHref(value: string | null | undefined) {
     if (!value) return undefined
     return importedConversationLink(value) ?? (isDiscordUrl(value) ? undefined : value)
+}
+
+export function isSpoilerAttachment(asset: Pick<Asset, 'filenameWithoutHash'> | null | undefined) {
+    return asset?.filenameWithoutHash?.startsWith('SPOILER_') ?? false
 }
 
 export function checkUrl(asset: unknown): string {

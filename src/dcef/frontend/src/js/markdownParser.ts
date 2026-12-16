@@ -346,20 +346,17 @@ const newEmoji: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
 // text spoiler
 // ||spoiler||
 
-const textSpoiler = {
-  order: SimpleMarkdown.defaultRules.text.order - 0.2,
-  match: function(source, state, lookbehind) {
-      return /^\|\|(.+?)\|\|/.exec(source);
-  },
-  parse: function(capture, recurseParse, state) {
-      return {
-          type: 'twemoji',
-          content: capture[1],
-      };
-  },
-  html: function(node, recurseOutput, state) {
-      return `<span class="twemoji">${node.content}</span>`;
-  },
+const textSpoiler: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
+    order: SimpleMarkdown.defaultRules.text.order - 0.2,
+    match: source => /^\|\|((?:\\[\s\S]|(?!\|\|)[^\\])+?)\|\|/.exec(source),
+    parse: (capture, parse, state) => ({
+        content: parse(capture[1], { ...state, inline: true }),
+    }),
+    html(node, output, state) {
+        const content = output(node.content, state)
+        if (!state.hideSpoilers) return `<span class="text-spoiler">${content}</span>`
+        return `<span class="text-spoiler" tabindex="-1"><button type="button" data-reveal-spoiler aria-label="Reveal spoiler">Spoiler</button><template>${content}</template></span>`
+    },
 }
 
 
@@ -531,6 +528,6 @@ export function parseMarkdown(input: string, state: any) {
     let tree = parse(input, state);
     return {
         tree: tree,
-        html: htmlOutput(tree)
+        html: htmlOutput(tree, state)
     }
 }
