@@ -12,6 +12,7 @@ from ..common.cursor_pagination import cursor_pagination
 from ..common.enrich_messages import enrich_messages_with_referenced, filter_mentioned_users
 from ..common.media_query import media_kind_conditions
 from ..common.component_query import component_file_conditions, component_link_conditions
+from ..common.pin_query import pin_condition
 
 
 from ..common.Database import Database
@@ -43,12 +44,10 @@ def get_archive_pins(request: ArchivePinsRequest):
 	"""Page through archived pins with the browser's local changes applied."""
 	guild_id = pad_id(request.guild_id)
 	collection = Database.get_guild_collection(guild_id, "messages")
-	included = [pad_id(id) for id, value in request.overrides.items() if value and re.fullmatch(r"\d{1,24}", id)]
-	excluded = [pad_id(id) for id, value in request.overrides.items() if not value and re.fullmatch(r"\d{1,24}", id)]
 	query = {
 		"channelId": pad_id(request.channel_id),
 		"author._id": {"$nin": Database.get_denylisted_user_ids()},
-		"$or": [{"isPinned": True, "_id": {"$nin": excluded}}, {"_id": {"$in": included}}],
+		**pin_condition(True, {request.channel_id: request.overrides}),
 	}
 	return cursor_pagination(collection, query, request.before or "9" * 24, limit=20, guild_id=guild_id)
 

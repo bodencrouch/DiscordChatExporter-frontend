@@ -1,5 +1,6 @@
 import { buildChannelGroups, directMessagesId } from '../channelGroups'
 import type { Category, Channel, ConversationDestination, Guild, Message } from "../interfaces";
+import type { PinsByChannel } from './pins.svelte'
 
 export async function fetchConversations(signal: AbortSignal): Promise<ConversationDestination[]> {
     const response = await fetch('/api/conversations', { signal });
@@ -51,21 +52,32 @@ export async function fetchArchivePins(guildId: string | null, channelId: string
     return response.json()
 }
 
+function requestSearch(path: string, params: URLSearchParams, signal: AbortSignal, overrides?: PinsByChannel) {
+    if (!overrides) return fetch(path + '?' + params, {signal})
+    return fetch(path, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({...Object.fromEntries(params), overrides}),
+        signal,
+    })
+}
+
 export async function fetchSearch(guildId: string, prompt: string,
-    direction: "before" | "after", cursor: string, limit: number, signal: AbortSignal, relevance = false): Promise<SearchPage> {
+    direction: "before" | "after", cursor: string, limit: number, signal: AbortSignal,
+    {relevance = false, overrides}: {relevance?: boolean; overrides?: PinsByChannel} = {}): Promise<SearchPage> {
     const params = new URLSearchParams({ guild_id: guildId, prompt, limit: String(limit) })
     if (relevance) params.set("relevance", "true")
     params.set(direction === "before" ? "prev_page_cursor" : "next_page_cursor", cursor)
-    const response = await fetch("/api/guild/search?" + params, { signal })
+    const response = await requestSearch('/api/guild/search', params, signal, overrides)
     if (!response.ok) throw new Error(`Search request failed (${response.status})`)
     const page = await response.json()
     if (!Array.isArray(page?.messages)) throw new Error("Invalid search results")
     return page
 }
 
-export async function fetchSearchCount(guildId: string, prompt: string, signal: AbortSignal): Promise<number> {
+export async function fetchSearchCount(guildId: string, prompt: string, signal: AbortSignal, overrides?: PinsByChannel): Promise<number> {
     const params = new URLSearchParams({ guild_id: guildId, prompt })
-    const response = await fetch("/api/guild/search/count?" + params, { signal })
+    const response = await requestSearch('/api/guild/search/count', params, signal, overrides)
     if (!response.ok) throw new Error(`Search count request failed (${response.status})`)
     const count = await response.json()
     if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid search count")

@@ -2,10 +2,11 @@ import type { Message } from '../interfaces'
 import { notify } from './archive.svelte'
 
 type PinOverrides = Record<string, boolean>
+export type PinsByChannel = Record<string, PinOverrides>
 const key = 'dcef.pinOverrides.v1'
 const validId = (id: string) => /^\d{1,24}$/.test(id) && !/^0+$/.test(id)
 
-function read(): Record<string, PinOverrides> {
+function read(): PinsByChannel {
     try {
         const stored = JSON.parse(localStorage.getItem(key) ?? '{}')
         return Object.fromEntries(Object.entries(stored ?? {}).flatMap(([channel, entries]) =>
@@ -21,6 +22,14 @@ let pins = $state(read())
 
 export function pinOverrides(channel: string) {
     return pins[channel]
+}
+
+export function pinOverridesFor(channels: string[]): PinsByChannel | undefined {
+    const entries = channels.flatMap(channel => {
+        const changes = pinOverrides(channel)
+        return changes && Object.keys(changes).length ? [[channel, changes] as const] : []
+    })
+    return entries.length ? Object.fromEntries(entries) : undefined
 }
 
 export function messageIsPinned(message: Message) {

@@ -5,6 +5,7 @@
     import { channelMenu } from '../menuchannels/channelMenu'
     import { isDateDifferent } from '../../js/helpers';
     import { fetchSearch, fetchSearchCount } from '../../js/stores/api';
+    import { pinOverridesFor } from '../../js/stores/pins.svelte'
     import { findChannel, findThread, getGuildState } from '../../js/stores/guildState.svelte';
     import { getLayoutState } from '../../js/stores/layoutState.svelte';
     import DateSeparator from '../DateSeparator.svelte';
@@ -43,6 +44,10 @@
     }
     const filters = $derived(searchFilters(searchState.submittedSearchPrompt).filter(filter =>
         Object.hasOwn(filterNames, filter.key)))
+    const pinChanges = $derived(filters.some(filter => filter.key === 'pinned')
+        ? pinOverridesFor(guildState.categories.flatMap(category =>
+            category.channels.flatMap(channel => [channel._id, ...channel.threads.map(thread => thread._id)])))
+        : undefined)
     const filterKeys = new Set([...Object.keys(filterNames), 'limit'])
     setContext(searchHighlightContext, toStore(() => searchHighlightPattern(searchState.submittedSearchPrompt, filterKeys)))
 
@@ -64,7 +69,7 @@
         else document.querySelector<HTMLInputElement>('.searchinput-wrapper input')?.focus()
     }
 
-    async function loadPage(step: number, guildId = apiGuildId, prompt = searchState.submittedSearchPrompt, order = sort) {
+    async function loadPage(step: number, guildId = apiGuildId, prompt = searchState.submittedSearchPrompt, order = sort, overrides = pinChanges) {
         const newest = order === 'newest'
         const direction = (step < 0 ? !newest : newest) ? 'before' : 'after'
         const cursor = step === 0 ? (newest ? '999999999999999999999999' : '0')
@@ -78,7 +83,7 @@
         loading = true
         failed = false
         try {
-            const result = await fetchSearch(guildId, prompt, direction, cursor, pageSize, request.signal, order === 'relevant')
+            const result = await fetchSearch(guildId, prompt, direction, cursor, pageSize, request.signal, {relevance: order === 'relevant', overrides})
             if (request.signal.aborted) return
             page = result
             pageNumber = step === 0 ? 1 : pageNumber + step
@@ -95,20 +100,21 @@
         // Reset the page when the archive scope, submitted query or sort changes.
         const guildId = apiGuildId
         const order = sort
+        const overrides = pinChanges
         page = null
         pageNumber = 1
-        if (prompt) untrack(() => { void loadPage(0, guildId, prompt, order) })
+        if (prompt) untrack(() => { void loadPage(0, guildId, prompt, order, overrides) })
         return () => pageRequest?.abort()
     })
 
-    function loadCount(guildId = apiGuildId, prompt = searchState.submittedSearchPrompt) {
+    function loadCount(guildId = apiGuildId, prompt = searchState.submittedSearchPrompt, overrides = pinChanges) {
         countRequest?.abort()
         const request = new AbortController()
         countRequest = request
         count = null
         countFailed = false
         if (!prompt) return
-        fetchSearchCount(guildId, prompt, request.signal).then(result => {
+        fetchSearchCount(guildId, prompt, request.signal, overrides).then(result => {
             if (!request.signal.aborted) count = result
         }).catch(() => {
             if (!request.signal.aborted) countFailed = true

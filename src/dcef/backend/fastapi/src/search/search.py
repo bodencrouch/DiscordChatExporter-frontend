@@ -11,11 +11,13 @@ from ..common.enrich_messages import enrich_messages_with_referenced
 from ..common.helpers import pad_id, print_json
 from ..common.media_query import asset_conditions, asset_extension_filter, extension_pattern, media_kind_conditions
 from ..common.component_query import FILE, component_conditions, component_file_conditions, component_link_conditions
+from ..common.pin_query import pin_condition
 from ..common.Database import Database
 from .relevance import relevance_page
 
 from fastapi import APIRouter, Query
 from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, Field
 
 from ..common.Database import Database
 
@@ -314,8 +316,31 @@ async def search_messages(guild_id: str, prompt: str = None, prev_page_cursor: s
 async def count_messages(guild_id: str, prompt: str = None):
 	return await search_messages_(guild_id, prompt, prev_page_cursor=None, around_page_cursor=None, next_page_cursor=None, limit=0, return_count=True)
 
+class PinAwareSearchRequest(BaseModel):
+	guild_id: str = Field(pattern=r"^[0-9]{1,24}$")
+	prompt: str
+	overrides: dict[str, dict[str, bool]]
+	prev_page_cursor: str | None = None
+	next_page_cursor: str | None = None
+	limit: int = Field(default=25, ge=1, le=100)
+	relevance: bool = False
 
-async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100, return_count: bool = False, relevance: bool = False):
+
+@router.post("/guild/search")
+async def search_messages_with_pins(request: PinAwareSearchRequest):
+	return await search_messages_(
+		request.guild_id, request.prompt, prev_page_cursor=request.prev_page_cursor,
+		next_page_cursor=request.next_page_cursor, limit=request.limit, relevance=request.relevance,
+		pin_overrides=request.overrides,
+	)
+
+
+@router.post("/guild/search/count")
+async def count_messages_with_pins(request: PinAwareSearchRequest):
+	return await search_messages_(request.guild_id, request.prompt, return_count=True, pin_overrides=request.overrides)
+
+
+async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100, return_count: bool = False, relevance: bool = False, pin_overrides: dict | None = None):
 	"""
 	Searches for messages that contain the prompt.
 	"""
@@ -450,7 +475,7 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 			query["$and"].append({"channelId": {"$in": in_category_ids}})
 
 		if is_pinned is not None:
-			query["isPinned"] = is_pinned
+			query["$and"].append(pin_condition(is_pinned, pin_overrides))
 
 		media_kinds = tuple(kind for kind, enabled in (
 			("audio", attachment_is_audio), ("image", attachment_is_image), ("video", attachment_is_video)
