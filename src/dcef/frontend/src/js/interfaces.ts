@@ -39,12 +39,22 @@ export interface Asset {
 	colorPalette: null | [number, number, number][];
 }
 
+export interface ForumTag {
+	id: string;
+	name: string;
+	emoji?: string;
+}
+
 export interface Channel {
 	_id: string;
 	type: string | number;
 	position?: number | null;
 	categoryPosition?: number | null;
 	lastMessageId?: string | null;
+	forumTags?: ForumTag[];
+	appliedForumTagIds?: string[];
+	forumLayout?: 'list' | 'gallery';
+	forumSort?: 'activity' | 'newest';
 	categoryId: string;
 	category: string;
 	name: string;

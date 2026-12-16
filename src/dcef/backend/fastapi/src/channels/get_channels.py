@@ -1,5 +1,5 @@
 import re
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 
@@ -8,11 +8,75 @@ from ..common.Database import Database, pad_id
 FORUM_TYPES = ("GuildForum", "15", 15)
 THREAD_TYPES = ("GuildPublicThread", "GuildPrivateThread", "GuildNewsThread", "10", "11", "12", 10, 11, 12)
 CATEGORY_TYPES = ("GuildCategory", "4", 4)
+AVAILABLE_TAG_FIELDS = ("availableTags", "available_tags")
+APPLIED_TAG_FIELDS = ("appliedTags", "applied_tags")
+MAX_TAGS = 20
 
 router = APIRouter(
 	prefix="",
 	tags=["guild"]
 )
+
+
+def tag_id(value):
+	if not isinstance(value, (int, str)) or isinstance(value, bool):
+		return None
+	text = str(value)
+	if not re.fullmatch(r"[0-9]{1,24}", text):
+		return None
+	return text.lstrip("0") or None
+
+
+def tag_values(channel, fields):
+	for field in fields:
+		value = channel.get(field)
+		if isinstance(value, list):
+			yield from value
+
+
+def channel_metadata(channel):
+	kind = channel.get("type")
+	if kind in THREAD_TYPES:
+		ids = dict.fromkeys(filter(None, map(tag_id, tag_values(channel, APPLIED_TAG_FIELDS))))
+		if ids:
+			channel["appliedForumTagIds"] = list(ids)
+	elif kind in FORUM_TYPES:
+		tags = {}
+		for raw in tag_values(channel, AVAILABLE_TAG_FIELDS):
+			if not isinstance(raw, dict):
+				continue
+			id_ = tag_id(raw.get("id"))
+			name = raw.get("name")
+			if not id_ or not isinstance(name, str) or not name.strip():
+				continue
+			tag = {"id": id_, "name": name.strip()}
+			emoji = raw.get("emojiName") or raw.get("emoji_name")
+			if isinstance(emoji, str) and emoji and not (raw.get("emojiId") or raw.get("emoji_id")):
+				tag["emoji"] = emoji
+			tags.setdefault(id_, tag)
+		if tags:
+			channel["forumTags"] = list(tags.values())
+		layout = channel.get("defaultForumLayout", channel.get("default_forum_layout"))
+		if str(layout) in ("1", "ListView"):
+			channel["forumLayout"] = "list"
+		elif str(layout) in ("2", "GalleryView"):
+			channel["forumLayout"] = "gallery"
+		sort = channel.get("defaultSortOrder", channel.get("default_sort_order"))
+		if str(sort) in ("0", "LatestActivity"):
+			channel["forumSort"] = "activity"
+		elif str(sort) in ("1", "CreationDate"):
+			channel["forumSort"] = "newest"
+	return channel
+
+
+def matches_tags(ids):
+	conditions = []
+	for id_ in ids:
+		values = [id_.zfill(length) for length in range(len(id_), 25)]
+		if int(id_) < 2 ** 63:
+			values.append(int(id_))
+		conditions.append({"$or": [{field: {"$in": values}} for field in APPLIED_TAG_FIELDS]})
+	return conditions
 
 
 @router.get("/guild/channels")
@@ -23,7 +87,7 @@ async def get_channels(guild_id: str):
 	"""
 	collection_channels = Database.get_guild_collection(guild_id, "channels")
 	cursor = collection_channels.find()
-	return list(cursor)
+	return [channel_metadata(channel) for channel in cursor]
 
 
 ThreadSort = Literal["activity", "newest", "messages"]
@@ -37,9 +101,14 @@ def get_forum_posts(
 	query: str = Query(default="", max_length=120),
 	offset: int = Query(default=0, ge=0),
 	limit: int = Query(default=20, ge=1, le=40),
+	tag: Annotated[list[str] | None, Query()] = None,
 ):
 	"""Return an ordered page of forum posts with previews from archived messages."""
-	return get_thread_page(guild_id, forum_id, {"$in": FORUM_TYPES}, sort, query, offset, limit)
+	ids = [tag_id(value) for value in tag or []]
+	if len(ids) > MAX_TAGS or None in ids:
+		raise HTTPException(status_code=422, detail="Invalid forum tags")
+	return get_thread_page(guild_id, forum_id, {"$in": FORUM_TYPES}, sort, query, offset, limit,
+	                       tags=dict.fromkeys(ids))
 
 
 @router.get("/guild/threads")
@@ -56,7 +125,7 @@ def get_threads(
 	return get_thread_page(guild_id, channel_id, parent_types, sort, query, offset, limit)
 
 
-def get_thread_page(guild_id, parent_id, parent_types, sort, query, offset, limit):
+def get_thread_page(guild_id, parent_id, parent_types, sort, query, offset, limit, *, tags=()):
 	parent_id = pad_id(parent_id)
 	channels = Database.get_guild_collection(guild_id, "channels")
 	if not channels.find_one({"_id": parent_id, "type": parent_types}, {"_id": 1}):
@@ -68,6 +137,8 @@ def get_thread_page(guild_id, parent_id, parent_types, sort, query, offset, limi
 		"categoryId": parent_id,
 		"type": {"$in": THREAD_TYPES},
 	}
+	if tags:
+		criteria["$and"] = matches_tags(tags)
 	content_text = {"$ifNull": [{"$arrayElemAt": ["$content.content", 0]}, ""]}
 	forwarded_text = {"$ifNull": ["$forwardedMessage.content", ""]}
 	preview_fields = {

@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { untrack } from 'svelte'
+    import ForumPostTags from './ForumPostTags.svelte'
     import { archive } from '../js/stores/archive.svelte'
     import { channelMenu } from './menuchannels/channelMenu'
     import type { Asset, Channel } from '../js/interfaces'
@@ -36,8 +38,10 @@
     const guild = getGuildState()
     const layout = getLayoutState()
     let filter = $state('')
-    let sort = $state<Sort>('activity')
-    let gallery = $state(localStorage.getItem('dcef.forumLayout') === 'gallery')
+    let sort = $state<Sort>(untrack(() => parent.forumSort ?? 'activity'))
+    let gallery = $state(untrack(() => (localStorage.getItem('dcef.forumLayout') ?? parent.forumLayout) === 'gallery'))
+    let selectedTags = $state<string[]>([])
+    const tags = $derived(forum ? parent.forumTags ?? [] : [])
     const grid = $derived(forum && gallery)
     let previews = $state<Preview[]>([])
     let next = $state<number | null>(null)
@@ -47,13 +51,14 @@
     const postIndex = $derived(new Map(posts.map(post => [post._id, post])))
     const cards = $derived.by(() => {
         if (failed && !previews.length) {
-            return posts.filter(post => post.name.toLowerCase().includes(filter.trim().toLowerCase()))
+            return posts.filter(post => post.name.toLowerCase().includes(filter.trim().toLowerCase()) &&
+                selectedTags.every(id => post.appliedForumTagIds?.includes(id)))
                 .sort((a, b) => sort === 'messages' ? b.msg_count - a.msg_count : b._id.localeCompare(a._id))
                 .map((post): Card => ({ post, author: '', content: '', image: '' }))
         }
         return previews.flatMap(record => {
             const post = postIndex.get(record._id)
-            if (!post) return []
+            if (!post || !selectedTags.every(id => post.appliedForumTagIds?.includes(id))) return []
             const preview = record.match ?? record.preview
             const image = preview?.attachments?.find(asset => attachmentKind(asset) === 'image' &&
                 !isSpoilerAttachment(asset) && checkUrl(asset).startsWith('/input/'))
@@ -85,7 +90,16 @@
         localStorage.setItem('dcef.forumLayout', gallery ? 'gallery' : 'list')
     }
 
-    async function load(query: string, sortBy: Sort, offset = 0) {
+    function toggleTag(id: string) {
+        selectedTags = selectedTags.includes(id) ? selectedTags.filter(tag => tag !== id) : [...selectedTags, id]
+    }
+
+    function clearTags() {
+        selectedTags = []
+        searchInput?.focus()
+    }
+
+    async function load(query: string, sortBy: Sort, tagIds: string[], offset = 0) {
         const controller = new AbortController()
         request?.abort()
         request = controller
@@ -96,6 +110,7 @@
                 guild_id: parent.guildId, sort: sortBy, query, offset: String(offset)
             })
             params.set(forum ? 'forum_id' : 'channel_id', parent._id)
+            if (forum) for (const id of tagIds) params.append('tag', id)
             const endpoint = forum ? '/api/guild/forum/posts?' : '/api/guild/threads?'
             const response = await fetch(endpoint + params, {signal: controller.signal})
             if (!response.ok) throw new Error('Archived threads unavailable')
@@ -115,12 +130,13 @@
     $effect(() => {
         const query = filter.trim()
         const sortBy = sort
+        const tagIds = selectedTags
         request?.abort()
         previews = []
         loading = true
         failed = false
         next = null
-        const timer = setTimeout(() => void load(query, sortBy), query ? 180 : 0)
+        const timer = setTimeout(() => void load(query, sortBy, tagIds), query ? 180 : 0)
         return () => {
             clearTimeout(timer)
             request?.abort()
@@ -168,6 +184,21 @@
         {/if}
     </div>
 
+    {#if tags.length}
+        <div class="tag-filters" role="group" aria-label="Filter posts by tags">
+            {#each tags as tag (tag.id)}
+                <button type="button" aria-pressed={selectedTags.includes(tag.id)} onclick={() => toggleTag(tag.id)}>
+                    {#if tag.emoji}<span aria-hidden="true">{tag.emoji}</span>{/if}
+                    {tag.name}
+                </button>
+            {/each}
+            {#if selectedTags.length}
+                <button type="button" class="clear-tags" onclick={clearTags}
+                    aria-label="Clear tag filters">Clear</button>
+            {/if}
+        </div>
+    {/if}
+
     <div class="posts" bind:this={postList} class:grid aria-busy={loading}>
         {#each cards as { post, author, avatar, content, image, lastActivity, matchId } (post._id)}
             <button type="button" data-context data-keyboard-item
@@ -182,6 +213,9 @@
                 {/if}
                 <span class="body">
                     <strong>{post.name}</strong>
+                    {#if tags.length && post.appliedForumTagIds?.length}
+                        <ForumPostTags {tags} applied={post.appliedForumTagIds} />
+                    {/if}
                     {#if author}
                         <span class="author">
                             {#if avatar}
@@ -205,12 +239,12 @@
     {#if loading}
         <p role="status">Loading {itemName}…</p>
     {:else if failed}
-        <button class="load" type="button" onclick={() => load(filter.trim(), sort, next ?? 0)}>Could not load {forum ? 'post' : 'thread'} previews. Retry</button>
+        <button class="load" type="button" onclick={() => load(filter.trim(), sort, selectedTags, next ?? 0)}>Could not load {forum ? 'post' : 'thread'} previews. Retry</button>
     {:else if !cards.length}
-        <p>{filter.trim() ? 'No matching ' + itemName : 'No ' + itemName + ' in this archive'}</p>
+        <p role="status">{(filter.trim() || selectedTags.length) ? 'No matching ' + itemName : 'No ' + itemName + ' in this archive'}</p>
     {/if}
     {#if !loading && !failed && next !== null}
-        <button class="load" type="button" onclick={() => load(filter.trim(), sort, next!)}>Load more {itemName}</button>
+        <button class="load" type="button" onclick={() => load(filter.trim(), sort, selectedTags, next!)}>Load more {itemName}</button>
     {/if}
 </section>
 
@@ -225,6 +259,20 @@
     .layout button, .load { padding: 7px 9px; border-radius: 6px; }
     .layout button[aria-pressed="true"], .load { background: var(--hover); }
     button { cursor: pointer; }
+    .tag-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .tag-filters button {
+        padding: 5px 10px;
+        border: 1px solid var(--edge);
+        border-radius: 999px;
+        background: var(--surface-raised);
+        color: var(--text-normal);
+        font-size: 13px;
+        overflow-wrap: anywhere;
+        max-width: 100%;
+    }
+    .tag-filters button:hover, .tag-filters button[aria-pressed="true"] { background: var(--surface-selected); }
+    .tag-filters button[aria-pressed="true"] { border-color: var(--link); color: var(--text); }
+    .tag-filters .clear-tags { background: transparent; color: var(--link); }
     .posts { display: grid; gap: 8px; }
     .posts.grid { grid-template-columns: repeat(auto-fill, minmax(min(205px, 100%), 1fr)); }
     .post { display: flex; flex-direction: row-reverse; align-items: start; justify-content: space-between; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px; background: var(--surface-raised); border-radius: 9px; border: 1px solid var(--edge); text-align: left; }

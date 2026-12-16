@@ -1,5 +1,6 @@
 <script lang="ts">
     import { tick } from 'svelte'
+    import ForumPostTags from './ForumPostTags.svelte'
     import { channelMenu } from "./menuchannels/channelMenu"
     import UnreadBar from './UnreadBar.svelte'
     import UnreadDivider from './UnreadDivider.svelte'
@@ -116,6 +117,11 @@
             <Icon name="modal/x" width={24} />
         </button>
     </div>
+    {#if guildState.channel?.forumTags?.length && guildState.thread?.appliedForumTagIds?.length}
+        <div class="thread-tags">
+            <ForumPostTags tags={guildState.channel.forumTags} applied={guildState.thread.appliedForumTagIds} />
+        </div>
+    {/if}
     {#if apiThreadId && guildState.thread}<UnreadBar channelId={apiThreadId} />{/if}
     <div class="thread">
 
@@ -143,6 +149,7 @@
 </div>
 
 <style>
+    .thread-tags { flex: none; padding: 6px 14px; border-bottom: 1px solid var(--edge); }
     .thread-search { color: var(--muted); padding: 4px; border-radius: 5px; display: grid; place-items: center; cursor: pointer; }
     .thread-search:hover { background: var(--hover); color: var(--text); }
     .hamburger-icon {
