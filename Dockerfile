@@ -38,4 +38,4 @@ COPY src/dcef/backend/configurator/main.py ./configurator.py
 COPY src/dcef/backend/docker/run_container.sh ./run_container.sh
 RUN chmod 777 /dcef/run_container.sh
 EXPOSE 21011
-CMD /dcef/run_container.sh
+CMD ["/bin/bash", "/dcef/run_container.sh"]

@@ -65,6 +65,19 @@ jobs:
         run: |
           python tests/archive_ui.py
           python tests/archive_integration.py
+      - name: Verify graceful shutdown and reopening the same cache
+        run: |
+          docker stop --time 20 dcef-smoke
+          test "$(docker inspect --format '{{.State.ExitCode}}' dcef-smoke)" = 0
+          docker start dcef-smoke
+          for attempt in {1..30}; do
+            count=$(curl --silent --fail --get http://127.0.0.1:21011/api/guild/search/count \
+              --data-urlencode guild_id=748545324524575035 \
+              --data-urlencode prompt=in_id:1012224565567721552 || true)
+            if [ "$count" = 121 ]; then exit 0; fi
+            sleep 2
+          done
+          exit 1
       - name: Show container logs on failure
         if: failure()
         run: docker logs dcef-smoke || true
