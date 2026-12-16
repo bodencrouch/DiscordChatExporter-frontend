@@ -16,6 +16,8 @@ export interface ConversationDestination {
 export interface Category {
 	_id: string;
 	name: string;
+	position?: number | null;
+	msg_count?: number;
 	channels: (Channel & { threads: Channel[] })[]
 }
 
@@ -38,7 +40,10 @@ export interface Asset {
 
 export interface Channel {
 	_id: string;
-	type: "GuildTextChat" | "DirectTextChat" | "GuildVoiceChat" | "DirectGroupTextChat" | "GuildCategory" | "GuildNews" | "GuildNewsThread" | "GuildPublicThread" | "GuildPrivateThread" | "GuildStageVoice" | "GuildDirectory" | "GuildForum";
+	type: string | number;
+	position?: number | null;
+	categoryPosition?: number | null;
+	lastMessageId?: string | null;
 	categoryId: string;
 	category: string;
 	name: string;

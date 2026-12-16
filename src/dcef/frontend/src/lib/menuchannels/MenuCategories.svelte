@@ -32,7 +32,7 @@
                         aria-describedby={archive.unread[channel._id] ? 'archive-unread-status' : undefined} data-context data-keyboard-item
                         aria-current={selected ? 'page' : undefined}
                         onclick={() => openArchiveDestination({guild: guildState.guildId, channel: channel._id})}
-                        oncontextmenu={(event) => channelMenu(event, channel, thread, () => switchButton?.focus())}>
+                        oncontextmenu={(event) => channelMenu(event, channel, thread, {afterRemove: () => switchButton?.focus()})}>
                         {#if guildState.guildId === null}
                             <span class="initial" aria-hidden="true">{channel.name.slice(0, 1).toUpperCase()}</span>
                         {:else}

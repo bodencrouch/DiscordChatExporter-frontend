@@ -5,6 +5,10 @@ from fastapi import APIRouter, HTTPException, Query
 
 from ..common.Database import Database, pad_id
 
+FORUM_TYPES = ("GuildForum", "15", 15)
+THREAD_TYPES = ("GuildPublicThread", "GuildPrivateThread", "GuildNewsThread", "10", "11", "12", 10, 11, 12)
+CATEGORY_TYPES = ("GuildCategory", "4", 4)
+
 router = APIRouter(
 	prefix="",
 	tags=["guild"]
@@ -34,14 +38,14 @@ def get_forum_posts(
 	"""Return an ordered page of forum posts with previews from archived messages."""
 	forum_id = pad_id(forum_id)
 	channels = Database.get_guild_collection(guild_id, "channels")
-	if not channels.find_one({"_id": forum_id, "type": "GuildForum"}, {"_id": 1}):
+	if not channels.find_one({"_id": forum_id, "type": {"$in": FORUM_TYPES}}, {"_id": 1}):
 		raise HTTPException(status_code=404, detail="Forum not found")
 
 	messages = Database.get_guild_collection(guild_id, "messages")
 	visible = {"author._id": {"$nin": Database.get_denylisted_user_ids()}}
 	criteria = {
 		"categoryId": forum_id,
-		"type": {"$in": ["GuildPublicThread", "GuildPrivateThread", "GuildNewsThread"]},
+		"type": {"$in": THREAD_TYPES},
 	}
 	if query.strip():
 		criteria["name"] = {"$regex": re.escape(query.strip()), "$options": "i"}
@@ -91,7 +95,6 @@ def get_conversations():
 	results = []
 	if not allowed or home in allowed:
 		results.append({"guild": None, "name": "Direct Messages", "detail": "", "kind": "home"})
-	threads = {"GuildPublicThread", "GuildPrivateThread", "GuildNewsThread"}
 	for guild in guilds:
 		guild_id = guild["_id"]
 		name = guild.get("name") or "Unknown server"
@@ -104,13 +107,15 @@ def get_conversations():
 		by_id = {channel["_id"]: channel for channel in channels}
 		for channel in channels:
 			channel_type = channel.get("type")
+			if channel_type in CATEGORY_TYPES:
+				continue
 			kind = "dm" if direct else "channel"
 			context = channel.get("category") or ""
-			if channel_type in threads:
+			if channel_type in THREAD_TYPES:
 				parent = by_id.get(channel.get("categoryId"), {})
-				kind = "post" if parent.get("type") == "GuildForum" else "thread"
+				kind = "post" if parent.get("type") in FORUM_TYPES else "thread"
 				context = parent.get("name") or context
-			elif channel_type == "GuildForum":
+			elif channel_type in FORUM_TYPES:
 				kind = "forum"
 			detail = "Direct Messages" if direct else " · ".join(part for part in (name, context) if part)
 			results.append({

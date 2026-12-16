@@ -4,7 +4,7 @@ import { archive, markRead, openSharedItems, toggleFavorite } from '../../js/sto
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { searchArchive } from '../message/messageRightClick'
 
-export function channelMenu(e: MouseEvent, channel: Channel, thread = false, afterRemove?: () => void) {
+export function channelMenu(e: MouseEvent, channel: Channel, thread = false, options: { afterRemove?: () => void; order?: MenuItem[] } = {}) {
     const kind = thread ? 'Thread' : 'Channel'
     if (!/^\d+$/.test(channel._id) || /^0+$/.test(channel._id)) {
         showMenu(e, [copyItem('Copy ' + kind + ' Name', channel.name)])
@@ -17,7 +17,7 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, aft
         {name: 'Shared Media', icon: 'media', action: () => openSharedItems(channel)},
         {name: 'Search in ' + kind, icon: 'search', action: () => searchArchive('in_id:' + id)},
         {name: favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: 'saved', action: () => {
-            if (toggleFavorite(channel._id) && favorite) afterRemove?.()
+            if (toggleFavorite(channel._id) && favorite) options.afterRemove?.()
         }},
         copyItem('Copy ' + kind + ' Link', archiveLink(channel.guildId, channel._id), true)
     ]
@@ -26,5 +26,9 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, aft
     }
     if (original) items.push(copyItem('Copy Original Discord Link', original))
     items.push(copyItem('Copy ' + kind + ' Name', channel.name), copyItem('Copy ' + kind + ' ID', id, true))
+    if (options.order?.length) {
+        const [first, ...rest] = options.order
+        items.push({...first, divider: true}, ...rest)
+    }
     showMenu(e, items)
 }

@@ -1,5 +1,7 @@
 <script lang="ts">
     import { archive } from '../../js/stores/archive.svelte'
+    import { orderMenuItems, sidebarDrag, startSidebarDrag } from '../../js/stores/sidebarOrder.svelte'
+    import Icon from '../icons/Icon.svelte'
     import { channelMenu } from "./channelMenu"
     import MenuThread from "./MenuThread.svelte";
     import type { Channel } from "../../js/interfaces";
@@ -10,8 +12,10 @@
 
     interface MyProps {
         channel: Channel & { threads: Channel[] };
+        group: string;
+        siblings: Channel[];
     }
-    let { channel }: MyProps = $props();
+    let { channel, group, siblings }: MyProps = $props();
 
     let isOpen: boolean = $state(false)
     const guildState = getGuildState()
@@ -24,8 +28,6 @@
             await guildState.changeChannelId(channel._id, archive.unread[channel._id]?.message || 'last')
         } else if (guildState.threadId) {
             await guildState.changeThreadId(null, null)
-        } else if (!layoutState.mobile) {
-            isOpen = !isOpen
         }
         layoutState.hideSidePanel()
         await guildState.pushState()
@@ -42,22 +44,46 @@
 
 </script>
 
-<div data-context data-keyboard-item role="button" tabindex="0" class="channel" class:unread aria-describedby={unread ? 'archive-unread-status' : undefined} class:selected={guildState.channelId == channel._id} on:click={toggle} on:contextmenu|preventDefault={(e) => channelMenu(e, channel)}>
-    <div class="channel-icon">
-        {#if channel.type === 'DirectTextChat' || channel.type === 'DirectGroupTextChat'}
-            <span class="initial">{channel.name.slice(0, 1).toUpperCase()}</span>
-        {:else}
-            <ChannelIcon channel={channel} width={20} />
-        {/if}
-    </div><span title="{channel.msg_count} messages">{channel.name}</span>
+<div class="channel-row"
+    class:drop-before={sidebarDrag.current?.group === group && sidebarDrag.current.over === channel._id && !sidebarDrag.current.after}
+    class:drop-after={sidebarDrag.current?.group === group && sidebarDrag.current.over === channel._id && sidebarDrag.current.after}
+    data-sidebar-group={group} data-sidebar-id={channel._id}>
+    <button type="button" data-context data-keyboard-item class="channel" class:unread
+        aria-describedby={unread ? 'archive-unread-status' : undefined}
+        class:selected={guildState.channelId === channel._id}
+        onclick={toggle}
+        oncontextmenu={(e) => channelMenu(e, channel, false, {order: orderMenuItems(group, siblings, channel._id)})}
+        onpointerdown={(e) => { if (!layoutState.mobile) startSidebarDrag(e, group, channel._id, siblings) }}>
+        <span class="channel-icon">
+            {#if channel.type === 'DirectTextChat' || channel.type === 'DirectGroupTextChat'}
+                <span class="initial" aria-hidden="true">{channel.name.slice(0, 1).toUpperCase()}</span>
+            {:else}
+                <ChannelIcon {channel} width={20} />
+            {/if}
+        </span>
+        <span class="channel-name" title="{channel.msg_count} messages">{channel.name}</span>
+    </button>
+    {#if channel.threads.length}
+        <button type="button" class="thread-toggle" class:collapsed={!isOpen}
+            aria-expanded={isOpen} aria-label={`${isOpen ? 'Collapse' : 'Expand'} threads in ${channel.name}`}
+            onclick={() => isOpen = !isOpen}>
+            <Icon name="other/dropdown" width={13} />
+        </button>
+    {/if}
 </div>
-{#each channel.threads as thread}
+{#each channel.threads as thread (thread._id)}
     {#if isOpen || thread._id == guildState.threadId}
         <MenuThread parentChannelId={channel._id} thread={thread} isLast={!isOpen || thread === channel.threads[channel.threads.length - 1]} />
     {/if}
 {/each}
 
 <style>
+    .channel-row { display: flex; margin: 1px 8px; border-radius: 7px; }
+    .channel-row.drop-before { box-shadow: inset 0 2px #8da0ff; }
+    .channel-row.drop-after { box-shadow: inset 0 -2px #8da0ff; }
+    .thread-toggle { display: grid; place-items: center; width: 26px; cursor: pointer; color: #aaacb5; border-radius: 5px; }
+    .thread-toggle:hover { background: var(--hover); color: white; }
+    .thread-toggle.collapsed :global(svg) { transform: rotate(-90deg); }
 	.channel {
         position: relative;
 		display: flex;
@@ -65,7 +91,9 @@
 		border-radius: 7px;
 		min-height: 34px;
 		padding: 4px 6px;
-		margin: 1px 8px;
+		flex: 1;
+        min-width: 0;
+        text-align: left;
         gap: 5px;
         color: #aaacb5;
         cursor: pointer;
@@ -78,7 +106,7 @@
 		color: white;
 	}
 
-	.channel span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.channel-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .channel.unread { color: #f2f3f5; font-weight: 650; }
     .channel.unread::before { content: ''; position: absolute; left: -8px; width: 4px; height: 8px; border-radius: 0 4px 4px 0; background: #f2f3f5; }
     .channel.selected { background: #393940; }

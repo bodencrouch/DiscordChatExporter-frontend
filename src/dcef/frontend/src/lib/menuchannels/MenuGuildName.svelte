@@ -3,6 +3,7 @@
     import { getGuildState } from "../../js/stores/guildState.svelte"
     import { archive, markGuildRead } from "../../js/stores/archive.svelte"
     import { showMenu, copyItem, type MenuItem } from "../../js/stores/menuStore"
+    import { resetOrderItem, sidebarGroup } from '../../js/stores/sidebarOrder.svelte'
     import Icon from "../icons/Icon.svelte"
 
     const guildState = getGuildState()
@@ -20,6 +21,7 @@
             items.push(copyItem('Copy Server Link', archiveLink(id), true),
                 copyItem('Copy Server ID', BigInt(id).toString()))
         }
+        items.push(...resetOrderItem(sidebarGroup(id), 'Reset Category Order'))
         showMenu(e, items)
     }
 </script>

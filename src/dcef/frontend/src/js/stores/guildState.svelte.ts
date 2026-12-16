@@ -2,6 +2,7 @@ import type { Category, Channel } from "../interfaces";
 import { getSearchState } from "../../lib/search/searchState.svelte";
 import { isObjectEqual } from "../helpers";
 import { fetchCategoriesChannelsThreads, fetchGuilds } from "./api";
+import { orderedSidebar } from "./sidebarOrder.svelte";
 import { getLayoutState } from "./layoutState.svelte";
 
 let guilds = $state(await fetchGuilds());
@@ -12,7 +13,8 @@ let guildId = $state("nonExistingGuildId");  // will be changed before the first
 let guild = $derived(guilds.find(g => g._id === guildId) || null);
 
 let channelId: string | null = $state(null);
-let categories = $state<Category[]>([]);
+let baseCategories = $state<Category[]>([]);
+let categories = $derived(orderedSidebar(guildId, baseCategories));
 let channel = $derived(categories.flatMap(c => c.channels).find(c => c._id === channelId) || null);
 let channelMessageId = $state(null);
 
@@ -166,11 +168,11 @@ export function getGuildState() {
 		guildId = newGuildId
 		searchState.clearSearch(false)
 		searchState.hideSearch()
-		categories = []
+		baseCategories = []
 		await changeChannelId(null, null)
 		const loaded = await fetchCategoriesChannelsThreads(newGuildId)
 		if (request !== guildRequest) return
-		categories = loaded
+		baseCategories = loaded
 		console.log("router - changed guildId", guildId);
 	}
 
