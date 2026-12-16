@@ -113,11 +113,19 @@ def enrich_messages(list_of_messages: list, guild_id: str) -> list:
 		reaction for message in list_of_messages for reaction in (message.get("reactions") or [])
 		if isinstance(reaction.get("users"), list) and reaction["users"]
 	]
-	if reactions_with_users:
+	interactions_with_users = [
+		interaction for message in list_of_messages
+		if isinstance(interaction := message.get("interaction"), dict)
+		and isinstance(interaction.get("user"), dict)
+	]
+	if reactions_with_users or interactions_with_users:
 		denied = set(Database.get_denylisted_user_ids())
-		if denied:
-			for reaction in reactions_with_users:
-				reaction["users"] = [user for user in reaction["users"] if pad_id(user.get("_id")) not in denied]
+		for reaction in reactions_with_users:
+			reaction["users"] = [user for user in reaction["users"] if pad_id(user.get("_id")) not in denied]
+		for interaction in interactions_with_users:
+			user = interaction["user"]
+			if pad_id(user.get("_id") or user.get("id")) in denied:
+				interaction["user"] = None
 
 	add_archived_emotes(list_of_messages, guild_id)
 
@@ -226,6 +234,7 @@ def enrich_messages_with_referenced(list_of_messages: list, guild_id: str):
 		references.append((reference, target_guild, target_id))
 
 	previews = {}
+	parents_enriched = False
 	allowed_guilds = set(Database.get_allowlisted_guild_ids()) if requested_ids else set()
 	for target_guild, ids in requested_ids.items():
 		if allowed_guilds and target_guild not in allowed_guilds:
@@ -233,13 +242,14 @@ def enrich_messages_with_referenced(list_of_messages: list, guild_id: str):
 		targets = message_ids_to_messages(target_guild, list(ids))
 		if target_guild == guild_id:
 			enrich_messages(list_of_messages + targets, guild_id)
+			parents_enriched = True
 		else:
 			enrich_messages(targets, target_guild)
 		for target in targets:
 			preview = {key: value for key, value in target.items() if key not in ("reference", "referencedMessage")}
 			previews[target_guild, target["_id"]] = preview
 
-	if guild_id not in requested_ids:
+	if not parents_enriched:
 		enrich_messages(list_of_messages, guild_id)
 
 	for reference, target_guild, target_id in references:

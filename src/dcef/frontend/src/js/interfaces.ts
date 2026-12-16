@@ -64,7 +64,7 @@ export interface Author {
 	nickname: string;
 	color: string;
 	isBot: boolean;
-	avatar: Asset;
+	avatar: Asset | null;
 	roles?: Role[];
 	_id: string;
 }

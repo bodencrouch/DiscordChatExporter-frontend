@@ -7,8 +7,9 @@
     interface MyProps {
         author: Author
         messageState?: any
+        avatar?: string
     }
-    let { author, messageState}: MyProps = $props();
+    let { author, messageState, avatar }: MyProps = $props();
 
     function full_name(author: Author) {
         return author.name
@@ -32,6 +33,7 @@
 
 
 <button class="username" data-context class:verified={tag === "SYSTEM"} title={nickname_only(author)} data-user-id={author._id} on:click on:contextmenu|preventDefault={e=>onUserRightClick(e, author)}>
+    {#if avatar}<img class="inline-avatar" src={avatar} alt="" />{/if}
     {#if $nameRenderer === 'handle' }
         <span class="hover-underline" style="color:{author.color}">{full_name(author)}</span>
     {:else if $nameRenderer === 'nickname' }
@@ -63,6 +65,13 @@
         &.verified {
             font-weight: 600;
         }
+    }
+    .inline-avatar {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        margin-right: 4px;
+        vertical-align: text-bottom;
     }
     .hover-underline:hover {
         text-decoration: underline;

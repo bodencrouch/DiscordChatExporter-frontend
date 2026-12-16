@@ -41,7 +41,7 @@ def cursor_pagination(collection_messages, query: dict, prev_page_cursor: str | 
 	print("LIMIT", limit)
 
 	if "_id" in query:
-		msgs = list(collection_messages.find(query))
+		msgs = enrich_messages_with_referenced(list(collection_messages.find(query)), guild_id)
 		return {
 			"prevPage": None,
 			"messageIds": [msg["_id"] for msg in msgs],

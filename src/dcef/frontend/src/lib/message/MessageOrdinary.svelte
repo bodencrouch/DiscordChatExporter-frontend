@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Message } from "../../js/interfaces";
 	import { getViewUserState } from "../viewuser/viewUserState.svelte";
+	import MessageCommandContext from "./MessageCommandContext.svelte";
 	import { buildPoll } from "./messagePollData";
 	import MessageAttachments from "./MessageAttachments.svelte";
 	import MessageAuthorName from "./MessageAuthorName.svelte";
@@ -27,12 +28,7 @@
 {#if !message.forwardedMessage && message.reference?.type !== "Forward"}
 	<MessageReferenced {message} />
 {/if}
-{#if message.interaction?.name}
-	<div class="command-context">
-		{message.interaction.user?.nickname || message.interaction.user?.name || "A user"} used
-		<span>/{message.interaction.name.replace(/^\//, "")}</span>
-	</div>
-{/if}
+{#if message.interaction}<MessageCommandContext interaction={message.interaction} />{/if}
 <div class="avatar-row">
 	{#if !messageState.shouldMerge}
 		<MessageAvatar author={message.author} on:click={() => viewUserState.setUser(message.author)} {messageState} />
@@ -74,8 +70,6 @@
 </div>
 
 <style>
-	.command-context { margin: 0 0 4px 55px; color: #b3b4bd; font-size: 13px; }
-	.command-context span { color: #b8bfff; background: #343451; border-radius: 4px; padding: 1px 4px; }
 
     time { opacity: 0; font-size: 11px; color: #adaeb9; text-align: center; line-height: 22px; }
     :global(.message:hover) time { opacity: 1; }

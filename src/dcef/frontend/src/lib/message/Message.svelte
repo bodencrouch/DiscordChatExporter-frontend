@@ -39,7 +39,7 @@
          */
         function shouldMerge(previousMessage: Message | null, message: Message) {
             if (!mergeMessages || !previousMessage?.author || !message.author ||
-                kind === 'Reply' || kind === 'AutoModerationAction' || event ||
+                kind === 'Reply' || kind === 'AutoModerationAction' || message.interaction?.name || event ||
                 messageKind(previousMessage.type) !== kind ||
                 previousMessage.author._id !== message.author._id) return false
 
