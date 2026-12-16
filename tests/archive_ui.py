@@ -134,7 +134,10 @@ def controls(page, width):
     verify_permalink(page, CHANNEL, message_id)
     row.click(button='right', position={'x': 6, 'y': 12})
     expect(item('Open in Discord')).to_have_count(0)
-    expect(item('Copy Original Discord Link')).to_have_count(0)
+    item('Copy Original Discord Link').click()
+    original = f'https://discord.com/channels/{int(SERVER)}/{int(CHANNEL)}/{int(message_id)}'
+    page.wait_for_function('async url => (await navigator.clipboard.readText()) === url', arg=original)
+    row.click(button='right', position={'x': 6, 'y': 12})
     item('Copy Message Link').click()
     verify_permalink(page, CHANNEL, message_id)
     if width < 800:

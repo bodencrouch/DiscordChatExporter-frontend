@@ -1,4 +1,4 @@
-import { archiveMessageLink, checkUrl } from '../../js/helpers'
+import { archiveMessageLink, checkUrl, originalDiscordMessageLink } from '../../js/helpers'
 import type { Author, Message, ReactionUser } from '../../js/interfaces'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { setCurrentUser } from '../../js/stores/settingsStore.svelte'
@@ -92,9 +92,9 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     const saved = archive.bookmarks.some(item => item.id === message._id)
     items.push({name: saved ? 'Remove Bookmark' : 'Save Message', icon: 'saved', action: () => toggleBookmark(message)})
     if (row?.classList.contains('jumpable')) items.push({name: 'Jump to Message', action: () => jumpToMessage(message)})
-    items.push(
-        copyItem('Copy Message Link', archiveMessageLink(message), true),
-        copyItem('Copy Message ID', BigInt(message._id).toString(), true)
-    )
+    items.push(copyItem('Copy Message Link', archiveMessageLink(message), true))
+    const original = originalDiscordMessageLink(message)
+    if (original) items.push(copyItem('Copy Original Discord Link', original))
+    items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
     showMenu(e, items)
 }
