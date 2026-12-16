@@ -9,6 +9,7 @@
         ['Quick switcher', mod, 'K'],
         ['Search messages', mod, 'F'],
         ['Previous or next channel', 'Alt', '↑ / ↓'],
+        ['Previous or next unread conversation', 'Alt', 'Shift', '↑ / ↓'],
         ['Previous or next server', mod, 'Alt', '↑ / ↓'],
         ['Archived authors', mod, 'U'],
         ['Pinned messages', mod, 'P'],

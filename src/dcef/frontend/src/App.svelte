@@ -8,14 +8,14 @@
     import ArchiveSwitcher from './lib/ArchiveSwitcher.svelte'
     import Authors from './lib/Authors.svelte'
     import { archive } from './js/stores/archive.svelte'
-    import { followArchiveLink } from './js/stores/archiveNavigation'
+    import { followArchiveLink, openArchiveDestination } from './js/stores/archiveNavigation'
 
     import { getImagegalleryState } from './lib/imagegallery/imagegalleryState.svelte'
     import { getViewUserState } from './lib/viewuser/viewUserState.svelte'
     import { getSearchState } from './lib/search/searchState.svelte'
     import { copyTextToClipboard } from './js/helpers'
     import { contextMenu } from './js/stores/menuStore'
-    import { loadPreferenceDirectory, needsPreferenceDirectory } from './js/stores/mutedConversations.svelte'
+    import { loadPreferenceDirectory, needsPreferenceDirectory, showInSidebar, unreadIndicator } from './js/stores/mutedConversations.svelte'
     import { tick } from 'svelte'
 
     const loadMuteScope = $derived(needsPreferenceDirectory())
@@ -88,6 +88,30 @@
         if (next) {
             event.preventDefault()
             next.focus()
+        }
+    }
+
+    async function navigateChannels(direction: number, unreadOnly: boolean) {
+        const guild = guildState.guildId
+        const channels = guildState.categories.flatMap(category => category.channels)
+        const ids = (unreadOnly ? channels.flatMap(channel => [channel, ...channel.threads]) : channels)
+            .map(channel => channel._id).filter(id => id !== '0')
+        const current = (unreadOnly ? guildState.threadId : null) ?? guildState.channelId
+        const index = current === null ? -1 : ids.indexOf(current)
+        const start = index < 0 && direction < 0 ? ids.length : index
+        for (let offset = 1; offset <= ids.length; offset++) {
+            const id = ids[(start + offset * direction + ids.length) % ids.length]
+            if (unreadOnly) {
+                if (id === current || !unreadIndicator(guild, id)) continue
+                await openArchiveDestination({guild, channel: id})
+                return
+            }
+            if (!showInSidebar(guild, id, id === current)) continue
+            await guildState.changeThreadId(null, null)
+            await guildState.changeChannelId(id, null)
+            layoutState.hideSidePanel()
+            await guildState.pushState()
+            return
         }
     }
 
@@ -164,16 +188,9 @@
             const next = servers.indexOf(guildState.guildId) + (key === 'arrowdown' ? 1 : -1)
             await guildState.selectServer(servers[(next + servers.length) % servers.length])
             document.querySelector('.guild.selected')?.scrollIntoView({block: 'nearest'})
-        } else if (event.altKey && !mod && !event.shiftKey && ['arrowup', 'arrowdown'].includes(key)) {
-            const channels = guildState.categories.flatMap(category => category.channels).filter(c => c._id !== '0')
-            if (!channels.length) return
+        } else if (event.altKey && !mod && ['arrowup', 'arrowdown'].includes(key)) {
             event.preventDefault()
-            const index = channels.findIndex(c => c._id === guildState.channelId)
-            const next = key === 'arrowdown' ? index + 1 : (index < 0 ? channels.length : index) - 1
-            await guildState.changeThreadId(null, null)
-            await guildState.changeChannelId(channels[(next + channels.length) % channels.length]._id, null)
-            layoutState.hideSidePanel()
-            await guildState.pushState()
+            await navigateChannels(key === 'arrowdown' ? 1 : -1, event.shiftKey)
             await tick()
             document.querySelector('.categories-wrapper .channel.selected')?.scrollIntoView({block: 'nearest'})
         } else {
