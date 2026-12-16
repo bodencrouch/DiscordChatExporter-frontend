@@ -9,10 +9,10 @@
 <div>
     {#each stickers as sticker}
         {#if sticker?.format === "Lottie"}
-            <MessageStickerLottie asset={sticker.source} />
+            <MessageStickerLottie asset={sticker.source} name={sticker.name || "Sticker"} />
         {:else}
             <div class="image-sticker">
-                <Image asset={sticker.source} />
+                <Image asset={sticker.source} alt={sticker.name || "Sticker"} />
             </div>
         {/if}
     {/each}

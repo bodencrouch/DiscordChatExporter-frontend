@@ -82,9 +82,7 @@
     })
 
     function availableAsset(asset: Asset | undefined, allowRemote: boolean) {
-        const url = checkUrl(asset)
-        return url && (allowRemote || new URL(url, window.location.href).origin === window.location.origin)
-            ? asset : undefined
+        return checkUrl(asset, allowRemote) ? asset : undefined
     }
 
     function mediaProvider(value: string) {
@@ -132,7 +130,7 @@
     label="Reveal spoiler embed">
 <div class="main-wrapper">
     {#if provider?.name === 'Tenor' && video}
-        <video class="videogif" src={checkUrl(video)} autoplay loop muted playsinline aria-label={title} onerror={() => gifFailed = true}></video>
+        <video class="videogif" src={checkUrl(video, $online)} autoplay loop muted playsinline aria-label={title} onerror={() => gifFailed = true}></video>
     {:else if video && !hasThumbnail && !title && !embed.description && !embed.fields?.length}
         <MessageVideo attachment={video} />
     {:else}
@@ -145,7 +143,7 @@
                     {#if embed.author}
                         <div class="author-name">
                             {#if authorIcon}
-                                <img class="author-icon" src={checkUrl(authorIcon)} alt="" width="24" height="24" onerror={e => e.currentTarget.setAttribute('hidden', '')} />
+                                <img class="author-icon" src={checkUrl(authorIcon, $online)} alt="" width="24" height="24" onerror={e => e.currentTarget.setAttribute('hidden', '')} />
                             {/if}
                             {#if authorHref}
                                 <a href={authorHref} data-original-discord-link={authorHref !== embed.author.url ? embed.author.url : undefined}
@@ -236,7 +234,7 @@
                 <div class="footer">
                     <div class="footer-row">
                         {#if footerIcon}
-                            <img class="footer-icon" src={checkUrl(footerIcon)} alt="" width="20" height="20" onerror={e => e.currentTarget.setAttribute('hidden', '')} />
+                            <img class="footer-icon" src={checkUrl(footerIcon, $online)} alt="" width="20" height="20" onerror={e => e.currentTarget.setAttribute('hidden', '')} />
                         {/if}
                         <span class="footer-text">{embed.footer?.text}</span>{#if embed.timestamp}<span class="footer-separator">•</span><span class="footer-timestamp">{renderTimestamp(embed.timestamp)}</span>{/if}
                     </div>

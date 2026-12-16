@@ -1,10 +1,11 @@
 <script lang="ts">
+    import { online } from "../../js/stores/settingsStore.svelte"
     import { checkUrl } from '../../js/helpers'
     import type { Asset } from '../../js/interfaces'
     import Icon from '../icons/Icon.svelte'
 
     let { attachment }: { attachment: Asset } = $props()
-    const url = $derived(checkUrl(attachment))
+    const url = $derived(checkUrl(attachment, $online))
     const local = $derived(url.startsWith('/input/') || url.startsWith(window.location.origin + '/'))
     const label = $derived((local ? 'Download ' : 'Open ') + attachment.filenameWithoutHash)
 </script>

@@ -1,10 +1,11 @@
 <script lang="ts">
+    import { online } from "../../js/stores/settingsStore.svelte"
     import { checkUrl } from "../../js/helpers";
     import AttachmentDownload from "./AttachmentDownload.svelte";
     import type { Asset } from "../../js/interfaces";
 
     let { attachment, autoplay = false }: { attachment: Asset; autoplay?: boolean } = $props();
-    const url = $derived(checkUrl(attachment))
+    const url = $derived(checkUrl(attachment, $online))
     let failed = $state(false)
     $effect(() => {
         if (url) failed = false

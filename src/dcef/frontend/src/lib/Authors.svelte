@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { online } from "../js/stores/settingsStore.svelte"
     import { checkUrl } from '../js/helpers'
     import { getGuildState } from '../js/stores/guildState.svelte'
     import { archive } from '../js/stores/archive.svelte'
@@ -70,7 +71,7 @@
     {:else}
         {#each authors.slice(0, limit) as author (author.id)}
             {@const person = profileOf(author)}
-            {@const avatar = checkUrl(person.avatar)}
+            {@const avatar = checkUrl(person.avatar, $online)}
             <button class="author" data-context data-keyboard-item
                 aria-haspopup="dialog"
                 oncontextmenu={event => onUserRightClick(event, person)}

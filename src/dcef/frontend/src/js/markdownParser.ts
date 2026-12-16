@@ -2,7 +2,7 @@
 
 import SimpleMarkdown from 'simple-markdown';
 import { formatDiscordTimestamp, formatTimestampTitle, type DiscordTimestampStyle } from './discordTimestamp';
-import { archiveLink, checkUrl, importedConversationLink, isDiscordUrl } from './helpers';
+import { allowedMediaUrl, archiveLink, checkUrl, importedConversationLink, isDiscordUrl } from './helpers';
 import hljs from 'highlight.js';
 import { twemojiToFilename } from './emojis/twemojiToFilename';
 import type { Asset, Emoji, Mention } from './interfaces';
@@ -239,8 +239,13 @@ const bareInvite: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
 const markdownImage = {
     ...SimpleMarkdown.defaultRules.image,
     html(node: SimpleMarkdown.SingleASTNode, output: SimpleMarkdown.HtmlOutput, state: SimpleMarkdown.State) {
-        if (isDiscordUrl(node.target)) return SimpleMarkdown.sanitizeText(node.alt || 'Unavailable attachment')
-        return SimpleMarkdown.defaultRules.image.html(node, output, state)
+        const target = allowedMediaUrl(node.target, state.onlyOffline === false)
+        if (!target) {
+            return SimpleMarkdown.htmlTag('span', SimpleMarkdown.sanitizeText(node.alt || 'Unavailable attachment'), {
+                'data-archive-image-source': node.target
+            })
+        }
+        return SimpleMarkdown.defaultRules.image.html({ ...node, target }, output, state)
     },
 }
 
@@ -309,9 +314,7 @@ const discordQuote: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = 
 
 // Older exports can serialize a custom emoji as :name:.
 function emojiUrl(image: Asset | null | undefined, onlyOffline: boolean) {
-    const url = checkUrl(image)
-    if (!url || onlyOffline && /^https?:\/\//i.test(url)) return null
-    return url
+    return checkUrl(image, onlyOffline === false) || null
 }
 
 const oldEmoji: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {

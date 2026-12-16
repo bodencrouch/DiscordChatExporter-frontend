@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { online } from "../../js/stores/settingsStore.svelte"
     import { checkUrl, humanFileSize, isSpoilerAttachment } from "../../js/helpers";
     import { attachmentExtension, attachmentKind, isTextAttachment } from "../../js/attachment";
     import AttachmentDownload from "./AttachmentDownload.svelte";
@@ -15,12 +16,12 @@
     }
     let { attachments}: MyProps = $props();
 
-    function canPreviewImage(attachment: Asset) {
-        return attachmentKind(attachment) === 'image' && Boolean(checkUrl(attachment))
+    function canPreviewImage(attachment: Asset, allowRemote: boolean) {
+        return attachmentKind(attachment) === 'image' && Boolean(checkUrl(attachment, allowRemote))
     }
 
-    const imageAttachments = $derived(attachments.filter(canPreviewImage))
-    const otherAttachments = $derived(attachments.filter(attachment => !canPreviewImage(attachment)))
+    const imageAttachments = $derived(attachments.filter(attachment => canPreviewImage(attachment, $online)))
+    const otherAttachments = $derived(attachments.filter(attachment => !canPreviewImage(attachment, $online)))
 </script>
 
 {#if imageAttachments.length > 0}
@@ -34,7 +35,7 @@
 		{@const extension = attachmentExtension(attachment)}
 		{@const kind = attachmentKind(attachment)}
 		{@const isAudio = kind === 'audio'}
-		{@const url = checkUrl(attachment)}
+		{@const url = checkUrl(attachment, $online)}
         <MediaSpoiler spoiler={isSpoilerAttachment(attachment)} label="Reveal spoiler attachment"
             aspectRatio={kind === 'video' && attachment.width && attachment.height ? attachment.width / attachment.height : undefined}>
 			{#if kind === 'video' && url}
@@ -65,7 +66,7 @@
 								<span>{attachment.filenameWithoutHash}</span>
 							{/if}
 							{#if !url}
-								<small>File unavailable in this archive</small>
+								<small>{checkUrl(attachment, true) ? 'Online mode is off' : 'File unavailable in this archive'}</small>
 							{:else if Number.isFinite(attachment.sizeBytes)}
 								<small>{humanFileSize(attachment.sizeBytes, 2)}</small>
 							{/if}
@@ -120,7 +121,7 @@
 		overflow-wrap: anywhere;
 	}
 	.file-details span, .file-details small { display: block; }
-	.file-details a { color: #00a8fc; text-decoration: none; }
+	.file-details a { color: var(--link); text-decoration: none; }
 	.file-details a:hover { text-decoration: underline; }
 	.file-details small { color: var(--muted); font-size: 12px; }
 </style>

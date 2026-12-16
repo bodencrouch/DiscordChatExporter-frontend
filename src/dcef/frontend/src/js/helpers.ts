@@ -60,12 +60,23 @@ export function isSpoilerAttachment(asset: Pick<Asset, 'filenameWithoutHash' | '
     return asset?.spoiler === true || (asset?.filenameWithoutHash?.startsWith('SPOILER_') ?? false)
 }
 
-export function checkUrl(asset: unknown): string {
-    if (!asset || typeof asset !== 'object' || !('path' in asset)) return '';
-    const path = asset.path;
-    if (typeof path !== 'string' || !path) return '';
-    if (/^https?:\/\//i.test(path)) return isDiscordUrl(path) ? '' : path;
-    return '/input/' + path.split('/').map(encodeURIComponent).join('/');
+export function allowedMediaUrl(value: unknown, allowRemote = false): string {
+    if (typeof value !== 'string' || !value || isDiscordUrl(value)) return ''
+    try {
+        const url = new URL(value, window.location.href)
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return ''
+        return allowRemote || url.origin === window.location.origin ? value : ''
+    } catch {
+        return ''
+    }
+}
+
+export function checkUrl(asset: unknown, allowRemote = false): string {
+    if (!asset || typeof asset !== 'object' || !('path' in asset)) return ''
+    const path = asset.path
+    if (typeof path !== 'string' || !path) return ''
+    if (/^(?:[a-z][a-z\d+.-]*:|[/\\]{2})/i.test(path)) return allowedMediaUrl(path, allowRemote)
+    return '/input/' + path.split('/').map(encodeURIComponent).join('/')
 }
 
 

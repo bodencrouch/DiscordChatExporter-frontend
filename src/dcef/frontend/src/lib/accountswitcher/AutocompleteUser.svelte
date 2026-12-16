@@ -1,11 +1,13 @@
 <script lang="ts">
+    import { allowedMediaUrl } from '../../js/helpers'
+    import { online } from '../../js/stores/settingsStore.svelte'
     export let photo: string;
     export let name1: string;
     export let name2: string;
 </script>
 
 <button class="user-switcher" type="button" on:click>
-    <img src={photo} alt="" on:error={e => (e.currentTarget as HTMLImageElement).src = '/favicon.png'} />
+    <img src={allowedMediaUrl(photo, $online) || '/favicon.png'} alt="" on:error={e => (e.currentTarget as HTMLImageElement).src = '/favicon.png'} />
     <div>
         <div class="user-switcher-name1">{name1}</div>
         <div class="user-switcher-name2">{name2}</div>

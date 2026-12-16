@@ -1,6 +1,7 @@
 <!-- GUILDS MENU -->
 
 <script lang="ts">
+    import { online } from "../js/stores/settingsStore.svelte"
 	import { archiveLink, checkUrl } from "../js/helpers"
     import { archive, markGuildRead } from '../js/stores/archive.svelte'
     import { getGuildState } from "../js/stores/guildState.svelte";
@@ -37,7 +38,7 @@
 			{#if guild._id !== "000000000000000000000000"}
 				<div title={guild.name} data-context data-keyboard-item role="button" tabindex="0" class="guild" oncontextmenu={e =>onRightClick(e, guild._id, guild.name)} class:selected={guildState.guildId === guild._id} class:unread={unreadGuilds.has(guild._id)} aria-describedby={unreadGuilds.has(guild._id) ? 'archive-unread-status' : undefined} onclick={() => changeGuildId(guild._id)}>
 					<div class="guild-selected-indicator" />
-					<img src={checkUrl(guild.icon)} alt={guild.name} onerror={e => {
+					<img src={checkUrl(guild.icon, $online) || '/favicon.png'} alt={guild.name} onerror={e => {
                         const icon = e.currentTarget
                         if (icon instanceof HTMLImageElement && !icon.src.endsWith("/favicon.png")) icon.src = "/favicon.png"
                     }} />

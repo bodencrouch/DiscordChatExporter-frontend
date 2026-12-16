@@ -66,6 +66,7 @@ withLocalStorage(timeFormat, "timeFormat2", "string");
 withLocalStorage(developerMode, "developerMode", "bool");
 withLocalStorage(theme, "theme", "string", value => ["midnight", "light", "system"].includes(value) ? value : "dark");
 withLocalStorage(online, "online", "bool");
+withLocalStorage(gifs, "gifs", "bool");
 withLocalStorage(channelScrollPosition, "channelScrollPosition", "string");
 withLocalStorage(hideSpoilers, "hideSpoilers", "bool");
 withLocalStorage(font, "font", "string");

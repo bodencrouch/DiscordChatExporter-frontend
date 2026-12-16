@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { online } from "../../js/stores/settingsStore.svelte"
     import { tick } from "svelte";
     import { replaceSearchToken } from "./searchQuery";
     import type { Asset, Channel } from "../../js/interfaces";
@@ -34,7 +35,7 @@
     let channelAutoComplete = $state<Channel[]>([])
     let threadAutoComplete = $state<Channel[]>([])
     let filenameAutoComplete = $state([])
-    let emojisAutoComplete = $state([])
+    let emojisAutoComplete = $state<Pick<UserSuggestion, 'key' | 'description2' | 'icon'>[]>([])
     let selectBoolean = $state(false)
 
     let showCalendar = $state(false)
@@ -355,7 +356,7 @@
                         {#if isKey}
                             <span class="key">from:</span>
                         {/if}
-                        <img src={checkUrl(user.icon)} alt="">
+                        <img src={checkUrl(user.icon, $online) || '/favicon.png'} alt="">
                         <span class="displayname">{user.description}</span> <span class="username">{user.key}</span>
                         <div class="gradient">
                             <div class="icon"><Icon name="other/plus" width={18} /></div>
@@ -375,7 +376,7 @@
                         {#if isKey}
                             <span class="key">mentions:</span>
                         {/if}
-                        <img src={checkUrl(user.icon)} alt="">
+                        <img src={checkUrl(user.icon, $online) || '/favicon.png'} alt="">
                         <span class="displayname">{user.description}</span> <span class="username">{user.key}</span>
                         <div class="gradient">
                             <div class="icon"><Icon name="other/plus" width={18} /></div>
@@ -391,11 +392,12 @@
                     <div>Reaction</div>
                 </div>
                 {#each emojisAutoComplete as emoji, i}
+                    {@const icon = checkUrl(emoji.icon, $online)}
                     <div class="item item-emoji" onclick={()=>selectFullSuggestion(`reaction:${escapeValue(emoji.key)} `)} title={emoji.description2}>
                         {#if isKey}
                             <span class="key">reaction:</span>
                         {/if}
-                        <img src={checkUrl(emoji.icon)} alt="">
+                        {#if icon}<img src={icon} alt="">{/if}
                         <span class="displayname">{emoji.key}</span>
                         <div class="gradient">
                             <div class="icon"><Icon name="other/plus" width={18} /></div>

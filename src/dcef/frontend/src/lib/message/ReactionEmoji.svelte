@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { online } from "../../js/stores/settingsStore.svelte"
     import { checkUrl } from '../../js/helpers';
     import type { Emoji } from '../../js/interfaces';
     import { dceToTwemoji } from '../../js/emojis/dceToTwemoji';
@@ -7,7 +8,7 @@
     let { emoji }: { emoji: Emoji } = $props();
     const aliases = dceToTwemoji as Record<string, string>;
     const filenames = twemojiToFilename as Record<string, string>;
-    let archived = $derived(checkUrl(emoji.image));
+    let archived = $derived(checkUrl(emoji.image, $online));
     let failed: string[] = $state([]);
     let bundled = $derived.by(() => {
         if (emoji.source !== 'default') return '';

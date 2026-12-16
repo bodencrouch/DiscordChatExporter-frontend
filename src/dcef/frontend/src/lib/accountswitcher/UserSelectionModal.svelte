@@ -65,7 +65,7 @@
             users = [...options, ...json.map((user: {key: string, description: string, icon: unknown, id: string}) => ({
                 name1: user.key,
                 name2: user.description,
-                photo: checkUrl(user.icon),
+                photo: checkUrl(user.icon, true),
                 id: user.id
             }))];
             status = users.length ? '' : 'No matching archived authors';

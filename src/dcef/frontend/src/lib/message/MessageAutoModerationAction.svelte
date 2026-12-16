@@ -78,7 +78,7 @@
 
 <div class="wrapper">
     <div class="avatar-row">
-        <MessageAvatar author={automodAuthorMock} messageState={messageState} />
+        <MessageAvatar author={automodAuthorMock} />
         <div style="width: 100%;">
             <div class="authorline"><MessageAuthorName author={automodAuthorMock} /> has blocked a message in
                 {#if channelName}
@@ -87,7 +87,7 @@
             <div class="content">
                 <div class="blocker-message">
                     <div class="avatar-row">
-                        <MessageAvatar author={message.author} on:click={() => viewUserState.setUser(message.author)} messageState={messageState} />
+                        <MessageAvatar author={message.author} />
                         <div style="width: 100%;">
                             <div class="authorline"><MessageAuthorName author={message.author} on:click={() => viewUserState.setUser(message.author)} /> <MessageTimestamp guildId={message.guildId} channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} /></div>
                             <div style="width: 100%;">

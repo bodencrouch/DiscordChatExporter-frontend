@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { online } from "../../js/stores/settingsStore.svelte"
     import { checkUrl } from "../../js/helpers"
     import type { Author, Message } from "../../js/interfaces"
     import { getViewUserState } from "../viewuser/viewUserState.svelte"
@@ -22,7 +23,7 @@
             avatar: user.avatar ?? null,
         }
     })
-    const avatar = $derived(checkUrl(actor?.avatar))
+    const avatar = $derived(checkUrl(actor?.avatar, $online))
 </script>
 
 {#if command}

@@ -25,12 +25,14 @@ export function markdownLinks(text: string) {
     }).html
 
     function collect(root: DocumentFragment, links: MarkdownLink[]) {
-        for (const node of root.querySelectorAll('a[href], img[src], span[data-archived-discord-url]')) {
+        for (const node of root.querySelectorAll('a[href], img[src], span[data-archived-discord-url], span[data-archive-image-source]')) {
             if (node instanceof HTMLAnchorElement) {
                 links.push({ href: node.getAttribute('href') ?? '', label: node.textContent ?? '',
                     original: node.dataset.originalDiscordLink })
             } else if (node instanceof HTMLImageElement) {
                 links.push({ href: node.getAttribute('src') ?? '', label: node.alt, image: true })
+            } else if (node instanceof HTMLElement && node.dataset.archiveImageSource) {
+                links.push({ href: node.dataset.archiveImageSource, label: node.textContent ?? '', image: true })
             } else if (node instanceof HTMLElement && node.dataset.archivedDiscordUrl) {
                 links.push({ href: node.dataset.archivedDiscordUrl, label: node.textContent ?? '' })
             }

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { online } from '../../js/stores/settingsStore.svelte'
     import { checkUrl, isSpoilerAttachment } from '../../js/helpers';
     import type { Asset } from '../../js/interfaces';
     import MediaSpoiler from '../message/MediaSpoiler.svelte';
@@ -13,6 +14,7 @@
 		onerror?: (event: Event) => void;
     }
     let { assets = null, asset, inline = false, class: divclass = "", alt = "", clickable = true, onerror = undefined, ...otherProps}: MyProps = $props();
+    const url = $derived(checkUrl(asset, $online))
     let isSpoiler = $derived(isSpoilerAttachment(asset))
 
     function viewGallery(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
@@ -25,7 +27,7 @@
 
 
 {#snippet image()}
-    <img src={checkUrl(asset)} width={asset?.width ?? undefined} height={asset?.height ?? undefined}
+    <img src={url} width={asset?.width ?? undefined} height={asset?.height ?? undefined}
         {alt} data-archive-image={asset.filenameWithoutHash || 'Archived image'} {...otherProps} onerror={onerror} />
 {/snippet}
 
@@ -33,7 +35,9 @@
     {#key asset?._id ?? asset?.path}
         <MediaSpoiler spoiler={isSpoiler} label="Reveal spoiler image"
             aspectRatio={asset?.width && asset.height ? asset.width / asset.height : undefined}>
-            {#if clickable}
+            {#if !url}
+                <span class="unavailable">{alt || asset.filenameWithoutHash || 'Image unavailable'}</span>
+            {:else if clickable}
                 <button type="button" data-archive-image-control aria-label={alt || 'Open image'} onclick={viewGallery}>
                     {@render image()}
                 </button>
@@ -48,6 +52,8 @@
     .image-wrapper {
         overflow: hidden;
     }
+
+    .unavailable { color: var(--muted); font-size: 0.875rem; }
 
     button {
         background: transparent;

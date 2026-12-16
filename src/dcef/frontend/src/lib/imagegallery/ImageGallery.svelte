@@ -1,6 +1,6 @@
 <script lang="ts">
     import { checkUrl, copyTextToClipboard, isSpoilerAttachment } from '../../js/helpers';
-    import { hideSpoilers } from '../../js/stores/settingsStore.svelte';
+    import { online, hideSpoilers } from '../../js/stores/settingsStore.svelte';
     import { contextMenu, showMenu } from '../../js/stores/menuStore';
     import Menu from '../components/menu/Menu.svelte';
     import MediaSpoiler from '../message/MediaSpoiler.svelte';
@@ -16,7 +16,7 @@
     let loadedUrl = $state('');
     let asset = $derived(gallery.shownAsset);
     let filename = $derived(asset?.filenameWithoutHash || 'Archived image');
-    let url = $derived(checkUrl(asset));
+    let url = $derived(checkUrl(asset, $online));
     let canDownload = $derived(!!url && new URL(url, window.location.href).origin === window.location.origin);
     let concealed = $derived($hideSpoilers && isSpoilerAttachment(asset) && !gallery.isRevealed);
     let failedUrl = $state('');

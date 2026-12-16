@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { online } from "../../js/stores/settingsStore.svelte"
     import { tick } from 'svelte';
     import { checkUrl } from '../../js/helpers';
     import type { Reaction, ReactionUser } from '../../js/interfaces';
@@ -102,7 +103,7 @@
                     {#if users.length}
                         <ul>
                             {#each users as user (user._id)}
-                                {@const avatar = checkUrl(user.avatar)}
+                                {@const avatar = checkUrl(user.avatar, $online)}
                                 <li>
                                     <button type="button" class="reaction-user" data-context
                                         aria-label={`View profile for ${user.nickname || user.name}`}

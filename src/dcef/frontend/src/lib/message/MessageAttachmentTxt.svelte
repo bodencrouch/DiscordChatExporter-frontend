@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { online } from "../../js/stores/settingsStore.svelte"
     import { checkUrl, humanFileSize } from '../../js/helpers'
     import type { Asset } from '../../js/interfaces'
     import AttachmentDownload from './AttachmentDownload.svelte'
@@ -7,7 +8,7 @@
     const byteLimit = 64 * 1024
     const lineLimit = 100
     const collapsedLines = 9
-    const url = $derived(checkUrl(attachment))
+    const url = $derived(checkUrl(attachment, $online))
     let preview = $state<{ text: string; partial: boolean } | null>(null)
     let expanded = $state(false)
     let failed = $state(false)

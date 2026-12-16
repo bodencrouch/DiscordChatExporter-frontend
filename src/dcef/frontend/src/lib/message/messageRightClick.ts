@@ -44,7 +44,7 @@ export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser, c
         }})
         items.push(
             {name: 'View Archive as User', divider: true, action: () =>
-                setCurrentUser(author._id, author.nickname || author.name, author.name, checkUrl(author.avatar))},
+                setCurrentUser(author._id, author.nickname || author.name, author.name, checkUrl(author.avatar, true))},
             copyItem('Copy User ID', id, true)
         )
     }

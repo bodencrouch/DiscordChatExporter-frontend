@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { online } from "../../js/stores/settingsStore.svelte"
     import { checkUrl } from '../../js/helpers'
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import Image from '../imagegallery/Image.svelte'
@@ -10,7 +11,7 @@
     let closeButton = $state<HTMLButtonElement>()
     const user = $derived(viewUserState.user)
     const name = $derived(user?.nickname || user?.name || '')
-    const avatar = $derived(checkUrl(user?.avatar))
+    const avatar = $derived(checkUrl(user?.avatar, $online))
     const color = $derived(user && 'color' in user ? user.color : '')
     const roles = $derived(user && 'roles' in user && Array.isArray(user.roles)
         ? user.roles.slice().sort((left, right) => (right.position ?? 0) - (left.position ?? 0))

@@ -44,7 +44,7 @@
 	{#if $messageDisplay === 'compact'}
 		<MessageTimestamp guildId={message.guildId} channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} compact />
 	{:else if !messageState.shouldMerge}
-		<MessageAvatar author={message.author} on:click={() => viewUserState.setUser(message.author)} {messageState} />
+		<MessageAvatar author={message.author} />
 	{:else}
         <time datetime={message.timestamp} title={message.timestamp}>{new Date(message.timestamp).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false})}</time>
 	{/if}
