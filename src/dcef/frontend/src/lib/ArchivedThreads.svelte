@@ -1,6 +1,7 @@
 <script lang="ts">
     import { onMount, tick } from 'svelte'
     import type { Channel } from '../js/interfaces'
+    import { channelKind } from '../js/channelGroups'
     import { archive, restoreThreadsFocus } from '../js/stores/archive.svelte'
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
     import { contextMenu } from '../js/stores/menuStore'
@@ -26,9 +27,9 @@
         }
     }
 
-    function openThread(thread: Channel) {
+    function openThread(thread: Channel, messageId?: string) {
         archive.panel = ''
-        void openArchiveDestination({ guild: thread.guildId, channel: thread._id })
+        void openArchiveDestination({ guild: thread.guildId, channel: thread._id, id: messageId })
     }
 
     onMount(() => {
@@ -51,7 +52,7 @@
         <button type="button" aria-label="Close threads" onclick={() => dismiss()}><ArchiveIcon name="close" /></button>
     </header>
     {#key channel._id}
-        <ThreadList parent={channel} posts={channel.threads} onOpen={openThread} />
+        <ThreadList parent={channel} posts={channel.threads} forum={channelKind(channel.type) === 'GuildForum'} onOpen={openThread} />
     {/key}
     {#key $contextMenu}
         {#if $contextMenu && dialog && $contextMenu.trigger?.closest('dialog') === dialog}

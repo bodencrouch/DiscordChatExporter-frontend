@@ -3,28 +3,32 @@
     import { channelMenu } from './menuchannels/channelMenu'
     import type { Asset, Channel } from '../js/interfaces'
     import { checkUrl, isSpoilerAttachment } from '../js/helpers'
+    import { attachmentKind } from '../js/attachment'
     import { parseMarkdown } from '../js/markdownParser'
     import { renderDate } from '../js/time'
     import { getGuildState } from '../js/stores/guildState.svelte'
     import { getLayoutState } from '../js/stores/layoutState.svelte'
 
     type Sort = 'activity' | 'newest' | 'messages'
+    type PostMessage = {
+        _id?: string
+        content?: string
+        author?: { name?: string; nickname?: string; avatar?: Asset }
+        attachments?: Asset[]
+    }
     type Preview = {
         _id: string
         lastActivity?: string
-        preview?: {
-            content?: string
-            author?: { name?: string; nickname?: string }
-            attachments?: Asset[]
-        }
+        preview?: PostMessage
+        match?: PostMessage
     }
-    type Card = { post: Channel; author: string; content: string; image: string; lastActivity?: string }
+    type Card = { post: Channel; author: string; avatar?: string; content: string; image: string; lastActivity?: string; matchId?: string }
 
     let { parent, posts, forum = false, onOpen }: {
         parent: Channel
         posts: Channel[]
         forum?: boolean
-        onOpen?: (post: Channel) => void
+        onOpen?: (post: Channel, messageId?: string) => void
     } = $props()
     const itemName = $derived(forum ? 'posts' : 'threads')
     let searchInput: HTMLInputElement
@@ -50,23 +54,30 @@
         return previews.flatMap(record => {
             const post = postIndex.get(record._id)
             if (!post) return []
-            const preview = record.preview
-            const image = preview?.attachments?.find(asset => asset.type === 'image' &&
+            const preview = record.match ?? record.preview
+            const image = preview?.attachments?.find(asset => attachmentKind(asset) === 'image' &&
                 !isSpoilerAttachment(asset) && checkUrl(asset).startsWith('/input/'))
+            const avatar = checkUrl(preview?.author?.avatar)
             return [{
                 post, author: preview?.author?.nickname || preview?.author?.name || '',
-                content: previewText(preview?.content), image: checkUrl(image), lastActivity: record.lastActivity
+                avatar: avatar.startsWith('/input/') ? avatar : undefined,
+                content: previewText(preview?.content, record.match ? filter : ''),
+                image: checkUrl(image), lastActivity: record.lastActivity, matchId: record.match?._id
             }]
         })
     })
 
-    function previewText(content?: string) {
+    function previewText(content?: string, query = '') {
         if (!content) return ''
         const template = document.createElement('template')
         template.innerHTML = parseMarkdown(content, {
             onlyOffline: true, hideSpoilers: true, searchTerms: [], mentions: [], emotes: [], roles: [], channels: []
         }).html
-        return (template.content.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 300)
+        for (const controls of template.content.querySelectorAll('.code-toolbar')) controls.remove()
+        const text = (template.content.textContent ?? '').trim().replace(/\s+/g, ' ')
+        const start = Math.max(0, text.toLowerCase().indexOf(query.trim().toLowerCase()) - 72)
+        const excerpt = text.slice(start, start + 300)
+        return (start ? '…' : '') + excerpt + (start + excerpt.length < text.length ? '…' : '')
     }
 
     function setLayout(useGallery: boolean) {
@@ -116,9 +127,9 @@
         }
     })
 
-    async function openPost(post: Channel) {
-        if (onOpen) return onOpen(post)
-        await guild.changeThreadId(post._id, archive.unread[post._id]?.message ?? null)
+    async function openPost(post: Channel, messageId?: string) {
+        if (onOpen) return onOpen(post, messageId)
+        await guild.changeThreadId(post._id, messageId ?? archive.unread[post._id]?.message ?? null)
         layout.hideSidePanel()
         await guild.pushState()
     }
@@ -158,23 +169,31 @@
     </div>
 
     <div class="posts" bind:this={postList} class:grid aria-busy={loading}>
-        {#each cards as { post, author, content, image, lastActivity } (post._id)}
+        {#each cards as { post, author, avatar, content, image, lastActivity, matchId } (post._id)}
             <button type="button" data-context data-keyboard-item
                 oncontextmenu={(event) => channelMenu(event, post, true)} onkeydown={navigate}
                 class="post" class:unread={!!archive.unread[post._id]}
                 aria-describedby={archive.unread[post._id] ? 'archive-unread-status' : undefined}
                 class:selected={guild.threadId === post._id}
-                onclick={() => openPost(post)}>
+                onclick={() => openPost(post, matchId)}>
                 {#if image}
                     <img class="thumbnail" src={image} alt="" loading="lazy" decoding="async"
                         onerror={(event) => { if (event.currentTarget instanceof HTMLImageElement) event.currentTarget.hidden = true }} />
                 {/if}
                 <span class="body">
                     <strong>{post.name}</strong>
-                    {#if author || content}
-                        <span class="excerpt">{#if author}<b>{author}</b>{/if}{content}</span>
+                    {#if author}
+                        <span class="author">
+                            {#if avatar}
+                                <img src={avatar} alt="" loading="lazy" decoding="async"
+                                    onerror={event => { if (event.currentTarget instanceof HTMLImageElement) event.currentTarget.hidden = true }} />
+                            {/if}
+                            {author}
+                        </span>
                     {/if}
+                    {#if content}<span class="excerpt">{content}</span>{/if}
                     <small>
+                        {#if matchId}<span class="match">Matching message</span>{/if}
                         <span>{post.msg_count.toLocaleString()} {post.msg_count === 1 ? 'message' : 'messages'}</span>
                         {#if lastActivity}<time datetime={lastActivity}>{renderDate(lastActivity)}</time>{/if}
                     </small>
@@ -214,7 +233,9 @@
     .body { display: grid; gap: 6px; min-width: 0; }
     strong { font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
     .excerpt { color: #d0d0d7; font-size: 14px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-    .excerpt b { color: #f2f3f5; margin-right: 6px; }
+    .author { display: flex; align-items: center; gap: 6px; color: #f2f3f5; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+    .author img { flex: none; width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
+    .match { color: #a8c2ff; }
     small { display: flex; gap: 8px; flex-wrap: wrap; color: #b5bac1; font-size: 12px; }
     .post.unread small::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: #e5e5ee; align-self: center; }
     .thumbnail { width: min(30%, 94px); aspect-ratio: 1; object-fit: cover; border-radius: 6px; flex: none; }

@@ -68,18 +68,34 @@ def get_thread_page(guild_id, parent_id, parent_types, sort, query, offset, limi
 		"categoryId": parent_id,
 		"type": {"$in": THREAD_TYPES},
 	}
-	if query.strip():
-		criteria["name"] = {"$regex": re.escape(query.strip()), "$options": "i"}
+	content_text = {"$ifNull": [{"$arrayElemAt": ["$content.content", 0]}, ""]}
+	forwarded_text = {"$ifNull": ["$forwardedMessage.content", ""]}
+	preview_fields = {
+		"author.name": 1, "author.nickname": 1, "author.avatar": 1,
+		"content": {"$cond": [{"$ne": [content_text, ""]}, content_text, forwarded_text]},
+		"attachments": {"$slice": [{"$ifNull": ["$attachments", []]}, 6]},
+	}
 
-	def preview_lookup(direction, name, projection):
+	def preview_lookup(direction, name, projection, match=visible):
 		return {"$lookup": {
 			"from": messages.name, "localField": "_id", "foreignField": "channelId",
-			"pipeline": [{"$match": visible}, {"$sort": {"_id": direction}}, {"$limit": 1}, {"$project": projection}],
+			"pipeline": [{"$match": match}, {"$sort": {"_id": direction}}, {"$limit": 1}, {"$project": projection}],
 			"as": name,
 		}}
 
 	latest = preview_lookup(-1, "latest", {"_id": 1, "timestamp": 1})
 	pipeline = [{"$match": criteria}]
+	pattern = re.escape(query.strip())
+	if pattern:
+		term = {"$regex": pattern, "$options": "i"}
+		match = {**visible, "$or": [{"content.content": term}, {"forwardedMessage.content": term}]}
+		matching_text = {"$regexMatch": {"input": content_text, "regex": pattern, "options": "i"}}
+		pipeline.extend([
+			preview_lookup(1, "matching", {
+				**preview_fields, "content": {"$cond": [matching_text, content_text, forwarded_text]},
+			}, match),
+			{"$match": {"$or": [{"name": term}, {"matching.0": {"$exists": True}}]}},
+		])
 	if sort == "activity":
 		pipeline.extend([
 			latest,
@@ -92,14 +108,11 @@ def get_thread_page(guild_id, parent_id, parent_types, sort, query, offset, limi
 	if sort != "activity":
 		pipeline.append(latest)
 	pipeline.extend([
-		preview_lookup(1, "preview", {
-			"author.name": 1, "author.nickname": 1,
-			"content": {"$ifNull": [{"$arrayElemAt": ["$content.content", 0]}, ""]},
-			"attachments": {"$slice": [{"$ifNull": ["$attachments", []]}, 6]},
-		}),
+		preview_lookup(1, "preview", preview_fields),
 		{"$project": {
 			"lastActivity": {"$arrayElemAt": ["$latest.timestamp", 0]},
 			"preview": {"$arrayElemAt": ["$preview", 0]},
+			**({"match": {"$arrayElemAt": ["$matching", 0]}} if pattern else {}),
 		}},
 	])
 	posts = list(channels.aggregate(pipeline))
