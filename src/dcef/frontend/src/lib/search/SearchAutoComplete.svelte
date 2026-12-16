@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { Channel } from "../../js/interfaces";
+    import type { Asset, Channel } from "../../js/interfaces";
     import { checkUrl } from "../../js/helpers";
     import { fetchAutocomplete } from "../../js/stores/api";
     import { findChannelsByName, findThreadsByName, getGuildState } from "../../js/stores/guildState.svelte";
@@ -26,8 +26,9 @@
     let lastKey = $derived(searchState.selection.lastKey);
     let lastValue = $derived(searchState.selection.lastValue);
     let allHistory = $derived(searchState.searchHistory);
-    let fromAutoComplete = $state([])
-    let mentionAutoComplete = $state([])
+    type UserSuggestion = { id?: string; key: string; description: string; description2: string; icon?: Asset }
+    let fromAutoComplete = $state<UserSuggestion[]>([])
+    let mentionAutoComplete = $state<UserSuggestion[]>([])
     let channelAutoComplete = $state<Channel[]>([])
     let threadAutoComplete = $state<Channel[]>([])
     let filenameAutoComplete = $state([])
@@ -49,6 +50,7 @@
         { key: 'in', value: 'channel', hidden: false },
         { key: 'pinned', value: 'true or false', hidden: false },
         { key: 'deleted', value: 'true or false', hidden: false },
+        { key: 'edited', value: 'true or false', hidden: false },
         { key: 'reaction', value: 'emoji', hidden: false },
         { key: 'message_id', value: 'message id', hidden: true },
         { key: 'in_id', value: 'channel id', hidden: true },
@@ -251,129 +253,78 @@
         option.click()
         return true
     }
+    let suggestionRequest = 0
     export async function promptChanged() {
+        const request = ++suggestionRequest
+        const key = lastKey.toLowerCase()
+        const value = lastValue
+        const guildId = guildState.guildId
         clearHighlight()
-        if (searchState.selection.lastWord.length === 0) {
-            dateOptions = []
-            hasOptions = []
-            fromAutoComplete = []
-            mentionAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = []
-            selectBoolean = false
-            showCalendar = false
+        dateOptions = []
+        hasOptions = []
+        fromAutoComplete = []
+        mentionAutoComplete = []
+        channelAutoComplete = []
+        threadAutoComplete = []
+        filenameAutoComplete = []
+        emojisAutoComplete = []
+        selectBoolean = false
+        showCalendar = false
+        if (!lastWord) return
+
+        if (isKey) {
+            dateOptions = allDateOptions.filter(filter => filter.display.startsWith(key))
+            hasOptions = allHasOptions.filter(filter => filter.startsWith(key))
+            channelAutoComplete = findChannelsByName(lastKey).slice(0, 3)
+            threadAutoComplete = findThreadsByName(lastKey).slice(0, 3)
+            const [users, files, emojis] = await Promise.all([
+                fetchAutocomplete(guildId, "users", lastKey, 3),
+                fetchAutocomplete(guildId, "filenames", lastKey, 3),
+                fetchAutocomplete(guildId, "reactions", lastKey, 3)
+            ])
+            if (request !== suggestionRequest) return
+            fromAutoComplete = users
+            mentionAutoComplete = users
+            filenameAutoComplete = files
+            emojisAutoComplete = emojis
+            return
         }
-        else if (isKey && lastKey.length > 0) {
-            dateOptions = allDateOptions.filter(filter => filter.display.startsWith(lastKey.toLowerCase()))
-            hasOptions = allHasOptions.filter(filter => filter.startsWith(lastKey.toLowerCase()))
-            const usersPromise = fetchAutocomplete(guildState.guildId, "users", searchState.selection.lastKey, 3)
-            const fileNamePromise = fetchAutocomplete(guildState.guildId, "filenames", searchState.selection.lastKey, 3)
-            const emojisPromise = fetchAutocomplete(guildState.guildId, "reactions", searchState.selection.lastKey, 3)
-            channelAutoComplete = findChannelsByName(searchState.selection.lastKey).slice(0, 3)
-            threadAutoComplete = findThreadsByName(searchState.selection.lastKey).slice(0, 3)
-            fromAutoComplete = await usersPromise
-            mentionAutoComplete = await usersPromise
-            filenameAutoComplete = await fileNamePromise
-            emojisAutoComplete = await emojisPromise
-            selectBoolean = false
-            showCalendar = false
-        }
-        else if (lastKey.toLowerCase() === 'from') {
-            mentionAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = []
-            fromAutoComplete = await fetchAutocomplete(guildState.guildId, "users", searchState.selection.lastValue, 10)
-            selectBoolean = false
-            showCalendar = false
-        }
-        else if (lastKey.toLowerCase() === 'mentions') {
-            fromAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = []
-            mentionAutoComplete = await fetchAutocomplete(guildState.guildId, "users", searchState.selection.lastValue, 10)
-            selectBoolean = false
-            showCalendar = false
-        }
-        else if (lastKey.toLowerCase() === 'in') {
-            fromAutoComplete = []
-            mentionAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = []
-            channelAutoComplete = findChannelsByName(searchState.selection.lastValue).slice(0, 10)
-            threadAutoComplete = findThreadsByName(searchState.selection.lastValue).slice(0, 10)
-            selectBoolean = false
-            showCalendar = false
-        }
-        else if (lastKey.toLowerCase() === 'file') {
-            fromAutoComplete = []
-            mentionAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            emojisAutoComplete = []
-            filenameAutoComplete = await fetchAutocomplete(guildState.guildId, "filenames", searchState.selection.lastValue, 10)
-            selectBoolean = false
-            showCalendar = false
-        }
-        else if (lastKey.toLowerCase() === 'pinned' || lastKey.toLowerCase() === 'deleted') {
-            fromAutoComplete = []
-            mentionAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = []
+
+        if (key === 'in') {
+            const channelName = value.replace(/^#/, '')
+            channelAutoComplete = findChannelsByName(channelName).slice(0, 10)
+            threadAutoComplete = findThreadsByName(channelName).slice(0, 10)
+        } else if (['pinned', 'deleted', 'edited'].includes(key)) {
             selectBoolean = true
-            showCalendar = false
-        }
-        else if (['before', 'during', 'after'].includes(lastKey.toLowerCase())) {
-            fromAutoComplete = []
-            mentionAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = []
-            selectBoolean = false
+        } else if (['before', 'during', 'after'].includes(key)) {
             showCalendar = true
-        }
-        else if (lastKey.toLowerCase() === 'has') {
-            hasOptions = allHasOptions.filter(filter => filter.startsWith(lastValue.toLowerCase()))
-            fromAutoComplete = []
-            mentionAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = []
-            selectBoolean = false
-            showCalendar = false
-        }
-        else if (lastKey.toLowerCase() === 'reaction') {
-            fromAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = await fetchAutocomplete(guildState.guildId, "reactions", searchState.selection.lastValue, 10)
-            mentionAutoComplete = []
-            selectBoolean = false
-            showCalendar = false
-        }
-        else {
-            console.log("no autocomplete for", lastKey);
-            fromAutoComplete = []
-            mentionAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = []
-            selectBoolean = false
-            showCalendar = false
+        } else if (key === 'has') {
+            hasOptions = allHasOptions.filter(filter => filter.startsWith(value.toLowerCase()))
+        } else if (key === 'from' || key === 'mentions') {
+            const users = await fetchAutocomplete(guildId, "users", value, 10)
+            if (request !== suggestionRequest) return
+            if (key === 'from') fromAutoComplete = users
+            else mentionAutoComplete = users
+        } else if (key === 'file') {
+            const files = await fetchAutocomplete(guildId, "filenames", value, 10)
+            if (request === suggestionRequest) filenameAutoComplete = files
+        } else if (key === 'reaction') {
+            const emojis = await fetchAutocomplete(guildId, "reactions", value, 10)
+            if (request === suggestionRequest) emojisAutoComplete = emojis
         }
     }
 
+    function userFilter(key: 'from' | 'mentions', user: UserSuggestion) {
+        return user.id && /^\d+$/.test(user.id)
+            ? `${key}_id:${BigInt(user.id)} `
+            : `${key}:${escapeValue(user.key)} `
+    }
+
+    function channelFilter(channel: Channel) {
+        return /^\d+$/.test(channel._id) && !/^0+$/.test(channel._id)
+            ? `in_id:${BigInt(channel._id)} `
+            : `in:${escapeValue(channel.name)} `
+    }
 
     function escapeValue(value: string) {
         value = value.replace(/"/g, '\\"');
@@ -430,7 +381,7 @@
                     <div>From User</div>
                 </div>
                 {#each fromAutoComplete as user, i}
-                    <div class="item item-user" onclick={()=>selectFullSuggestion(`from:${escapeValue(user.key)} `)} title={user.description2}>
+                    <div class="item item-user" onclick={()=>selectFullSuggestion(userFilter('from', user))} title={user.description2}>
                         {#if isKey}
                             <span class="key">from:</span>
                         {/if}
@@ -450,7 +401,7 @@
                     <div>Mentions User</div>
                 </div>
                 {#each mentionAutoComplete as user, i}
-                    <div class="item item-user" onclick={()=>selectFullSuggestion(`mentions:${escapeValue(user.key)} `)} title={user.description2}>
+                    <div class="item item-user" onclick={()=>selectFullSuggestion(userFilter('mentions', user))} title={user.description2}>
                         {#if isKey}
                             <span class="key">mentions:</span>
                         {/if}
@@ -490,7 +441,7 @@
                     <div>In Channel</div>
                 </div>
                 {#each channelAutoComplete as channel, i}
-                    <div class="item item-channel" onclick={()=>selectFullSuggestion(`in:${escapeValue(channel.name)} `)} title={`${channel.msg_count} messages`}>
+                    <div class="item item-channel" onclick={()=>selectFullSuggestion(channelFilter(channel))} title={`${channel.msg_count} messages`}>
                         {#if isKey}
                             <span class="key">in:</span>
                         {/if}
@@ -509,7 +460,7 @@
                     <div>In Thread</div>
                 </div>
                 {#each threadAutoComplete as channel, i}
-                    <div class="item item-channel" onclick={()=>selectFullSuggestion(`in:${escapeValue(channel.name)} `)} title={`${channel.msg_count} messages`}>
+                    <div class="item item-channel" onclick={()=>selectFullSuggestion(channelFilter(channel))} title={`${channel.msg_count} messages`}>
                         {#if isKey}
                             <span class="key">in:</span>
                         {/if}
@@ -669,7 +620,7 @@
         z-index: 100;
         border-radius: 3px;
 
-        max-height: 100svh;
+        max-height: calc(100dvh - 52px);
         overflow-y: auto;
 
         &.ismobile {

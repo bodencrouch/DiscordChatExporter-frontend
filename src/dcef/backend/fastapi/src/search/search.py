@@ -4,6 +4,7 @@ import traceback
 import re
 from dateutil.relativedelta import relativedelta
 
+from ..channels.get_channels import CATEGORY_TYPES, THREAD_TYPES
 from ..common.cursor_pagination import cursor_pagination
 
 from ..common.enrich_messages import enrich_messages_with_referenced
@@ -95,8 +96,8 @@ def parse_prompt(prompt: str):
 			inside_quotes = not inside_quotes
 			continue
 
-		if char == ":" and not inside_quotes and word in valid_search_keys:
-			current_key = word
+		if char == ":" and not inside_quotes and word.lower() in valid_search_keys:
+			current_key = word.lower()
 			word = ""
 			continue
 
@@ -204,24 +205,21 @@ def parse_prompt(prompt: str):
 
 
 def category_names_to_ids(in_category_ids: list, in_categories: list, guild_id: str):
-	"""
-	Convert category names to ids
-	"""
-	collection_channels = Database.get_guild_collection(guild_id, "channels")
-
-	if len(in_categories) == 0:
+	if not in_categories:
 		return in_category_ids
+	collection_channels = Database.get_guild_collection(guild_id, "channels")
+	explicit = {"type": {"$in": CATEGORY_TYPES}, "name": {"$in": in_categories}}
+	from_exports = {
+		"type": {"$nin": [*CATEGORY_TYPES, *THREAD_TYPES]},
+		"category": {"$in": in_categories},
+		"categoryId": {"$ne": None},
+	}
+	return [
+		*in_category_ids,
+		*collection_channels.distinct("_id", explicit),
+		*collection_channels.distinct("categoryId", from_exports),
+	]
 
-	out_category_ids = in_category_ids.copy()
-	for category in in_categories:
-		if category in out_category_ids:
-			continue
-
-		channel_id = collection_channels.find_one({"category": category}, {"categoryId": 1})
-		if channel_id:
-			out_category_ids.append(channel_id["categoryId"])
-
-	return out_category_ids
 
 def extend_channels(channels: list, guild_id: str):
 	"""
@@ -244,31 +242,11 @@ def extend_channels(channels: list, guild_id: str):
 
 
 def channel_names_to_ids(in_channel_ids: list, in_channels: list, guild_id: str):
-	"""
-	Convert channel names to ids.
-	"""
-	collection_channels = Database.get_guild_collection(guild_id, "channels")
-
-	if len(in_channels) == 0:
+	if not in_channels:
 		return in_channel_ids
+	collection_channels = Database.get_guild_collection(guild_id, "channels")
+	return [*in_channel_ids, *collection_channels.distinct("_id", {"name": {"$in": in_channels}})]
 
-	out_channel_ids = in_channel_ids.copy()
-	for channel in in_channels:
-		if channel in out_channel_ids:
-			continue
-
-		channel_id = collection_channels.find_one(
-			{
-				"name": channel
-			},
-			{
-				"_id": 1
-			}
-		)
-		if channel_id:
-			out_channel_ids.append(channel_id["_id"])
-
-	return out_channel_ids
 
 def extend_reactions(reaction_ids: list, reactions: list, guild_id: str):
 	"""
@@ -393,6 +371,7 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		reaction_from_ids = extend_users(reaction_from_ids, reaction_from, guild_id)
 		reaction_from_ids = [user_id for user_id in reaction_from_ids if user_id not in denylisted_user_ids]    # remove denylisted users
 
+		filter_mentions = bool(mentions_user_ids or mentions_users)
 		mentions_user_ids = [pad_id(id) for id in mentions_user_ids]
 		mentions_user_ids = extend_users(mentions_user_ids, mentions_users, guild_id)
 		mentions_user_ids = [user_id for user_id in mentions_user_ids if user_id not in denylisted_user_ids]    # remove denylisted users
@@ -401,6 +380,9 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		reactions = [reaction.lower() for reaction in reactions]
 		reaction_ids = extend_reactions(reaction_ids, reactions, guild_id)
 		extensions = [ext.lower() for ext in extensions]
+		filter_channels = bool(in_channel_ids or in_channels)
+		filter_categories = bool(in_category_ids or in_categories)
+		in_channels = [*in_channels, *(name[1:] for name in in_channels if name.startswith("#"))]
 		in_channel_ids = channel_names_to_ids(in_channel_ids, in_channels, guild_id)
 		in_channel_ids = [pad_id(id) for id in in_channel_ids]
 		in_channel_ids = extend_channels(in_channel_ids, guild_id)      # extend channels with threads and forum posts
@@ -440,7 +422,7 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		if reaction_query:
 			query["reactions"] = {"$elemMatch": reaction_query}
 
-		if len(mentions_user_ids) > 0:
+		if filter_mentions:
 			query["mentions._id"] = {"$in": mentions_user_ids}
 
 		media_paths = (
@@ -458,11 +440,10 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 			]})
 
 
-		if len(in_channel_ids) > 0:
-			query["channelId"] = {"$in": in_channel_ids}
-
-		if len(in_category_ids) > 0:
-			query["channelId"] = {"$in": in_category_ids}
+		if filter_channels:
+			query["$and"].append({"channelId": {"$in": in_channel_ids}})
+		if filter_categories:
+			query["$and"].append({"channelId": {"$in": in_category_ids}})
 
 		if is_pinned is not None:
 			query["isPinned"] = is_pinned
@@ -478,8 +459,8 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 
 		if containing_links:
 			query["$and"].append({"$or": [
-				{path: {"$regex": "^http|^www"}}
-				for path in ("content.content", "forwardedMessage.content")
+				{path: {"$regex": r"\b(?:https?://|www\.)[^\s<>]+", "$options": "i"}}
+				for path in ("content.content", "forwardedMessage.content", "embeds.url", "forwardedMessage.embeds.url")
 			]})
 
 		if search["containing_polls"]:

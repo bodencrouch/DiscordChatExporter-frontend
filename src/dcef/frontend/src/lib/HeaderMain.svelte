@@ -26,7 +26,8 @@
     let showSearchBar = $derived(!searchState.searchManuallyHidden && layoutState.mobile)
 
 
-    async function showSearch() {
+    async function showSearch(event: MouseEvent) {
+        event.stopPropagation()
         searchState.showSearch()
         await tick()
         document.querySelector<HTMLInputElement>('.searchinput-wrapper input')?.focus()

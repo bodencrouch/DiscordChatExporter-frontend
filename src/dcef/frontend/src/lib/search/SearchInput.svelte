@@ -76,6 +76,7 @@
     }
 
     function searchPromptChanged(event: Event & { currentTarget: EventTarget & HTMLInputElement; }) {
+        focused = true
         searchState.setSearchPrompt(event.currentTarget.value)
     }
 
