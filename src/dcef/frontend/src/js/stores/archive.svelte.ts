@@ -1,6 +1,6 @@
 import type { Message } from '../interfaces'
 
-type Bookmark = {
+export type Bookmark = {
     id: string
     channel: string
     guild: string | null
@@ -144,6 +144,19 @@ export function markGuildRead(id: string) {
 export function openSharedItems(channel: { guildId: string | null; _id: string; name: string }) {
     archive.sharedChannel = { guild: channel.guildId, id: channel._id, name: channel.name }
     archive.panel = 'shared'
+}
+
+let savedOpener: HTMLElement | null = null
+
+export function openSavedMessages(opener: HTMLElement | null) {
+    savedOpener = opener
+    archive.panel = 'saved'
+}
+
+export function takeSavedMessagesOpener() {
+    const opener = savedOpener
+    savedOpener = null
+    return opener
 }
 
 let threadsOpener: HTMLElement | null = null

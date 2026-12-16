@@ -15,8 +15,9 @@
         previousMessage: Message | null;
         mergeMessages?: boolean;
         showJump?: boolean;
+        showActions?: boolean;
     }
-    let { message, previousMessage, mergeMessages=true, showJump=false}: MyProps = $props();
+    let { message, previousMessage, mergeMessages=true, showJump=false, showActions=!showJump}: MyProps = $props();
     const kind = $derived(messageKind(message.type))
     const event = $derived(systemEvent(kind))
     const isDebugModeEnabled = typeof localStorage !== "undefined" && localStorage.getItem("DEBUG") === "1";
@@ -119,7 +120,7 @@
 <div>
 
     <div data-context data-keyboard-item tabindex="0" role="group" oncontextmenu={e => onMessageRightClick(e, message)} class="message" class:mentioned={!!$currentUserId && message.mentions?.some(user => user._id === $currentUserId)} class:jumpable={showJump} class:notgrouped={!messageState.shouldMerge} data-id={message._id} data-message-text={messageCopyText(message)} class:ismobile={layoutState.mobile}>
-        {#if !showJump}<MessageActions {message} />{/if}
+        {#if showActions}<MessageActions {message} />{/if}
         <button class="jump-btn" type="button" onclick={() => jumpToMessage(message)}>Jump</button>
         {#if kind === "AutoModerationAction"}
             <MessageAutoModerationAction message={message} messageState={messageState} />

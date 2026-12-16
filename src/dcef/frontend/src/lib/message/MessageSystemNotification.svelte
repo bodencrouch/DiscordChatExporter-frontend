@@ -87,7 +87,7 @@
                 {event.text}
                 {#if event.boostTier} {guildName} reached <strong>Level {event.boostTier}!</strong>{/if}
             {/if}
-            <MessageTimestamp timestamp={message.timestamp} messageId={message._id} channelOrThreadId={message.channelId} />
+            <MessageTimestamp guildId={message.guildId} timestamp={message.timestamp} messageId={message._id} channelOrThreadId={message.channelId} />
         </div>
 
         {#if kind === 'ThreadStarterMessage'}<MessageReferenced {message} />{/if}

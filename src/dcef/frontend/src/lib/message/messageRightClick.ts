@@ -13,7 +13,7 @@ export async function searchArchive(prompt: string) {
     const guild = getGuildState()
     const search = getSearchState()
     archive.members = false
-    if (archive.panel === 'inbox' || archive.panel === 'threads') archive.panel = ''
+    if (archive.panel === 'inbox' || archive.panel === 'threads' || archive.panel === 'saved') archive.panel = ''
     const layout = getLayoutState()
     layout.hideChannelPinned()
     layout.hideThreadPinned()
@@ -51,6 +51,7 @@ export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser, c
 }
 
 export async function jumpToMessage(message: Message) {
+    if (archive.panel === 'saved') archive.panel = ''
     const guild = getGuildState()
     const layout = getLayoutState()
     layout.hideChannelPinned()
@@ -85,7 +86,10 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
         const destination = archiveDestinationFromHref(anchor.href)
         items.push(copyItem('Copy Link', anchor.href), {
             name: 'Open Link', icon: 'link', action: () => {
-                if (destination) return openArchiveDestination(destination)
+                if (destination) {
+                    if (archive.panel === 'saved' && anchor.closest('dialog')) archive.panel = ''
+                    return openArchiveDestination(destination)
+                }
                 window.open(anchor.href, '_blank', 'noopener,noreferrer')
             }
         })
@@ -103,7 +107,7 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     const saved = archive.bookmarks.some(item => item.id === message._id)
     items.push({name: saved ? 'Remove Bookmark' : 'Save Message', icon: 'saved', action: () => toggleBookmark(message)})
     items.push({name: 'Mark Unread', action: () => markUnread(message)})
-    if (row?.classList.contains('jumpable')) items.push({name: 'Jump to Message', action: () => jumpToMessage(message)})
+    if (row?.classList.contains('jumpable') || archive.panel === 'saved') items.push({name: 'Jump to Message', action: () => jumpToMessage(message)})
     items.push(copyItem('Copy Message Link', archiveMessageLink(message), true))
     const original = originalDiscordMessageLink(message)
     if (original) items.push(copyItem('Copy Original Discord Link', original))

@@ -83,13 +83,13 @@
             <div class="authorline"><MessageAuthorName author={automodAuthorMock} /> has blocked a message in
                 {#if channelName}
                     <button type="button" class="message-mention" onclick={setChannel}>{channelName}</button>
-                {:else}<span>an unavailable channel</span>{/if} <MessageTimestamp channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} /></div>
+                {:else}<span>an unavailable channel</span>{/if} <MessageTimestamp guildId={message.guildId} channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} /></div>
             <div class="content">
                 <div class="blocker-message">
                     <div class="avatar-row">
                         <MessageAvatar author={message.author} on:click={() => viewUserState.setUser(message.author)} messageState={messageState} />
                         <div style="width: 100%;">
-                            <div class="authorline"><MessageAuthorName author={message.author} on:click={() => viewUserState.setUser(message.author)} /> <MessageTimestamp channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} /></div>
+                            <div class="authorline"><MessageAuthorName author={message.author} on:click={() => viewUserState.setUser(message.author)} /> <MessageTimestamp guildId={message.guildId} channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} /></div>
                             <div style="width: 100%;">
                                 <div class="message-content">{automodValues.messageContent || message.content?.[0]?.content || 'Blocked message text unavailable'}</div>
                                 {#if automodValues.keyword || automodValues.rule_name || automodValues.timeout_duration}

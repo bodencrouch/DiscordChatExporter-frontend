@@ -39,7 +39,7 @@
 		{#if !messageState.shouldMerge}
 			<div class="authorline">
 				<MessageAuthorName author={message.author} on:click={() => viewUserState.setUser(message.author)} {messageState} />
-				<MessageTimestamp channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} />
+				<MessageTimestamp guildId={message.guildId} channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} />
 			</div>
 		{/if}
 		<div class="message-accessories">

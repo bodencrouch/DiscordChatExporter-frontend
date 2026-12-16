@@ -2,7 +2,7 @@
     import { tick } from "svelte"
     import { channelKind } from "../js/channelGroups"
     import { channelMenu } from "./menuchannels/channelMenu"
-    import { archive, openThreads } from '../js/stores/archive.svelte'
+    import { archive, openSavedMessages, openThreads } from '../js/stores/archive.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import { getGuildState } from "../js/stores/guildState.svelte";
     import { getLayoutState } from "../js/stores/layoutState.svelte";
@@ -72,7 +72,7 @@
                 </button>
             {/if}
             <InboxButton />
-            <button class="icon" title="Saved messages" onclick={() => archive.panel = 'saved'}><ArchiveIcon name="saved" /></button>
+            <button class="icon" title="Saved messages" onclick={event => openSavedMessages(event.currentTarget)}><ArchiveIcon name="saved" /></button>
             {#if guildState.channelId}
                 <div class="pin-wrapper channel-pins">
                     <button bind:this={pinButton} aria-expanded={layoutState.channelpinnedshown} aria-controls="channel-pinned-messages" title="Pinned messages" class="pin-btn icon" class:active={layoutState.channelpinnedshown} onclick={layoutState.toggleChannelPinned}>

@@ -1,14 +1,15 @@
 import re
+from collections import defaultdict
 from contextlib import ExitStack
 from heapq import merge
 from itertools import islice
 from typing import Literal
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from ..common.helpers import pad_id
 from ..common.cursor_pagination import cursor_pagination
-from ..common.enrich_messages import filter_mentioned_users
+from ..common.enrich_messages import enrich_messages_with_referenced, filter_mentioned_users
 
 
 from ..common.Database import Database
@@ -18,9 +19,38 @@ router = APIRouter(
 	tags=["messages"]
 )
 
-class MessageRequest(BaseModel):
-	message_ids: list
-	guild_id: str
+class SavedMessageTarget(BaseModel):
+	guild_id: str = Field(pattern=r"^\d{1,24}$")
+	channel_id: str = Field(pattern=r"^\d{1,24}$")
+	message_id: str = Field(pattern=r"^\d{1,24}$")
+
+
+class SavedMessageRequest(BaseModel):
+	targets: list[SavedMessageTarget] = Field(max_length=20)
+
+
+@router.post("/messages/saved")
+def get_saved_messages(request: SavedMessageRequest):
+	"""Return only the archived messages at the requested bookmark locations."""
+	allowed = set(Database.get_allowlisted_guild_ids())
+	denied = Database.get_denylisted_user_ids()
+	groups = defaultdict(set)
+	for target in request.targets:
+		guild = pad_id(target.guild_id)
+		if not allowed or guild in allowed:
+			groups[guild].add((pad_id(target.message_id), pad_id(target.channel_id)))
+
+	messages = []
+	for guild, locations in groups.items():
+		collection = Database.get_guild_collection(guild, "messages")
+		query = {
+			"_id": {"$in": list({message_id for message_id, _ in locations})},
+			"author._id": {"$nin": denied},
+		}
+		matches = [message for message in collection.find(query) if (message["_id"], message["channelId"]) in locations]
+		if matches:
+			messages.extend(enrich_messages_with_referenced(matches, guild))
+	return {"messages": messages}
 
 
 @router.get("/guild/messages")

@@ -1,16 +1,17 @@
 <script lang="ts">
     import { archiveLink } from "../../js/helpers"
     import { getGuildState } from "../../js/stores/guildState.svelte"
-    import { archive, markGuildRead } from "../../js/stores/archive.svelte"
+    import { archive, markGuildRead, openSavedMessages } from "../../js/stores/archive.svelte"
     import { showMenu, copyItem, type MenuItem } from "../../js/stores/menuStore"
     import { resetOrderItem, sidebarGroup } from '../../js/stores/sidebarOrder.svelte'
     import Icon from "../icons/Icon.svelte"
 
     const guildState = getGuildState()
     function open(e: MouseEvent) {
+        const opener = e.currentTarget instanceof HTMLElement ? e.currentTarget : null
         const items: MenuItem[] = [
             {name: 'Browse Channels', icon: 'search', action: () => archive.panel = 'switch'},
-            {name: 'Saved Messages', icon: 'saved', action: () => archive.panel = 'saved'},
+            {name: 'Saved Messages', icon: 'saved', action: () => openSavedMessages(opener)},
             {name: 'Keyboard Shortcuts', icon: 'info', action: () => archive.panel = 'shortcuts'}
         ]
         const id = guildState.guildId

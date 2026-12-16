@@ -1,6 +1,7 @@
 <script lang="ts">
     import Shortcuts from './lib/Shortcuts.svelte'
     import ArchiveDialog from './lib/ArchiveDialog.svelte'
+    import SavedMessages from './lib/SavedMessages.svelte'
     import ArchivedThreads from './lib/ArchivedThreads.svelte'
     import SharedItems from './lib/SharedItems.svelte'
     import Inbox from './lib/Inbox.svelte'
@@ -209,7 +210,7 @@
 </svelte:head>
 
 <svelte:window on:keydown={shortcut} on:pointerdown={outsidePins} on:click={followArchiveLink} />
-{#if archive.panel === 'shortcuts'}<Shortcuts />{:else if archive.panel === 'switch'}<ArchiveSwitcher />{:else if archive.panel === 'inbox'}<Inbox />{:else if archive.panel === 'threads' && guildState.channel}<ArchivedThreads channel={guildState.channel} />{:else if archive.panel === 'shared' && archive.sharedChannel}<SharedItems channel={archive.sharedChannel} />{:else if archive.panel}<ArchiveDialog />{/if}
+{#if archive.panel === 'shortcuts'}<Shortcuts />{:else if archive.panel === 'switch'}<ArchiveSwitcher />{:else if archive.panel === 'inbox'}<Inbox />{:else if archive.panel === 'saved'}<SavedMessages />{:else if archive.panel === 'threads' && guildState.channel}<ArchivedThreads channel={guildState.channel} />{:else if archive.panel === 'shared' && archive.sharedChannel}<SharedItems channel={archive.sharedChannel} />{:else if archive.panel}<ArchiveDialog />{/if}
 {#if archive.notice && !$contextMenu}<div role="status" class="toast">{archive.notice}</div>{/if}
 <span id="archive-unread-status" hidden>Unread messages</span>
 <ViewUser />
