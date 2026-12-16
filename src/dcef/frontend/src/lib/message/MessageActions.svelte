@@ -2,10 +2,11 @@
     import type { Message } from '../../js/interfaces'
     import { archive, toggleBookmark, notify } from '../../js/stores/archive.svelte'
     import { copyTextToClipboard } from '../../js/helpers'
-    import { onMessageRightClick } from './messageRightClick'
+    import { messageCopyText, onMessageRightClick } from './messageRightClick'
     import { archiveMessageLink } from '../../js/stores/guildState.svelte'
     import ArchiveIcon from '../ArchiveIcon.svelte'
     let { message }: {message: Message} = $props()
+    let text = $derived(messageCopyText(message))
     let saved = $derived(archive.bookmarks.some(item => item.id === message._id))
     async function copy(text: string) {
         notify(await copyTextToClipboard(text) ? 'Copied to clipboard' : 'Clipboard unavailable')
@@ -16,8 +17,8 @@
     <button title={saved ? 'Remove bookmark' : 'Save message'} aria-pressed={saved} onclick={() => toggleBookmark(message)}>
         <ArchiveIcon name="saved" size={17} filled={saved} />
     </button>
-    {#if message.content[0]?.content}
-    <button title="Copy message text" onclick={() => copy(message.content[0].content)}><ArchiveIcon name="copy" size={17} /></button>
+    {#if text}
+    <button title="Copy message text" onclick={() => copy(text)}><ArchiveIcon name="copy" size={17} /></button>
     {/if}
     <button title="Copy message link" onclick={() => copy(archiveMessageLink(message))}><ArchiveIcon name="link" size={17} /></button>
     <button class="more" title="Message actions" aria-haspopup="menu" onclick={e => onMessageRightClick(e, message)}>•••</button>

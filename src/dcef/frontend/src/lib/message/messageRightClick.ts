@@ -59,6 +59,10 @@ export async function jumpToMessage(message: Message) {
     await guild.pushState()
 }
 
+export function messageCopyText(message: Message) {
+    return message.content[0]?.content || message.forwardedMessage?.content || ''
+}
+
 export function onMessageRightClick(e: MouseEvent, message: Message) {
     const target = e.target instanceof Element ? e.target : null
     const row = target?.closest('.message[data-id]')
@@ -75,7 +79,9 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
         const src = target.src
         items.push(copyItem('Copy Image Link', src), {name: 'Open Image', icon: 'link', action: () => window.open(src, '_blank', 'noopener,noreferrer')})
     }
-    const text = message.content[0]?.content
+    const text = target?.closest('[data-forwarded]')
+        ? message.forwardedMessage?.content
+        : messageCopyText(message)
     if (text) items.push(copyItem('Copy Text', text, true))
     const reaction = target?.closest<HTMLElement>('.message-reaction') ?? row?.querySelector<HTMLElement>('.message-reaction')
     if (reaction) items.push({name: 'View Reactions', action: () => reaction.click()})

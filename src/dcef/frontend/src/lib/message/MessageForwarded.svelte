@@ -29,7 +29,7 @@
     })
 </script>
 
-<figure aria-label="Forwarded message">
+<figure data-forwarded aria-label="Forwarded message">
     <figcaption>Forwarded</figcaption>
     {#if forward}
         {#if forward.content}<MessageMarkdown content={forward.content} />{/if}

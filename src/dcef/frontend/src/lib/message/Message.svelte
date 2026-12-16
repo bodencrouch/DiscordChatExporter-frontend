@@ -1,6 +1,6 @@
 <script lang="ts">
     import { currentUserId } from "../../js/stores/settingsStore.svelte"
-    import { onMessageRightClick, jumpToMessage } from "./messageRightClick"
+    import { onMessageRightClick, jumpToMessage, messageCopyText } from "./messageRightClick"
     import MessageActions from './MessageActions.svelte'
     import type { Message } from "../../js/interfaces";
     import MessageSystemNotification from "./MessageSystemNotification.svelte";
@@ -172,7 +172,7 @@
 
 <MesssageSpoilerHandler>
 
-    <div data-context data-keyboard-item tabindex="0" role="group" oncontextmenu={e => onMessageRightClick(e, message)} class="message" class:mentioned={!!$currentUserId && message.mentions?.some(user => user._id === $currentUserId)} class:jumpable={showJump} class:notgrouped={!messageState.shouldMerge} data-id={message._id} data-message-text={message.content[0]?.content} class:ismobile={layoutState.mobile}>
+    <div data-context data-keyboard-item tabindex="0" role="group" oncontextmenu={e => onMessageRightClick(e, message)} class="message" class:mentioned={!!$currentUserId && message.mentions?.some(user => user._id === $currentUserId)} class:jumpable={showJump} class:notgrouped={!messageState.shouldMerge} data-id={message._id} data-message-text={messageCopyText(message)} class:ismobile={layoutState.mobile}>
         {#if !showJump}<MessageActions {message} />{/if}
         <button class="jump-btn" type="button" onclick={() => jumpToMessage(message)}>Jump</button>
         {#if message.type == "24"}

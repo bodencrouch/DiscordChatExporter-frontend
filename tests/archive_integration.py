@@ -189,6 +189,14 @@ def verify(browser, width):
         image = forward.locator('.image-attachments-wrapper img')
         expect(image).to_have_attribute('src', re.compile(r'Map%20%231%20%25%20crop'))
         page.wait_for_function("document.querySelector('.image-attachments-wrapper img')?.naturalWidth > 0")
+        if chromium:
+            image.click(button='right')
+            menu = page.get_by_role('menu', name='Actions')
+            menu.get_by_role('menuitem', name='Copy Text', exact=True).click()
+            page.wait_for_function(
+                'async text => (await navigator.clipboard.readText()) === text',
+                arg='A **forwarded** map for the reading group',
+            )
         image.click()
         expect(page.locator('.gallery-wrapper .imgbox img')).to_be_visible()
         page.keyboard.press('Escape')
