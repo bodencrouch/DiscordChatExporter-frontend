@@ -1,40 +1,48 @@
 <script lang="ts">
     import type { Message } from '../../js/interfaces'
-    import { archive, toggleBookmark, notify } from '../../js/stores/archive.svelte'
+    import { archive, markUnread, toggleBookmark, notify } from '../../js/stores/archive.svelte'
+    import { contextMenu } from '../../js/stores/menuStore'
     import { archiveMessageLink, copyTextToClipboard } from '../../js/helpers'
     import { messageCopyText, onMessageRightClick } from './messageRightClick'
     import ArchiveIcon from '../ArchiveIcon.svelte'
     let { message }: {message: Message} = $props()
     let text = $derived(messageCopyText(message))
     let saved = $derived(archive.bookmarks.some(item => item.id === message._id))
+    let more = $state<HTMLButtonElement>()
+    const expanded = $derived(Boolean(more && $contextMenu?.trigger === more))
     async function copy(text: string) {
         notify(await copyTextToClipboard(text) ? 'Copied to clipboard' : 'Clipboard unavailable')
     }
 </script>
 
-<div class="actions">
-    <button title={saved ? 'Remove bookmark' : 'Save message'} aria-pressed={saved} onclick={() => toggleBookmark(message)}>
+<div class="actions" class:expanded role="group" aria-label="Message quick actions">
+    <button type="button" title={saved ? 'Remove bookmark' : 'Save message'} aria-pressed={saved} onclick={() => toggleBookmark(message)}>
         <ArchiveIcon name="saved" size={17} filled={saved} />
     </button>
     {#if text}
-    <button title="Copy message text" onclick={() => copy(text)}><ArchiveIcon name="copy" size={17} /></button>
+    <button type="button" title="Copy message text" onclick={() => copy(text)}><ArchiveIcon name="copy" size={17} /></button>
     {/if}
-    <button title="Copy message link" onclick={() => copy(archiveMessageLink(message))}><ArchiveIcon name="link" size={17} /></button>
-    <button class="more" title="Message actions" aria-haspopup="menu" onclick={e => onMessageRightClick(e, message)}>•••</button>
+    <button type="button" title="Copy message link" onclick={() => copy(archiveMessageLink(message))}><ArchiveIcon name="link" size={17} /></button>
+    <button type="button" title="Mark unread" onclick={() => markUnread(message)}><ArchiveIcon name="unread" size={17} /></button>
+    <button type="button" bind:this={more} class="more" title="Message actions" aria-label="Message actions"
+        aria-haspopup="menu" aria-expanded={expanded} onclick={e => onMessageRightClick(e, message)}>
+        <ArchiveIcon name="more" size={20} />
+    </button>
 </div>
 
 <style>
     .actions { display: flex; position: absolute; top: -15px; right: 14px; z-index: 2; border: 1px solid var(--edge); border-radius: 8px; background: var(--chat); box-shadow: 0 2px 5px #0003; opacity: 0; pointer-events: none; }
-    :global(.message[data-id]:hover) > .actions, .actions:focus-within { opacity: 1; pointer-events: auto; }
-    button { padding: 7px; display: grid; color: var(--text-normal); cursor: pointer; border-radius: 6px; }
+    :global(.message[data-id]:hover) > .actions,
+    :global(.message[data-id]:focus-within) > .actions,
+    .actions.expanded { opacity: 1; pointer-events: auto; }
+    button { width: 32px; height: 32px; display: grid; place-items: center; color: var(--text-normal); cursor: pointer; border-radius: 6px; }
     button:hover { background: var(--hover); color: var(--text); }
     button[aria-pressed=true] { color: #9ca7ff; }
-    .more { line-height: 16px; }
+    .more[aria-expanded=true] { background: var(--hover); color: var(--text); }
     @media (hover:none) {
         .actions { opacity: 1; pointer-events: auto; top: 0; right: 5px; }
         .actions { background: transparent; box-shadow: none; border: none; }
         .actions button:not(.more) { display: none; }
-        .more { display: grid; line-height: 16px; min-width: 20px; }
         :global(.message[data-id]):has(> .actions) { padding-right: 40px; }
     }
 </style>
