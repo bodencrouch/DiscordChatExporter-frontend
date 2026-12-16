@@ -5,6 +5,14 @@ export interface Guild {
 	msg_count: number;
 }
 
+export interface ConversationDestination {
+	guild: string | null;
+	channel?: string;
+	name: string;
+	detail: string;
+	kind: 'server' | 'home' | 'channel' | 'forum' | 'thread' | 'post' | 'dm';
+}
+
 export interface Category {
 	_id: string;
 	name: string;

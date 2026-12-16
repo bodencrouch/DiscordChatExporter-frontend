@@ -29,7 +29,7 @@ Use `dcef-local-mongo7` in the run command above and replace `dcef_local_cache` 
 
 ## Browse an archive
 
-- Press **Ctrl K** or **⌘ K** to find a server or jump to a channel, DM or thread in the current view. Use the arrow keys and Enter to open a result.
+- Press **Ctrl K** or **⌘ K** to find a server, channel, forum post, thread or DM across the archive. Use `#` for channels and threads, `@` for DMs, or `*` for servers. Use the arrow keys and Enter to open a result.
 - Select a channel name to read its topic, find threads or search for images, files, video, links, embeds, sounds and stickers.
 - Open a forum to filter posts by title or sort by creation time and message count. An exported forum can have zero messages of its own and still show its exported posts.
 - Forwarded messages show the exported snapshot with its text, attachments, embeds, and stickers. Search includes the forwarded snapshot. When the original message is available in the archive, its link opens inside DCEF.

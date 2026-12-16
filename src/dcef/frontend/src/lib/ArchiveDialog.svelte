@@ -1,13 +1,12 @@
 <script lang="ts">
     import { onMount } from 'svelte'
-    import { archive, notify, removeBookmark } from '../js/stores/archive.svelte'
+    import { archive, removeBookmark } from '../js/stores/archive.svelte'
     import { getGuildState } from '../js/stores/guildState.svelte'
-    import { getLayoutState } from '../js/stores/layoutState.svelte'
+    import { openArchiveDestination } from '../js/stores/archiveNavigation'
     import { getSearchState } from './search/searchState.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
 
     const guild = getGuildState()
-    const layout = getLayoutState()
     const search = getSearchState()
     let dialog: HTMLDialogElement
     let input: HTMLInputElement
@@ -19,7 +18,7 @@
         list.scrollTop = 0
     }
     let title = $derived(archive.panel === 'saved' ? 'Saved messages' :
-        archive.panel === 'details' ? guild.channel?.name : 'Quick switcher')
+        guild.channel?.name || 'Channel details')
     type Destination = { guild: string | null, channel?: string, id?: string, name: string, detail: string }
     let rows = $derived.by(() => {
         const items: Destination[] = []
@@ -30,19 +29,10 @@
         } else {
             for (const category of guild.categories) {
                 for (const channel of category.channels) {
-                    if (archive.panel === 'details' && guild.channelId !== channel._id) continue
-                    if (archive.panel === 'switch' && channel._id !== '0') {
-                        items.push({guild: guild.guildId, channel: channel._id, name: channel.name, detail: category.name || 'Channel'})
-                    }
+                    if (guild.channelId !== channel._id) continue
                     for (const thread of channel.threads) {
                         items.push({guild: guild.guildId, channel: thread._id, name: thread.name, detail: 'Thread in #' + channel.name})
                     }
-                }
-            }
-            if (archive.panel === 'switch') {
-                items.push({guild: null, name: 'Direct Messages', detail: 'Home'})
-                for (const server of guild.guilds) {
-                    if (server._id !== '000000000000000000000000') items.push({guild: server._id, name: server.name, detail: 'Server'})
                 }
             }
         }
@@ -58,27 +48,9 @@
 
     function close() { archive.panel = '' }
 
-    async function jump(item: Destination) {
+    function jump(item: Destination) {
         close()
-        search.hideSearch()
-        if (item.channel) {
-            await guild.changeGuildId(item.guild)
-            const parent = guild.categories.flatMap(c => c.channels).find(c =>
-                c._id === item.channel || c.threads.some(t => t._id === item.channel))
-            if (!parent) {
-                notify('Channel unavailable in this archive')
-                layout.showSidePanel()
-                return
-            }
-            const thread = parent._id !== item.channel
-            await guild.changeThreadId(null, null)
-            await guild.changeChannelId(parent._id, thread ? 'last' : item.id || 'last')
-            if (thread) await guild.changeThreadId(item.channel, item.id || 'last')
-            layout.hideSidePanel()
-        } else {
-            return guild.selectServer(item.guild)
-        }
-        await guild.pushState()
+        void openArchiveDestination(item)
     }
 
     async function filterChannel(value: string) {
@@ -114,7 +86,7 @@
             <strong>Threads and posts</strong>
         {/if}
         <input bind:this={input} bind:value={query} oninput={resetSelection} onkeydown={navigate}
-            aria-label="Filter destinations" placeholder={archive.panel === 'switch' ? 'Where would you like to go?' : 'Filter…'} />
+            aria-label="Filter destinations" placeholder="Filter…" />
         <div class="list" bind:this={list}>
             {#each rows as item, i}
                 <div class="row" class:active={active === i}>

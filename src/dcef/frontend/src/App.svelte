@@ -1,6 +1,7 @@
 <script lang="ts">
     import Shortcuts from './lib/Shortcuts.svelte'
     import ArchiveDialog from './lib/ArchiveDialog.svelte'
+    import ArchiveSwitcher from './lib/ArchiveSwitcher.svelte'
     import Authors from './lib/Authors.svelte'
     import { archive } from './js/stores/archive.svelte'
 
@@ -28,7 +29,7 @@
 
     function jumpSection(direction: number) {
         const groups = Array.from(document.querySelectorAll<HTMLElement>('[data-keyboard-section]'))
-            .filter(group => group.getClientRects().length && group.querySelector(navigationItems))
+            .filter(group => !group.inert && group.getClientRects().length && group.querySelector(navigationItems))
         if (!groups.length) return
         const current = groups.findIndex(group => group.contains(document.activeElement))
         const index = current < 0 ? (direction > 0 ? 0 : groups.length - 1)
@@ -198,7 +199,7 @@
 </svelte:head>
 
 <svelte:window on:keydown={shortcut} on:pointerdown={outsidePins} />
-{#if archive.panel === 'shortcuts'}<Shortcuts />{:else if archive.panel}<ArchiveDialog />{/if}
+{#if archive.panel === 'shortcuts'}<Shortcuts />{:else if archive.panel === 'switch'}<ArchiveSwitcher />{:else if archive.panel}<ArchiveDialog />{/if}
 {#if archive.notice && !$contextMenu}<div role="status" class="toast">{archive.notice}</div>{/if}
 <ViewUser />
 <ImageGallery />
@@ -210,10 +211,10 @@
     class:mobilesidepanelshown={layoutState.mobilesidepanelshown} class:mobilesidepanelhidden={!layoutState.mobilesidepanelshown}
     class:threadshown={layoutState.threadshown} class:threadhidden={!layoutState.threadshown}
     >
-      <div data-keyboard-section class="guilds"><Guilds /></div>
-      <div data-keyboard-section class="channels"><MenuCategories /></div>
-      <div class="header-main"><HeaderMain /></div>
-      <div data-keyboard-section class="channel">
+      <div data-keyboard-section class="guilds" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><Guilds /></div>
+      <div data-keyboard-section class="channels" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><MenuCategories /></div>
+      <div class="header-main" inert={layoutState.mobile && layoutState.threadshown}><HeaderMain /></div>
+      <div data-keyboard-section class="channel" inert={layoutState.mobile && (layoutState.threadshown || layoutState.mobilesidepanelshown || layoutState.searchshown)}>
         <Channel />
         {#if archive.members && !layoutState.searchshown && !layoutState.threadshown}
           {#key guildState.guildId}<Authors />{/key}

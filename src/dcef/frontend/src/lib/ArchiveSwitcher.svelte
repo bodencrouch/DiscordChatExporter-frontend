@@ -1,0 +1,189 @@
+<script lang="ts">
+    import { onMount } from 'svelte'
+    import { archive } from '../js/stores/archive.svelte'
+    import { archiveLink } from '../js/helpers'
+    import type { ConversationDestination } from '../js/interfaces'
+    import { fetchConversations } from '../js/stores/api'
+    import { openArchiveDestination } from '../js/stores/archiveNavigation'
+    import { getGuildState } from '../js/stores/guildState.svelte'
+    import ArchiveIcon from './ArchiveIcon.svelte'
+
+    const guild = getGuildState()
+    const listId = $props.id()
+    const home = '000000000000000000000000'
+    const scopes = {
+        '#': ['channel', 'forum', 'thread', 'post'],
+        '@': ['dm'],
+        '*': ['server'],
+    }
+    const resultLimit = 75
+    let dialog: HTMLDialogElement
+    let input: HTMLInputElement
+    let list: HTMLDivElement
+    let directory = $state<ConversationDestination[] | null>(null)
+    let loading = $state(false)
+    let failed = $state(false)
+    let query = $state('')
+    let selectedKey = $state<string | null>(null)
+    let request: AbortController | undefined
+
+    function key(item: ConversationDestination) {
+        return `${item.guild ?? ''}:${item.channel ?? ''}`
+    }
+
+    let currentDestinations = $derived.by(() => {
+        const items: ConversationDestination[] = []
+        const current = guild.guild?.name ?? 'Direct Messages'
+        for (const category of guild.categories) {
+            for (const channel of category.channels) {
+                const detail = [current, category.name].filter(Boolean).join(' · ')
+                const kind = guild.guildId === null ? 'dm' : channel.type === 'GuildForum' ? 'forum' : 'channel'
+                if (channel._id !== '0') items.push({ guild: guild.guildId, channel: channel._id, name: channel.name, detail, kind })
+                for (const thread of channel.threads) {
+                    items.push({
+                        guild: guild.guildId, channel: thread._id, name: thread.name,
+                        detail: [current, channel.name].filter(Boolean).join(' · '),
+                        kind: channel.type === 'GuildForum' ? 'post' : 'thread',
+                    })
+                }
+            }
+        }
+        for (const server of guild.guilds) {
+            items.push(server._id === home
+                ? { guild: null, name: 'Direct Messages', detail: '', kind: 'home' }
+                : { guild: server._id, name: server.name, detail: '', kind: 'server' })
+        }
+        return items
+    })
+
+    let ranked = $derived.by(() => {
+        const term = query.trim().toLowerCase()
+        const scope = scopes[term[0] as keyof typeof scopes]
+        const needle = (scope ? term.slice(1) : term).trim()
+        const words = needle.split(/\s+/).filter(Boolean)
+        const items = new Map(currentDestinations.map(item => [key(item), item]))
+        for (const item of directory ?? []) items.set(key(item), item)
+
+        return Array.from(items.values()).flatMap(item => {
+            if (scope && !scope.includes(item.kind)) return []
+            const name = item.name.toLowerCase()
+            const detail = item.detail.toLowerCase()
+            const identifier = (item.channel ?? item.guild ?? '').replace(/^0+/, '')
+            const sameId = !!identifier && identifier === needle
+            if (!sameId && !words.every(word => name.includes(word) || detail.includes(word))) return []
+            let score = item.guild === guild.guildId ? 1 : 0
+            if (needle) {
+                if (sameId || name === needle) score += 50
+                else if (name.startsWith(needle)) score += 30
+                else if (words.every(word => name.includes(word))) score += 15
+            }
+            return [{ item, score }]
+        }).sort((a, b) => b.score - a.score)
+    })
+    let rows = $derived(ranked.slice(0, resultLimit).map(match => match.item))
+    let activeIndex = $derived(rows.findIndex(item => selectedKey === key(item)))
+    let active = $derived(Math.max(0, activeIndex))
+
+    async function loadDirectory() {
+        request?.abort()
+        const next = new AbortController()
+        request = next
+        loading = true
+        failed = false
+        try {
+            directory = await fetchConversations(next.signal)
+        } catch {
+            if (!next.signal.aborted) failed = true
+        } finally {
+            if (!next.signal.aborted) loading = false
+        }
+    }
+
+    onMount(() => {
+        dialog.showModal()
+        input.focus()
+        loadDirectory()
+        return () => {
+            request?.abort()
+            dialog.close()
+        }
+    })
+
+    function close() { archive.panel = '' }
+
+    function open(item: ConversationDestination, event?: MouseEvent) {
+        if (event && (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return
+        event?.preventDefault()
+        close()
+        void openArchiveDestination(item)
+    }
+
+    function navigate(event: KeyboardEvent) {
+        if (event.isComposing || !rows.length) return
+        if (event.key === 'Enter') {
+            event.preventDefault()
+            open(rows[active])
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault()
+            const direction = event.key === 'ArrowDown' ? 1 : -1
+            const index = (active + direction + rows.length) % rows.length
+            selectedKey = key(rows[index])
+            list.children[index]?.scrollIntoView({ block: 'nearest' })
+        }
+    }
+
+    const marks = { server: '●', home: '@', channel: '#', forum: '▤', thread: '↳', post: '▤', dm: '@' }
+</script>
+
+<dialog bind:this={dialog} aria-label="Quick switcher" oncancel={close} onclick={event => { if (event.target === dialog) close() }}>
+    <section>
+        <header>
+            <h2>Quick switcher</h2>
+            <button type="button" aria-label="Close dialog" onclick={close}><ArchiveIcon name="close" /></button>
+        </header>
+        <input bind:this={input} bind:value={query} oninput={() => { selectedKey = null; list.scrollTop = 0 }}
+            onkeydown={navigate} role="combobox" aria-label="Filter destinations" aria-autocomplete="list"
+            aria-controls={listId} aria-expanded="true"
+            aria-activedescendant={rows.length ? `${listId}-${active}` : undefined}
+            placeholder="Search the archive" />
+        <div id={listId} class="results" bind:this={list} role="listbox" aria-label="Archive destinations" aria-busy={loading}>
+            {#each rows as item, index (key(item))}
+                <a class="destination" href={archiveLink(item.guild, item.channel)} role="option" tabindex="-1"
+                    id={`${listId}-${index}`} aria-selected={active === index} onclick={event => open(item, event)}>
+                    <b aria-hidden="true">{marks[item.kind]}</b>
+                    <span>{item.name}{#if item.detail}<small>{item.detail}</small>{/if}</span>
+                </a>
+            {/each}
+        </div>
+        {#if loading}
+            <p role="status">Loading conversations from the archive…</p>
+        {:else if failed}
+            <p role="status">Only local suggestions are available. <button type="button" onclick={loadDirectory}>Retry archive search</button></p>
+        {:else if !rows.length}
+            <p role="status">No matches</p>
+        {:else if ranked.length > resultLimit}
+            <p role="status">Showing {resultLimit} of {ranked.length}. Type to narrow results.</p>
+        {/if}
+        <footer><kbd>#</kbd> Channels <kbd>@</kbd> Direct messages <kbd>*</kbd> Servers</footer>
+    </section>
+</dialog>
+
+<style>
+    dialog { width: min(540px, 94vw); border: 1px solid var(--edge); background: var(--chat); border-radius: 14px; padding: 0; color: #f3f3f5; box-shadow: 0 20px 64px #0008; }
+    dialog::backdrop { background: #060609ad; }
+    section { padding: 16px; }
+    header { display: flex; align-items: center; justify-content: space-between; }
+    h2 { margin: 0; font-size: 1.15rem; }
+    header button { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 7px; cursor: pointer; }
+    input { box-sizing: border-box; padding: 12px; width: 100%; background: var(--rail); border-radius: 8px; margin: 4px 0 8px; }
+    .results { overflow: auto; max-height: 46dvh; scrollbar-width: thin; }
+    .destination { display: flex; align-items: center; min-height: 44px; min-width: 0; padding: 4px 10px; box-sizing: border-box; gap: 10px; color: inherit; border-radius: 7px; text-decoration: none; cursor: pointer; }
+    .destination[aria-selected=true], .destination:hover, header button:hover { background: var(--hover); }
+    .destination b { width: 20px; flex: none; text-align: center; color: #adb0c4; }
+    .destination span, small { display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+    small, footer, p { color: #b9bbc5; font-size: 0.8rem; }
+    footer { margin-top: 10px; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+    kbd { background: var(--rail); border: 1px solid var(--edge); border-radius: 3px; padding: 1px 4px; font: inherit; }
+    kbd:not(:first-child) { margin-left: 4px; }
+    p button { text-decoration: underline; cursor: pointer; }
+</style>

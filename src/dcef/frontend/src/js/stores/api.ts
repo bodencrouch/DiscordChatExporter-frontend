@@ -1,4 +1,12 @@
-import type { Category, Channel } from "../interfaces";
+import type { Category, Channel, ConversationDestination } from "../interfaces";
+
+export async function fetchConversations(signal: AbortSignal): Promise<ConversationDestination[]> {
+    const response = await fetch('/api/conversations', { signal });
+    if (!response.ok) throw new Error(`Could not load archive conversations (${response.status})`);
+    const data = await response.json();
+    if (!Array.isArray(data)) throw new Error('Invalid archive conversation list');
+    return data;
+}
 
 export async function fetchMessages(guildId: string | null, channelId: string | null, direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit: number = 50) {
     if (channelId === null) {
