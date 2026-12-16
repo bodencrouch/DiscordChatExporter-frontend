@@ -3,12 +3,12 @@ import type { Author, Message, ReactionUser } from '../../js/interfaces'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { setCurrentUser } from '../../js/stores/settingsStore.svelte'
 import { archive, markUnread, toggleBookmark } from '../../js/stores/archive.svelte'
-import { archiveDestinationFromHref, openArchiveDestination } from '../../js/stores/archiveNavigation'
 import { getGuildState, isThread } from '../../js/stores/guildState.svelte'
 import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
 import { imageMenuItems } from '../imagegallery/imageActions'
+import { linkMenuItems } from '../linkActions'
 
 export async function searchArchive(prompt: string) {
     const guild = getGuildState()
@@ -83,18 +83,7 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
         items.push(copyItem('Copy Selection', selection.toString()))
     }
     const anchor = target?.closest<HTMLAnchorElement>('a[href]')
-    if (anchor && /^https?:$/.test(anchor.protocol)) {
-        const destination = archiveDestinationFromHref(anchor.href)
-        items.push(copyItem('Copy Link', anchor.href), {
-            name: 'Open Link', icon: 'link', action: () => {
-                if (destination) {
-                    if (archive.panel === 'saved' && anchor.closest('dialog')) archive.panel = ''
-                    return openArchiveDestination(destination)
-                }
-                window.open(anchor.href, '_blank', 'noopener,noreferrer')
-            }
-        })
-    }
+    if (anchor) items.push(...linkMenuItems(anchor))
     const image = target instanceof HTMLImageElement ? target
         : target?.closest('[data-archive-image-control]')?.querySelector('img[data-archive-image]')
     if (image instanceof HTMLImageElement && !image.closest('.message-reaction')) {
@@ -114,5 +103,5 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     const original = originalDiscordMessageLink(message)
     if (original) items.push(copyItem('Copy Original Discord Link', original))
     items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
-    showMenu(e, items, target?.closest<HTMLButtonElement>('[data-archive-image-control]') ?? undefined)
+    showMenu(e, items, anchor ?? target?.closest<HTMLButtonElement>('[data-archive-image-control]') ?? undefined)
 }

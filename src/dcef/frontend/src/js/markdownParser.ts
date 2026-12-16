@@ -193,13 +193,15 @@ const messageLink: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
         return match && importedConversationLink(match[0]) ? match : null
     },
     parse(capture) {
-        const href = importedConversationLink(capture[0])
-        return { href, message: href && new URL(href).searchParams.has('channelmessage') }
+        const original = capture[0]
+        const href = importedConversationLink(original)
+        return { href, original, message: href && new URL(href).searchParams.has('channelmessage') }
     },
     html(node) {
-        const href = SimpleMarkdown.sanitizeText(node.href)
         const label = node.message ? `message link ${CHEVRON_ICON}${MESSAGEBUBBLE_ICON}` : 'channel link'
-        return `<a class="message-mention" href="${href}">${CHANNEL_ICON} ${label}</a>`
+        return SimpleMarkdown.htmlTag('a', `${CHANNEL_ICON} ${label}`, {
+            class: 'message-mention', href: node.href, 'data-original-discord-link': node.original
+        })
     },
 }
 
@@ -207,8 +209,14 @@ const markdownLink = {
     ...SimpleMarkdown.defaultRules.link,
     html(node: SimpleMarkdown.SingleASTNode, output: SimpleMarkdown.HtmlOutput, state: SimpleMarkdown.State) {
         const target = importedConversationLink(node.target)
-        if (!target && isDiscordUrl(node.target)) return output(node.content, state)
-        return SimpleMarkdown.defaultRules.link.html({ ...node, target: target ?? node.target }, output, { ...state, inLink: true })
+        const linkState = { ...state, inLink: true }
+        if (target) {
+            return SimpleMarkdown.htmlTag('a', output(node.content, linkState), {
+                href: target, title: node.title, 'data-original-discord-link': node.target
+            })
+        }
+        if (isDiscordUrl(node.target)) return output(node.content, state)
+        return SimpleMarkdown.defaultRules.link.html(node, output, linkState)
     },
 }
 

@@ -128,7 +128,8 @@
                                 <img class="author-icon" src={checkUrl(embed.author.icon)} alt="" width="24" height="24" onerror={onAuthorIconError} />
                             {/if}
                             {#if authorHref}
-                                <a href={authorHref} target="_blank" rel="noopener noreferrer">{embed.author.name}</a>
+                                <a href={authorHref} data-original-discord-link={authorHref !== embed.author.url ? embed.author.url : undefined}
+                                    target="_blank" rel="noopener noreferrer">{embed.author.name}</a>
                             {:else}
                                 {embed.author.name}
                             {/if}
@@ -137,7 +138,8 @@
 
                     <div class="title">
                         {#if embedHref}
-                            <a href={embedHref} target="_blank" rel="noopener noreferrer">{embed.title}</a>
+                            <a href={embedHref} data-original-discord-link={embedHref !== embed.url ? embed.url : undefined}
+                                target="_blank" rel="noopener noreferrer">{embed.title}</a>
                         {:else}
                             {embed.title}
                         {/if}
@@ -178,7 +180,8 @@
                                             </button>
                                         {/if}
                                         {#if embedHref}
-                                            <a class="icon" href={embedHref} target="_blank" rel="noopener noreferrer">
+                                            <a class="icon" href={embedHref} data-original-discord-link={embedHref !== embed.url ? embed.url : undefined}
+                                                target="_blank" rel="noopener noreferrer">
                                                 <Icon name="player/openLink" width={24} />
                                             </a>
                                         {/if}

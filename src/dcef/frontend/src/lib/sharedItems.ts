@@ -12,7 +12,8 @@ export type SharedMessage = Pick<Message, '_id' | 'guildId' | 'channelId' | 'tim
 }
 
 type AssetItem = { key: string; label: string; message: SharedMessage; asset: Asset; kind: 'image' | 'video' | 'file' }
-type LinkItem = { key: string; label: string; message: SharedMessage; href: string; kind: 'link' }
+type LinkSource = { href: string; label: string; original?: string }
+type LinkItem = LinkSource & { key: string; message: SharedMessage; kind: 'link' }
 export type SharedItem = AssetItem | LinkItem
 
 function linksIn(text: string, hideSpoilers: boolean) {
@@ -22,7 +23,8 @@ function linksIn(text: string, hideSpoilers: boolean) {
         searchTerms: [], mentions: [], emotes: [], roles: [], channels: [], onlyOffline: true, hideSpoilers
     }).html
     return Array.from(template.content.querySelectorAll('a[href]'), anchor => ({
-        href: anchor.getAttribute('href') ?? '', label: anchor.textContent || ''
+        href: anchor.getAttribute('href') ?? '', label: anchor.textContent || '',
+        original: (anchor as HTMLAnchorElement).dataset.originalDiscordLink
     }))
 }
 
@@ -42,11 +44,14 @@ export function sharedItems(message: SharedMessage, kind: SharedKind, hideSpoile
         seen.add(key)
         items.push({key: message._id + ':' + key, label: asset.filenameWithoutHash || 'Attachment', asset, kind: type, message})
     }
-    const addLink = ({href, label}: {href: string; label: string}) => {
+    const addLink = ({href, label, original}: LinkSource) => {
         const url = archiveHref(href)
         if (!url || seen.has(url) || !/^https?:\/\//i.test(url)) return
         seen.add(url)
-        items.push({key: message._id + ':' + url, label: label || url, href: url, kind: 'link', message})
+        items.push({
+            key: message._id + ':' + url, label: label || url, href: url,
+            original: original ?? (href !== url ? href : undefined), kind: 'link', message
+        })
     }
     for (const body of [message, message.forwardedMessage]) {
         if (!body) continue

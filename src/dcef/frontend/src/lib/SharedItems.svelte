@@ -3,15 +3,18 @@
     import { archive } from '../js/stores/archive.svelte'
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
     import { hideSpoilers } from '../js/stores/settingsStore.svelte'
+    import { contextMenu, showMenu } from '../js/stores/menuStore'
     import { humanFileSize, isSpoilerAttachment } from '../js/helpers'
     import { attachmentKind, isTextAttachment } from '../js/attachment'
     import { sharedAssetUrl, sharedItems, type SharedKind, type SharedMessage } from './sharedItems'
+    import { linkMenuItems } from './linkActions'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Image from './imagegallery/Image.svelte'
     import MediaSpoiler from './message/MediaSpoiler.svelte'
     import MessageVideo from './message/MessageVideo.svelte'
     import MessageAttachmentTxt from './message/MessageAttachmentTxt.svelte'
     import AudioPlayer from './audioplayer/AudioPlayer.svelte'
+    import Menu from './components/menu/Menu.svelte'
 
     let { channel }: { channel: { guild: string | null; id: string; name: string } } = $props()
     const types = [
@@ -19,7 +22,7 @@
         {value: 'files', label: 'Files'},
         {value: 'links', label: 'Links'}
     ] as const
-    let dialog: HTMLDialogElement
+    let dialog = $state<HTMLDialogElement>()
     let list: HTMLDivElement
     let kind = $state<SharedKind>('media')
     let messages = $state<SharedMessage[]>([])
@@ -73,17 +76,20 @@
     }
 
     onMount(() => {
-        dialog.showModal()
+        const element = dialog
+        if (!element) return
+        element.showModal()
         void load()
         return () => {
             request?.abort()
-            dialog.close()
+            if ($contextMenu?.trigger?.closest('dialog') === element) contextMenu.set(null)
+            element.close()
         }
     })
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
-<dialog bind:this={dialog} aria-label="Shared media in {channel.name}" oncancel={close}
+<dialog bind:this={dialog} data-context-host aria-label="Shared media in {channel.name}" oncancel={close}
     onclick={(event) => { if (event.target === dialog) close() }}>
     <section>
         <header>
@@ -100,7 +106,9 @@
                 {#each items as item (item.key)}
                     <article>
                         {#if item.kind === 'link'}
-                            <a href={item.href} target="_blank" rel="noopener noreferrer" class="link">
+                            <a href={item.href} data-original-discord-link={item.original} data-context
+                                oncontextmenu={event => showMenu(event, linkMenuItems(event.currentTarget))}
+                                target="_blank" rel="noopener noreferrer" class="link">
                                 <ArchiveIcon name="link" size={17} /><span>{item.label}<small>{new URL(item.href).hostname}</small></span>
                             </a>
                         {:else}
@@ -145,6 +153,11 @@
             {/if}
         </div>
     </section>
+    {#key $contextMenu}
+        {#if $contextMenu && dialog && $contextMenu.trigger?.closest('dialog') === dialog}
+            <Menu menu={$contextMenu} />
+        {/if}
+    {/key}
 </dialog>
 
 <style>

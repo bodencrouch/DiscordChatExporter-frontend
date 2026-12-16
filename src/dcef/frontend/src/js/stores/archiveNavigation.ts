@@ -40,8 +40,12 @@ export function followArchiveLink(event: MouseEvent) {
     if (!destination) return
 
     event.preventDefault()
+    void openArchiveLink(anchor, destination)
+}
+
+export function openArchiveLink(anchor: HTMLAnchorElement, destination: ArchiveDestination) {
     if (archive.panel && anchor.closest('dialog')) archive.panel = ''
-    void openArchiveDestination(destination)
+    return openArchiveDestination(destination)
 }
 
 export async function openArchiveDestination(item: ArchiveDestination) {

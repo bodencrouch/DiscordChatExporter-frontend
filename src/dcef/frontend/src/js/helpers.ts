@@ -26,7 +26,7 @@ export function originalDiscordMessageLink(message: Pick<Message, 'guildId' | 'c
     return channel && id && /^\d+$/.test(id) ? `${channel}/${id}` : null
 }
 
-const discordConversation = /^(?:https:\/\/)?(?:canary\.|ptb\.)?discord(?:app)?\.com\/channels\/(@me|\d{17,24})\/(\d{17,24})(?:\/(\d{17,24}))?(?![\d/])(?:[?#][^\s<>()]*)?$/i
+const discordConversation = /^(?:https?:\/\/)?(?:(?:www|canary|ptb)\.)?discord(?:app)?\.com\/channels\/(@me|\d{17,24})\/(\d{17,24})(?:\/(\d{17,24}))?\/?(?:[?#][^\s<>()]*)?$/i
 
 export function importedConversationLink(href: string) {
     const match = discordConversation.exec(href)

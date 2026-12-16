@@ -111,7 +111,7 @@
     }
 
     function onScroll() {
-        if (loading || !initialized) return
+        if (!mounted || !scrollContainer || loading || !initialized) return
         rememberPosition()
         if (failed) return
         const { scrollTop, scrollHeight, clientHeight } = scrollContainer
