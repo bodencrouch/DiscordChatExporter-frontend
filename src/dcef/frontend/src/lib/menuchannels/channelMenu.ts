@@ -1,6 +1,6 @@
 import { archiveLink, originalDiscordChannelLink } from '../../js/helpers'
 import type { Channel } from '../../js/interfaces'
-import { archive, markRead, openSharedItems, toggleFavorite } from '../../js/stores/archive.svelte'
+import { archive, markRead, openChannelDetails, openSharedItems, toggleFavorite } from '../../js/stores/archive.svelte'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { searchArchive } from '../message/messageRightClick'
 
@@ -14,6 +14,7 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
     const original = originalDiscordChannelLink(channel.guildId, channel._id)
     const favorite = archive.favorites.includes(channel._id)
     const items: MenuItem[] = [
+        {name: 'View ' + kind + ' Details', icon: 'info', action: () => openChannelDetails(channel)},
         {name: 'Shared Media', icon: 'media', action: () => openSharedItems(channel)},
         {name: 'Search in ' + kind, icon: 'search', action: () => searchArchive('in_id:' + id)},
         {name: favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: 'saved', action: () => {
@@ -25,6 +26,7 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
         items.unshift({name: 'Mark as Read', action: () => markRead(channel._id)})
     }
     if (original) items.push(copyItem('Copy Original Discord Link', original))
+    if (channel.topic) items.push(copyItem('Copy Topic', channel.topic))
     items.push(copyItem('Copy ' + kind + ' Name', channel.name), copyItem('Copy ' + kind + ' ID', id, true))
     if (options.order?.length) {
         const [first, ...rest] = options.order

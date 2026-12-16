@@ -2,7 +2,7 @@
     import { tick } from "svelte"
     import { channelKind } from "../js/channelGroups"
     import { channelMenu } from "./menuchannels/channelMenu"
-    import { archive, openSavedMessages, openThreads } from '../js/stores/archive.svelte'
+    import { archive, openChannelDetails, openSavedMessages, openThreads } from '../js/stores/archive.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import { getGuildState } from "../js/stores/guildState.svelte";
     import { getLayoutState } from "../js/stores/layoutState.svelte";
@@ -12,6 +12,7 @@
     import ChannelIcon from "./menuchannels/ChannelIcon.svelte";
     import SearchInput from "./search/SearchInput.svelte";
     import { getSearchState } from "./search/searchState.svelte";
+    import MessageMarkdown from "./message/MessageMarkdown.svelte";
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
@@ -25,6 +26,7 @@
 
 
     let showSearchBar = $derived(!searchState.searchManuallyHidden && layoutState.mobile)
+    const topicChannels = $derived(guildState.categories.flatMap(category => category.channels.flatMap(channel => [channel, ...channel.threads])))
 
 
     async function showSearch(event: MouseEvent) {
@@ -51,23 +53,24 @@
             {/if}
             {#if guildState.channel?.name}
                 <ChannelIcon channel={guildState.channel} width={20} />
-                <button data-context oncontextmenu={e => guildState.channel && channelMenu(e, guildState.channel)} class="name" title="Channel details and threads" onclick={() => archive.panel = 'details'}>{guildState.channel.name}</button>
+                <button data-context oncontextmenu={e => guildState.channel && channelMenu(e, guildState.channel)}
+                    class="name" title="Channel details and threads" aria-haspopup="dialog"
+                    onclick={e => guildState.channel && openChannelDetails(guildState.channel, e.currentTarget)}>{guildState.channel.name}</button>
                 {#if guildState.channel.topic && !layoutState.mobile}
-                    <button class="topic" onclick={() => archive.panel = 'details'}>{guildState.channel.topic}</button>
+                    <button class="topic" aria-haspopup="dialog" onclick={e => guildState.channel && openChannelDetails(guildState.channel, e.currentTarget)}>
+                        <MessageMarkdown content={guildState.channel.topic} channels={topicChannels} plainPreview />
+                    </button>
                 {/if}
             {:else}
                 <span>Select a channel</span>
             {/if}
         </div>
         <div class="other-wrapper">
-            {#if guildState.channelId}
-                <button title="Channel details and threads" class="icon" onclick={() => archive.panel = 'details'}><ArchiveIcon name="info" /></button>
-            {/if}
             {#if !layoutState.searchshown && !layoutState.threadshown}
                 <button class="icon" title="Archived authors" aria-pressed={archive.members} onclick={() => archive.members = !archive.members}><ArchiveIcon name="members" /></button>
             {/if}
             {#if guildState.channel?.threads.length && channelKind(guildState.channel.type) !== 'GuildForum'}
-                <button title="Threads" aria-label="Threads" aria-haspopup="dialog" class="icon" onclick={event => openThreads(event.currentTarget)}>
+                <button title="Threads" aria-label="Threads" aria-haspopup="dialog" class="icon" onclick={event => guildState.channel && openThreads(guildState.channel, event.currentTarget)}>
                     <Icon name="channeltype/thread" width={20} />
                 </button>
             {/if}

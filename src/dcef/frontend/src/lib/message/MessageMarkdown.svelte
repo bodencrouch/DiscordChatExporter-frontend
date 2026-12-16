@@ -13,6 +13,7 @@
     export let mentions: Mention[] = []
     export let roles: Role[] = []
     export let channels: Channel[] = []
+    export let plainPreview = false
 
     const profile = getViewUserState()
 
@@ -89,6 +90,14 @@
         return parts.length > 0 && parts.every(part => /^(?:<a?:\w{2,32}:\d{17,24}>|:\w{2,32}:)+$/.test(part))
     }
 
+    function previewText(html: string) {
+        const template = document.createElement('template')
+        template.innerHTML = html
+        for (const controls of template.content.querySelectorAll('.code-toolbar')) controls.remove()
+        for (const image of template.content.querySelectorAll('img')) image.replaceWith(image.alt)
+        return (template.content.textContent ?? '').replace(/\s+/g, ' ').trim()
+    }
+
     $: bigEmojis = onlyEmoji(content ?? '')
     $: processedHtml = parseMarkdown(content ?? '', {
         searchTerms: [],
@@ -102,8 +111,12 @@
 </script>
 
 
-<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-<span use:liveRelativeTimes={!!content?.includes(':R>')} class:onlyemojis={bigEmojis} class:smallemojis={!bigEmojis} class="message-markdown" on:click={handleClick} on:contextmenu={handleMention}>{@html processedHtml}</span>
+{#if plainPreview}
+    <span>{previewText(processedHtml)}</span>
+{:else}
+    <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+    <span use:liveRelativeTimes={!!content?.includes(':R>')} class:onlyemojis={bigEmojis} class:smallemojis={!bigEmojis} class="message-markdown" on:click={handleClick} on:contextmenu={handleMention}>{@html processedHtml}</span>
+{/if}
 
 
 <style>

@@ -3,7 +3,7 @@
     import UnreadBar from './UnreadBar.svelte'
     import UnreadDivider from './UnreadDivider.svelte'
     import HistoryBar from './HistoryBar.svelte'
-    import { archive } from '../js/stores/archive.svelte'
+    import { archive, openChannelDetails } from '../js/stores/archive.svelte'
     import { isDateDifferent } from "../js/helpers";
     import { fetchMessages } from "../js/stores/api";
     import { getGuildState } from "../js/stores/guildState.svelte";
@@ -73,7 +73,9 @@
                 </button>
             {/if}
             {#if guildState.thread?.name}
-                <ChannelIcon channel={guildState.thread} width={20} /><button data-context oncontextmenu={e => guildState.thread && channelMenu(e, guildState.thread, true)} onclick={e => guildState.thread && channelMenu(e, guildState.thread, true)}>{guildState.thread.name}</button>
+                <ChannelIcon channel={guildState.thread} width={20} />
+                <button data-context aria-haspopup="dialog" oncontextmenu={e => guildState.thread && channelMenu(e, guildState.thread, true)}
+                    onclick={e => guildState.thread && openChannelDetails(guildState.thread, e.currentTarget)}>{guildState.thread.name}</button>
             {:else}
                 <span>Select a thread</span>
             {/if}

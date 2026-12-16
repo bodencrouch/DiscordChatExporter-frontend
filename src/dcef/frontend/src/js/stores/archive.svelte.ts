@@ -1,4 +1,4 @@
-import type { Message } from '../interfaces'
+import type { Channel, Message } from '../interfaces'
 
 export type Bookmark = {
     id: string
@@ -57,6 +57,8 @@ export const archive = $state({
     reopenInbox: false,
     inboxTab: 'unreads' as 'unreads' | 'mentions',
     sharedChannel: null as { guild: string | null; id: string; name: string } | null,
+    detailsChannel: null as (Channel & { threads?: Channel[] }) | null,
+    threadsChannel: null as (Channel & { threads: Channel[] }) | null,
     members: false,
     bookmarks: read(),
     favorites: readFavorites(),
@@ -141,9 +143,19 @@ export function markGuildRead(id: string) {
     markRead(...Object.keys(archive.unread).filter(channel => archive.unread[channel].guild === id))
 }
 
+let detailsOpener: HTMLElement | null = null
+let sharedOpener: HTMLElement | null = null
+
 export function openSharedItems(channel: { guildId: string | null; _id: string; name: string }) {
+    sharedOpener = archive.panel === 'details' ? detailsOpener
+        : document.activeElement instanceof HTMLElement ? document.activeElement : null
     archive.sharedChannel = { guild: channel.guildId, id: channel._id, name: channel.name }
     archive.panel = 'shared'
+}
+
+export function restoreSharedItemsFocus() {
+    if (sharedOpener?.isConnected) sharedOpener.focus({ preventScroll: true })
+    sharedOpener = null
 }
 
 let savedOpener: HTMLElement | null = null
@@ -161,9 +173,21 @@ export function takeSavedMessagesOpener() {
 
 let threadsOpener: HTMLElement | null = null
 
-export function openThreads(opener: HTMLElement) {
-    threadsOpener = opener
+export function openThreads(channel: Channel & { threads: Channel[] }, opener: HTMLElement) {
+    threadsOpener = archive.panel === 'details' ? detailsOpener ?? opener : opener
+    archive.threadsChannel = channel
     archive.panel = 'threads'
+}
+
+export function openChannelDetails(channel: Channel, opener?: HTMLElement) {
+    detailsOpener = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+    archive.detailsChannel = channel
+    archive.panel = 'details'
+}
+
+export function restoreDetailsFocus() {
+    if (detailsOpener?.isConnected) detailsOpener.focus({ preventScroll: true })
+    detailsOpener = null
 }
 
 export function restoreThreadsFocus() {

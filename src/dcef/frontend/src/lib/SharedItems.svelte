@@ -1,6 +1,6 @@
 <script lang="ts">
-    import { onMount } from 'svelte'
-    import { archive } from '../js/stores/archive.svelte'
+    import { onMount, tick } from 'svelte'
+    import { archive, restoreSharedItemsFocus } from '../js/stores/archive.svelte'
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
     import { hideSpoilers } from '../js/stores/settingsStore.svelte'
     import { contextMenu, showMenu } from '../js/stores/menuStore'
@@ -35,6 +35,13 @@
     let images = $derived(items.flatMap(item => item.kind === 'image' && !unavailable.includes(item.key) && sharedAssetUrl(item.asset) ? [item.asset] : []))
 
     function close() { archive.panel = '' }
+
+    async function dismiss(event?: Event) {
+        event?.preventDefault()
+        close()
+        await tick()
+        restoreSharedItemsFocus()
+    }
 
     async function load(cursor?: string) {
         request?.abort()
@@ -89,12 +96,12 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
-<dialog bind:this={dialog} data-context-host aria-label="Shared media in {channel.name}" oncancel={close}
-    onclick={(event) => { if (event.target === dialog) close() }}>
+<dialog bind:this={dialog} data-context-host aria-label="Shared media in {channel.name}" oncancel={dismiss}
+    onclick={(event) => { if (event.target === dialog) void dismiss() }}>
     <section>
         <header>
             <div><h2>Shared media</h2><p>{channel.name}</p></div>
-            <button type="button" class="close" aria-label="Close shared media" onclick={close}><ArchiveIcon name="close" /></button>
+            <button type="button" class="close" aria-label="Close shared media" onclick={() => dismiss()}><ArchiveIcon name="close" /></button>
         </header>
         <div class="filters" role="group" aria-label="Shared item type">
             {#each types as {value, label}}
