@@ -8,6 +8,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 from ..common.helpers import pad_id
 from ..common.cursor_pagination import cursor_pagination
+from ..common.enrich_messages import filter_mentioned_users
 
 
 from ..common.Database import Database
@@ -119,12 +120,13 @@ def get_inbox_mentions(
 ):
 	"""Read direct mentions for an archive profile across visible conversations."""
 	user_id = pad_id(user_id)
+	denied = set(Database.get_denylisted_user_ids())
 	allowed = Database.get_allowlisted_guild_ids()
 	visible = {"_id": {"$in": allowed}} if allowed else {}
 	guilds = Database.get_global_collection("guilds").find(visible, {"name": 1})
 	query = {
 		"mentions._id": user_id,
-		"author._id": {"$nin": [user_id, *Database.get_denylisted_user_ids()]},
+		"author._id": {"$nin": [user_id, *denied]},
 	}
 	if before:
 		query["_id"] = {"$lt": pad_id(before)}
@@ -148,4 +150,6 @@ def get_inbox_mentions(
 			streams.append(decorate(cursor, guild))
 		mentions = list(islice(merge(*streams, key=lambda row: row["_id"], reverse=True), limit + 1))
 
+	if denied:
+		filter_mentioned_users(mentions, denied)
 	return {"messages": mentions[:limit], "older": mentions[limit - 1]["_id"] if len(mentions) > limit else None}

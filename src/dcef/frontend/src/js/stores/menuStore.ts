@@ -13,11 +13,11 @@ export type MenuItem = {
 type Menu = { items: MenuItem[], x: number, y: number, trigger: HTMLElement | null }
 export const contextMenu = writable<Menu | null>(null)
 
-export function showMenu(event: MouseEvent, items: MenuItem[]) {
+export function showMenu(event: MouseEvent, items: MenuItem[], control?: HTMLElement) {
     if (!items.length) return
     event.preventDefault()
     event.stopPropagation()
-    const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+    const trigger = control ?? (event.currentTarget instanceof HTMLElement ? event.currentTarget : null)
     const rect = trigger?.getBoundingClientRect()
     const anchored = event.type === 'click' || (!event.clientX && !event.clientY)
     contextMenu.set({

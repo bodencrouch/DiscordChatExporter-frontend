@@ -13,6 +13,7 @@ export async function searchArchive(prompt: string) {
     const guild = getGuildState()
     const search = getSearchState()
     archive.members = false
+    if (archive.panel === 'inbox') archive.panel = ''
     const layout = getLayoutState()
     layout.hideChannelPinned()
     layout.hideThreadPinned()
@@ -22,8 +23,9 @@ export async function searchArchive(prompt: string) {
     search.search()
 }
 
-export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser) {
-    const reactions = e.currentTarget instanceof Element ? e.currentTarget.closest('dialog[data-reactions-dialog]') : null
+export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser, control?: HTMLElement) {
+    const trigger = control ?? (e.currentTarget instanceof HTMLElement ? e.currentTarget : undefined)
+    const reactions = trigger?.closest('dialog[data-reactions-dialog]')
     const dismissReactions = () => { if (reactions instanceof HTMLDialogElement) reactions.close() }
     const items: MenuItem[] = [
         {name: 'Profile', icon: 'members', action: () => { dismissReactions(); getViewUserState().setUser(author) }},
@@ -31,7 +33,10 @@ export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser) {
     ]
     if (/^\d+$/.test(author._id)) {
         const id = BigInt(author._id).toString()
-        items.push({name: 'Search Messages', icon: 'search', action: () => { dismissReactions(); return searchArchive('from_id:' + id) }})
+        items.push({name: 'Search Messages', icon: 'search', action: () => {
+            dismissReactions()
+            return searchArchive('from_id:' + id)
+        }})
         if (reactions) items.push({name: 'Search Reactions', icon: 'search', action: () => {
             dismissReactions()
             return searchArchive('reaction_from_id:' + id)
@@ -42,7 +47,7 @@ export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser) {
             copyItem('Copy User ID', id, true)
         )
     }
-    showMenu(e, items)
+    showMenu(e, items, trigger)
 }
 
 export async function jumpToMessage(message: Message) {

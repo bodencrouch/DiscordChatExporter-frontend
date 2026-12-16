@@ -5,7 +5,7 @@ import { renderTimestamp } from './time';
 import { archiveLink, checkUrl, importedConversationLink, isDiscordUrl } from './helpers';
 import hljs from 'highlight.js';
 import { twemojiToFilename } from './emojis/twemojiToFilename';
-import type { Asset, Emoji } from './interfaces';
+import type { Asset, Emoji, Mention } from './interfaces';
 
 export function escapeRegExp(string: string) {
     // https://stackoverflow.com/a/6969486
@@ -82,59 +82,47 @@ const newRole = {
 }
 
 
-// old mentions
+function validMentionId(mention: Mention) {
+    return /^\d{17,24}$/.test(mention._id) ? mention._id.padStart(24, '0') : null
+}
 
-const oldMention = {
+function renderUserMention(label: string, id: string | null, inLink: boolean) {
+    const text = SimpleMarkdown.sanitizeText('@' + label)
+    return id && !inLink
+        ? `<button type="button" class="message-mention" data-context data-mention-id="${id}" aria-haspopup="dialog">${text}</button>`
+        : `<span class="message-mention">${text}</span>`
+}
+
+const oldMention: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
     order: SimpleMarkdown.defaultRules.text.order - 0.49,
-    match: function(source, state, lookbehind) {
-        if (state.mentions.length === 0) {
-            return null;
-        }
-        let searchTerms = state.mentions.map((term: string) => escapeRegExpForOrSearch(term.nickname));
-        return new RegExp(`^@(${searchTerms.join("|")})`, 'i').exec(source);
+    match(source, state, previous) {
+        if (previous && /[\p{L}\p{N}_]$/u.test(previous)) return null
+        return state.legacyMentionPattern?.exec(source) ?? null
     },
-    parse: function(capture, recurseParse, state) {
-        return {
-            type: 'mention',
-            username: capture[1]
-        };
+    parse(capture, _parse, state) {
+        const mention = state.legacyMentionAliases.get(capture[1].toLowerCase()) as Mention | null
+        return { label: capture[1], id: mention ? validMentionId(mention) : null }
     },
-    html: function(node, recurseOutput, state) {
-        return `<span class="message-mention" href="${node.username}">@${node.username}</span>`;
+    html(node, _output, state) {
+        return renderUserMention(node.label, node.id, !!state.inLink)
     },
 }
 
-
-// new mentions
-// <@123>
-
-const newMention = {
+const newMention: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
     order: SimpleMarkdown.defaultRules.text.order - 0.48,
-    match: function(source, state, lookbehind) {
-        return /^<@!?(\d{17,24})>/.exec(source);
+    match(source: string) {
+        return /^<@!?(\d{17,24})>/.exec(source)
     },
-    parse: function(capture, recurseParse, state) {
-        let mentionId = capture[1].toString().padStart(24, '0')
-        let mentionNickName = null
-        for (const mention of state.mentions) {
-            if (mention._id == mentionId) {
-                mentionNickName = mention.nickname
-            }
-        }
-        return {
-            type: 'newMention',
-            userId: capture[1],
-            nickName: mentionNickName
-        };
+    parse(capture, _parse, state) {
+        const id = capture[1].padStart(24, '0')
+        const mention = state.mentionById.get(id) as Mention | undefined
+        return { label: mention?.nickname || mention?.name, id, raw: capture[0] }
     },
-    html: function(node, recurseOutput, state) {
-        if (node.nickName == null) {
-            return `<span class="message-mention" data-userid="${node.userId}">&lt;@${node.userId}&gt;</span>`;
-        }
-        return `<span class="message-mention" data-userid="${node.userId}">@${node.nickName}</span>`;
-    }
+    html(node, _output, state) {
+        if (node.label) return renderUserMention(node.label, node.id, !!state.inLink)
+        return `<span class="message-mention">${SimpleMarkdown.sanitizeText(node.raw)}</span>`
+    },
 }
-
 
 // new channels
 // <#123>
@@ -226,7 +214,7 @@ const markdownLink = {
     html(node: SimpleMarkdown.SingleASTNode, output: SimpleMarkdown.HtmlOutput, state: SimpleMarkdown.State) {
         const target = importedConversationLink(node.target)
         if (!target && isDiscordUrl(node.target)) return output(node.content, state)
-        return SimpleMarkdown.defaultRules.link.html({ ...node, target: target ?? node.target }, output, state)
+        return SimpleMarkdown.defaultRules.link.html({ ...node, target: target ?? node.target }, output, { ...state, inLink: true })
     },
 }
 
@@ -525,9 +513,23 @@ var htmlOutput = SimpleMarkdown.outputFor(rules, 'html');
 
 
 export function parseMarkdown(input: string, state: any) {
-    let tree = parse(input, state);
-    return {
-        tree: tree,
-        html: htmlOutput(tree, state)
+    const mentionById = new Map<string, Mention>()
+    const legacyMentionAliases = new Map<string, Mention | null>()
+    for (const mention of (state.mentions ?? []) as Mention[]) {
+        if (!mention) continue
+        const id = validMentionId(mention)
+        if (id) mentionById.set(id, mention)
+        for (const name of [mention.nickname, mention.name]) {
+            if (!name) continue
+            const alias = name.toLowerCase()
+            const existing = legacyMentionAliases.get(alias)
+            if (existing === undefined || existing?._id === mention._id) legacyMentionAliases.set(alias, mention)
+            else legacyMentionAliases.set(alias, null)
+        }
     }
+    const aliases = [...legacyMentionAliases.keys()].sort((a, b) => b.length - a.length).map(escapeRegExp)
+    const legacyMentionPattern = aliases.length ? new RegExp(`^@(${aliases.join('|')})(?![\\p{L}\\p{N}_])`, 'iu') : null
+    const context = { ...state, mentionById, legacyMentionAliases, legacyMentionPattern }
+    const tree = parse(input, context)
+    return { tree, html: htmlOutput(tree, context) }
 }

@@ -1,13 +1,45 @@
 <script lang="ts">
     import { hideSpoilers, online } from "../../js/stores/settingsStore.svelte";
-    import type { Channel, Emoji, Role } from "../../js/interfaces";
+    import type { Author, Channel, Emoji, Mention, Role } from "../../js/interfaces";
+    import { getViewUserState } from "../viewuser/viewUserState.svelte";
+    import { onUserRightClick } from "./messageRightClick";
     import { parseMarkdown } from "../../js/markdownParser";
 
     export let content: string
     export let emotes: Emoji[] = []
-    export let mentions: any[] = []
+    export let mentions: Mention[] = []
     export let roles: Role[] = []
     export let channels: Channel[] = []
+
+    const profile = getViewUserState()
+
+    function handleMention(event: MouseEvent) {
+        if (!(event.target instanceof Element)) return false
+        const button = event.target.closest<HTMLButtonElement>('button[data-mention-id]')
+        const id = button?.dataset.mentionId
+        if (!button || !id) return false
+        const mention = mentions.find(user => user?._id?.padStart(24, '0') === id)
+        if (!mention) return false
+        const author: Author = {
+            _id: id,
+            name: mention.name || mention.nickname,
+            nickname: mention.nickname || mention.name,
+            avatar: mention.avatar ?? null,
+            color: mention.color ?? '',
+            isBot: mention.isBot ?? false,
+            roles: mention.roles
+        }
+        if (event.type === 'contextmenu') onUserRightClick(event, author, button)
+        else {
+            event.stopPropagation()
+            profile.setUser(author)
+        }
+        return true
+    }
+
+    function handleClick(event: MouseEvent) {
+        if (!handleMention(event)) revealSpoiler(event)
+    }
 
     function revealSpoiler(event: MouseEvent) {
         if (!(event.target instanceof HTMLButtonElement) || !event.target.hasAttribute('data-reveal-spoiler')) return
@@ -39,7 +71,7 @@
 
 
 <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-<span class:onlyemojis={bigEmojis} class:smallemojis={!bigEmojis} class="message-markdown" on:click={revealSpoiler}>{@html processedHtml}</span>
+<span class:onlyemojis={bigEmojis} class:smallemojis={!bigEmojis} class="message-markdown" on:click={handleClick} on:contextmenu={handleMention}>{@html processedHtml}</span>
 
 
 <style>
@@ -134,6 +166,14 @@
         word-break: break-all;
         text-decoration: none !important;
     }
+    :global(button.message-mention) {
+        display: inline;
+        border: 0;
+        font: inherit;
+        font-weight: 500;
+        cursor: pointer;
+    }
+
     :global(.message-mention:hover),
     :global(a.message-mention:hover) {
         background-color: #5462d9;

@@ -382,6 +382,7 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		message_ids = [pad_id(id) for id in message_ids]
 
 		denylisted_user_ids = Database.get_denylisted_user_ids()
+		filter_from_users = bool(from_user_ids or from_users)
 		from_user_ids = [pad_id(id) for id in from_user_ids]
 		from_user_ids = extend_users(from_user_ids, from_users, guild_id)
 		from_user_ids = [user_id for user_id in from_user_ids if user_id not in denylisted_user_ids]  # remove denylisted users
@@ -426,7 +427,7 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		if len(message_ids) > 0:
 			query["_id"] = {"$in": message_ids}
 
-		if len(from_user_ids) > 0:
+		if filter_from_users:
 			query["author._id"] = {"$in": from_user_ids}
 		elif len(denylisted_user_ids) > 0:
 			query["author._id"] = {"$nin": denylisted_user_ids}

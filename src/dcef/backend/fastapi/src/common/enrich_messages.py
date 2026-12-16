@@ -108,6 +108,12 @@ def get_channel_info(channel_id: str, guild_id: str):
 
 
 
+def filter_mentioned_users(messages: list, denied: set):
+	for message in messages:
+		if users := message.get("mentions"):
+			message["mentions"] = [user for user in users if pad_id(user.get("_id")) not in denied]
+
+
 def enrich_messages(list_of_messages: list, guild_id: str) -> list:
 	reactions_with_users = [
 		reaction for message in list_of_messages for reaction in (message.get("reactions") or [])
@@ -118,8 +124,10 @@ def enrich_messages(list_of_messages: list, guild_id: str) -> list:
 		if isinstance(interaction := message.get("interaction"), dict)
 		and isinstance(interaction.get("user"), dict)
 	]
-	if reactions_with_users or interactions_with_users:
+	if reactions_with_users or interactions_with_users or any(message.get("mentions") for message in list_of_messages):
 		denied = set(Database.get_denylisted_user_ids())
+		if denied:
+			filter_mentioned_users(list_of_messages, denied)
 		for reaction in reactions_with_users:
 			reaction["users"] = [user for user in reaction["users"] if pad_id(user.get("_id")) not in denied]
 		for interaction in interactions_with_users:

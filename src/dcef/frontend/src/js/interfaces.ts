@@ -100,6 +100,9 @@ export interface Reaction {
 }
 
 export interface Mention {
+	avatar?: Asset | null;
+	color?: string | null;
+	roles?: Role[];
 	name: string;
 	discriminator: string;
 	nickname: string;
