@@ -65,7 +65,8 @@ def parse_prompt(prompt: str):
 		"attachment_is_video": None,     # boolean (None means both) (or in group attachment_is)
 		"containing_links": None,        # boolean (None means both)
 		"containing_attachments": None,  # TODO: implement
-		"containing_embeds": None,       # TODO: implement
+		"containing_embeds": None,
+		"containing_polls": None,
 		"containing_stickers": None,
 		"is_edited": None,               # boolean (None means both)
 		"is_deleted": None,              # boolean (None means both)
@@ -125,6 +126,8 @@ def parse_prompt(prompt: str):
 							search["containing_links"] = True
 						elif word == "embed":
 							search["containing_embeds"] = True
+						elif word.lower() == "poll":
+							search["containing_polls"] = True
 						elif word == "file":
 							search["containing_attachments"] = True
 						elif word == "video":
@@ -477,6 +480,25 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 				{path: {"$regex": "^http|^www"}}
 				for path in ("content.content", "forwardedMessage.content")
 			]})
+
+		if search["containing_polls"]:
+			# Older exports store the result summary in a single embed.
+			summary_fields = {"$all": [
+				{"$elemMatch": {"name": name, "value": {"$regex": pattern}}}
+				for name, pattern in (
+					("poll_question_text", r"[\s\S]"),
+					("victor_answer_id", ".+"),
+					("victor_answer_votes", r"^\d+$"),
+					("total_votes", r"^\d+$"),
+				)
+			]}
+			poll_conditions = []
+			for prefix in ("", "forwardedMessage."):
+				poll_conditions.extend([
+					{f"{prefix}poll.answers.0": {"$exists": True}},
+					{f"{prefix}embeds": {"$elemMatch": {"fields": summary_fields}}},
+				])
+			query["$and"].append({"$or": poll_conditions})
 
 		for field, enabled in (
 			("stickers", containing_stickers),

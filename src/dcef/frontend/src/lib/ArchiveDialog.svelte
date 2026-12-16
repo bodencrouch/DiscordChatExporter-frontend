@@ -79,7 +79,7 @@
         {#if archive.panel === 'details'}
             <p>{guild.channel?.topic || 'No channel topic in this export.'}</p>
             <div class="filters">
-                {#each ['image', 'video', 'file', 'link', 'embed', 'sound', 'sticker'] as kind}
+                {#each ['image', 'video', 'file', 'link', 'embed', 'sound', 'sticker', 'poll'] as kind}
                     <button onclick={() => filterChannel('has:' + kind)}>{kind}</button>
                 {/each}
             </div>

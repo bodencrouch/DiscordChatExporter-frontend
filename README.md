@@ -34,7 +34,7 @@ Use `dcef-local-mongo7` in the run command above and replace `dcef_local_cache` 
 - Open a forum to filter posts by title or sort by creation time and message count. An exported forum can have zero messages of its own and still show its exported posts.
 - Forwarded messages show the exported snapshot with its text, attachments, embeds, and stickers. Search includes the forwarded snapshot. When the original message is available in the archive, its link opens inside DCEF.
 - Select the preview above a reply to jump to the archived original, including originals from another imported server or forum post. Use Back to return to the reply.
-- Archived polls show the options and vote counts included in the export. Older poll summaries may contain only the winning option.
+- Archived polls show the options and vote counts included in the export. Older poll summaries may contain only the winning option. Use `has:poll` to find archived polls.
 - Bot replies show the exported command and who ran it.
 - Select a reaction to browse the users included in the export. The dialog shows the total reaction count and the number of archived users. Use **↑ / ↓** to switch emoji, or right-click a user to find messages they reacted to.
 - Select a spoiler to reveal its text or attachment. The image gallery keeps spoiler images covered when you browse from another image. Privacy & Safety settings let you show spoilers by default.

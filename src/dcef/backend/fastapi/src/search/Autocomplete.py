@@ -258,7 +258,8 @@ def autocomplete_has(guild_id: str, partial_has: str, limit: int):
 		'video',
 		'image',
 		'sound',
-		'sticker'
+		'sticker',
+		'poll'
 	]
 
 	has = []
