@@ -1,7 +1,7 @@
 // TODO: external links should be opened in a new tab
 
 import SimpleMarkdown from 'simple-markdown';
-import { renderTimestamp } from './time';
+import { formatDiscordTimestamp, formatTimestampTitle, type DiscordTimestampStyle } from './discordTimestamp';
 import { archiveLink, checkUrl, importedConversationLink, isDiscordUrl } from './helpers';
 import hljs from 'highlight.js';
 import { twemojiToFilename } from './emojis/twemojiToFilename';
@@ -162,32 +162,26 @@ const newChannel = {
 }
 
 
-// timestamps
-// possible timestamp types (https://gist.github.com/LeviSnoot/d9147767abeef2f770e9ddcd91eb85aa):
-// Default	        <t:1543392060>    November 28, 2018 9:01 AM             28 November 2018 09:01
-// Short Time       <t:1543392060:t>  9:01 AM                               09:01
-// Long Time        <t:1543392060:T>  9:01:00 AM                            09:01:00
-// Short Date       <t:1543392060:d>  11/28/2018                            28/11/2018
-// Long Date        <t:1543392060:D>  November 28, 2018                     28 November 2018
-// Short Date/Time  <t:1543392060:f>  November 28, 2018 9:01 AM             28 November 2018 09:01
-// Long Date/Time   <t:1543392060:F>  Wednesday, November 28, 2018 9:01 AM  Wednesday, 28 November 2018 09:01
-// Relative Time    <t:1543392060:R>  3 years ago                           3 years ago
+// Discord timestamp styles are documented in the API reference.
+const timestamp: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
+    order: SimpleMarkdown.defaultRules.text.order - 0.6,
+    match(source) {
+        return /^<t:(-?\d{1,13})(?::([tTdDfFsSR]))?>/.exec(source)
+    },
+    parse(capture) {
+        return { seconds: Number(capture[1]), style: capture[2] ?? 'f', raw: capture[0] }
+    },
+    html(node) {
+        const seconds: number = node.seconds
+        const style: DiscordTimestampStyle = node.style
+        const date = new Date(seconds * 1000)
+        if (!Number.isFinite(date.getTime())) return SimpleMarkdown.sanitizeText(node.raw)
 
-const timestamp = {
-  order: SimpleMarkdown.defaultRules.text.order - 0.6,
-  match: function(source, state, lookbehind) {
-      return /^<t:(\d{1,10})(?::([tTdfFR]))?>/.exec(source);
-  },
-  parse: function(capture, recurseParse, state) {
-      return {
-          type: 'timestamp',
-          timestamp: capture[1]
-      };
-  },
-  html: function(node, recurseOutput, state) {
-      let timeString = renderTimestamp(node.timestamp * (1000))
-      return `<span class="message-time" href="${node.timestamp}">${timeString}</span>`;
-  },
+        const title = SimpleMarkdown.sanitizeText(formatTimestampTitle(seconds))
+        const label = SimpleMarkdown.sanitizeText(formatDiscordTimestamp(seconds, style))
+        const relative = style === 'R' ? ` data-relative-seconds="${seconds}"` : ''
+        return `<time class="message-time" datetime="${date.toISOString()}" title="${title}"${relative}>${label}</time>`
+    },
 }
 
 

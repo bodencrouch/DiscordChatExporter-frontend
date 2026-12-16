@@ -3,6 +3,7 @@
     import type { Author, Channel, Emoji, Mention, Role } from "../../js/interfaces";
     import { getViewUserState } from "../viewuser/viewUserState.svelte";
     import { onUserRightClick } from "./messageRightClick";
+    import { formatRelativeTimestamp, timestampClock } from "../../js/discordTimestamp";
     import { parseMarkdown } from "../../js/markdownParser";
 
     export let content: string
@@ -41,6 +42,27 @@
         if (!handleMention(event)) revealSpoiler(event)
     }
 
+    function refreshRelativeTimes(root: Element, now = Date.now()) {
+        for (const time of root.querySelectorAll<HTMLElement>('time[data-relative-seconds]')) {
+            const label = formatRelativeTimestamp(Number(time.dataset.relativeSeconds), now)
+            if (time.textContent !== label) time.textContent = label
+        }
+    }
+
+    function liveRelativeTimes(root: HTMLElement, enabled: boolean) {
+        let unsubscribe: (() => void) | undefined
+        function update(active: boolean) {
+            if (active && !unsubscribe) {
+                unsubscribe = timestampClock.subscribe(now => refreshRelativeTimes(root, now))
+            } else if (!active && unsubscribe) {
+                unsubscribe()
+                unsubscribe = undefined
+            }
+        }
+        update(enabled)
+        return { update, destroy: () => unsubscribe?.() }
+    }
+
     function revealSpoiler(event: MouseEvent) {
         if (!(event.target instanceof HTMLButtonElement) || !event.target.hasAttribute('data-reveal-spoiler')) return
         const spoiler = event.target.parentElement
@@ -48,6 +70,7 @@
         if (!(content instanceof HTMLTemplateElement) || !spoiler) return
         event.stopPropagation()
         content.replaceWith(content.content)
+        refreshRelativeTimes(spoiler)
         spoiler.focus()
         event.target.remove()
     }
@@ -71,7 +94,7 @@
 
 
 <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-<span class:onlyemojis={bigEmojis} class:smallemojis={!bigEmojis} class="message-markdown" on:click={handleClick} on:contextmenu={handleMention}>{@html processedHtml}</span>
+<span use:liveRelativeTimes={!!content?.includes(':R>')} class:onlyemojis={bigEmojis} class:smallemojis={!bigEmojis} class="message-markdown" on:click={handleClick} on:contextmenu={handleMention}>{@html processedHtml}</span>
 
 
 <style>
