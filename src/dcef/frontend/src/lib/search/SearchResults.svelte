@@ -19,7 +19,7 @@
     const layoutState = getLayoutState()
     const pageSize = 25
     const apiGuildId = $derived(guildState.guildId ?? "000000000000000000000000")
-    let sort = $state<'newest' | 'oldest'>('newest')
+    let sort = $state<'newest' | 'oldest' | 'relevant'>('newest')
     let page = $state<Awaited<ReturnType<typeof fetchSearch>> | null>(null)
     let pageNumber = $state(1)
     let loading = $state(true)
@@ -78,7 +78,7 @@
         loading = true
         failed = false
         try {
-            const result = await fetchSearch(guildId, prompt, direction, cursor, pageSize, request.signal)
+            const result = await fetchSearch(guildId, prompt, direction, cursor, pageSize, request.signal, order === 'relevant')
             if (request.signal.aborted) return
             page = result
             pageNumber = step === 0 ? 1 : pageNumber + step
@@ -188,6 +188,7 @@
             {/if}
         </div>
         <div class="sort-controls" role="group" aria-label="Sort search results">
+            <button aria-pressed={sort === 'relevant'} onclick={() => sort = 'relevant'}>Relevant</button>
             <button aria-pressed={sort === 'newest'} onclick={() => sort = 'newest'}>Newest</button>
             <button aria-pressed={sort === 'oldest'} onclick={() => sort = 'oldest'}>Oldest</button>
         </div>

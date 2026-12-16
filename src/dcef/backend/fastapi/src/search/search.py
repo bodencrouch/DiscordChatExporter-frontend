@@ -12,8 +12,10 @@ from ..common.helpers import pad_id, print_json
 from ..common.media_query import asset_conditions, asset_extension_filter, extension_pattern, media_kind_conditions
 from ..common.component_query import FILE, component_conditions, component_file_conditions, component_link_conditions
 from ..common.Database import Database
+from .relevance import relevance_page
 
 from fastapi import APIRouter, Query
+from fastapi.concurrency import run_in_threadpool
 
 from ..common.Database import Database
 
@@ -305,15 +307,15 @@ def extend_users(user_ids: list, usernames: list, guild_id: str):
 
 
 @router.get("/guild/search")
-async def search_messages(guild_id: str, prompt: str = None, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100):
-	return await search_messages_(guild_id, prompt, prev_page_cursor, around_page_cursor, next_page_cursor, limit, return_count=False)
+async def search_messages(guild_id: str, prompt: str = None, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100, relevance: bool = False):
+	return await search_messages_(guild_id, prompt, prev_page_cursor, around_page_cursor, next_page_cursor, limit, return_count=False, relevance=relevance)
 
 @router.get("/guild/search/count")
 async def count_messages(guild_id: str, prompt: str = None):
 	return await search_messages_(guild_id, prompt, prev_page_cursor=None, around_page_cursor=None, next_page_cursor=None, limit=0, return_count=True)
 
 
-async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100, return_count: bool = False):
+async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100, return_count: bool = False, relevance: bool = False):
 	"""
 	Searches for messages that contain the prompt.
 	"""
@@ -529,6 +531,10 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 
 		if return_count:
 			return collection_messages.count_documents(query)
+		elif relevance:
+			if around_page_cursor is not None:
+				raise ValueError("Relevance sorting does not support an around cursor")
+			return await run_in_threadpool(relevance_page, collection_messages, query, message_contains, prev_page_cursor, next_page_cursor, limit, guild_id)
 		else:
 			return cursor_pagination(collection_messages, query, prev_page_cursor, around_page_cursor, next_page_cursor, limit, guild_id)
 

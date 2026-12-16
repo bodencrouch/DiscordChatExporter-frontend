@@ -37,8 +37,9 @@ export async function fetchMessages(guildId: string | null, channelId: string | 
 type SearchPage = { messages: Message[], prevPage: string | null, nextPage: string | null }
 
 export async function fetchSearch(guildId: string, prompt: string,
-    direction: "before" | "after", cursor: string, limit: number, signal: AbortSignal): Promise<SearchPage> {
+    direction: "before" | "after", cursor: string, limit: number, signal: AbortSignal, relevance = false): Promise<SearchPage> {
     const params = new URLSearchParams({ guild_id: guildId, prompt, limit: String(limit) })
+    if (relevance) params.set("relevance", "true")
     params.set(direction === "before" ? "prev_page_cursor" : "next_page_cursor", cursor)
     const response = await fetch("/api/guild/search?" + params, { signal })
     if (!response.ok) throw new Error(`Search request failed (${response.status})`)
