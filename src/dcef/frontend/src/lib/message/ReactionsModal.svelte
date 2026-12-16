@@ -99,6 +99,7 @@
                     <p class="summary">
                         {active.count.toLocaleString()} {active.count === 1 ? 'reaction' : 'reactions'}
                         · {users.length.toLocaleString()} {users.length === 1 ? 'archived user' : 'archived users'}
+                        {#if active.local} · Includes your local reaction{/if}
                     </p>
                     {#if users.length}
                         <ul>

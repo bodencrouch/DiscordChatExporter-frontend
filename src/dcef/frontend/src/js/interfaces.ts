@@ -99,7 +99,7 @@ export interface Emoji {
 	_id: string;
 	name: string;
 	isAnimated: boolean;
-	image: Asset;
+	image: Asset | null;
 	source: "default" | "custom";
 	guildId: string | null;
 }
@@ -115,6 +115,7 @@ export interface ReactionUser {
 export interface Reaction {
 	emoji: Emoji;
 	count: number;
+	local?: boolean;
 	users?: ReactionUser[] | null;
 }
 

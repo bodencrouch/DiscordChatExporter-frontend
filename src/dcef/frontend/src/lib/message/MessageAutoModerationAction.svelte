@@ -106,9 +106,7 @@
 
             </div>
 
-            {#if message.reactions}
-                <MessageReactions reactions={message.reactions} />
-            {/if}
+            <MessageReactions {message} />
         </div>
     </div>
 </div>

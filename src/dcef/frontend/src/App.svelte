@@ -15,6 +15,7 @@
     import { getSearchState } from './lib/search/searchState.svelte'
     import { copyTextToClipboard } from './js/helpers'
     import { contextMenu } from './js/stores/menuStore'
+    import ReactionPicker from './lib/message/ReactionPicker.svelte'
     import { loadPreferenceDirectory, needsPreferenceDirectory, showInSidebar, unreadIndicator } from './js/stores/mutedConversations.svelte'
     import { tick } from 'svelte'
 
@@ -120,7 +121,7 @@
         const key = event.key.toLowerCase()
         const mod = event.ctrlKey || event.metaKey
         if (gallery.isGalleryShown) return
-        if (profile.shown || document.querySelector('dialog[data-reactions-dialog][open], dialog[data-server-folder-dialog][open]')) return
+        if (profile.shown || document.querySelector('dialog[data-reactions-dialog][open], dialog[data-server-folder-dialog][open], dialog[data-reaction-picker][open]')) return
         const modal = document.querySelector<HTMLElement>('.gallery-wrapper .gallery-closebtn')
         if (modal || layoutState.settingsshown) {
             if (key === 'escape') {
@@ -276,6 +277,7 @@
 <span id="archive-muted-status" hidden>Muted</span>
 <ViewUser />
 <ImageGallery />
+<ReactionPicker />
 
 <div style="width: 100%;height: 100%;">
   <main

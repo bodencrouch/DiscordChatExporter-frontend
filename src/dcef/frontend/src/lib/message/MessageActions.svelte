@@ -2,6 +2,7 @@
     import type { Message } from '../../js/interfaces'
     import { archive, markUnread, toggleBookmark, notify } from '../../js/stores/archive.svelte'
     import { contextMenu } from '../../js/stores/menuStore'
+    import { openReactionPicker } from '../../js/stores/localReactions.svelte'
     import { archiveMessageLink, copyTextToClipboard } from '../../js/helpers'
     import { messageCopyText, onMessageRightClick } from './messageRightClick'
     import ArchiveIcon from '../ArchiveIcon.svelte'
@@ -16,6 +17,9 @@
 </script>
 
 <div class="actions" class:expanded role="group" aria-label="Message quick actions">
+    <button type="button" title="Add Reaction" aria-haspopup="dialog" onclick={event => openReactionPicker(message, event.currentTarget)}>
+        <ArchiveIcon name="reaction" size={17} />
+    </button>
     <button type="button" title={saved ? 'Remove bookmark' : 'Save message'} aria-pressed={saved} onclick={() => toggleBookmark(message)}>
         <ArchiveIcon name="saved" size={17} filled={saved} />
     </button>

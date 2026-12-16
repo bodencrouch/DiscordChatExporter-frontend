@@ -104,7 +104,7 @@
         {#if components.length}<MessageComponents {components} attachments={message.attachments ?? []} context={message} />{/if}
         {#if attachments.length}<MessageAttachments {attachments} flags={message.flags} />{/if}
         {#if message.stickers?.length}<MessageStickers stickers={message.stickers} />{/if}
-        {#if message.reactions?.length}<MessageReactions reactions={message.reactions} />{/if}
+        <MessageReactions {message} />
     </div>
 </div>
 

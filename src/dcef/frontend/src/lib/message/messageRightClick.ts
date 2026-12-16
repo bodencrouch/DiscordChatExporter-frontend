@@ -5,6 +5,7 @@ import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { setCurrentUser } from '../../js/stores/settingsStore.svelte'
 import { archive, markUnread, toggleBookmark } from '../../js/stores/archive.svelte'
 import { messageIsPinned, toggleMessagePin } from '../../js/stores/pins.svelte'
+import { openReactionPicker } from '../../js/stores/localReactions.svelte'
 import { getGuildState, isThread } from '../../js/stores/guildState.svelte'
 import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
@@ -86,6 +87,7 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     const row = target?.closest('.message[data-id]')
     const selection = window.getSelection()
     const items: MenuItem[] = []
+    const opener = e.currentTarget instanceof HTMLElement ? e.currentTarget : null
     if (selection && !selection.isCollapsed && row?.contains(selection.anchorNode) && row.contains(selection.focusNode)) {
         items.push(copyItem('Copy Selection', selection.toString()))
     }
@@ -103,6 +105,7 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
         : messageCopyText(message)
     if (text) items.push(copyItem('Copy Text', text, true))
     const reaction = target?.closest<HTMLElement>('.message-reaction') ?? row?.querySelector<HTMLElement>('.message-reaction')
+    items.push({name: 'Add Reaction', action: () => openReactionPicker(message, opener)})
     if (reaction) items.push({name: 'View Reactions', action: () => reaction.click()})
     items.push({name: messageIsPinned(message) ? 'Unpin Message' : 'Pin Message', action: () => toggleMessagePin(message)})
     const saved = archive.bookmarks.some(item => item.id === message._id)
