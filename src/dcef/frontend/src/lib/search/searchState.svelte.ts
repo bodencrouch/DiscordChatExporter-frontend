@@ -1,4 +1,3 @@
-import { fetchSearch } from "../../js/stores/api";
 import { getGuildState } from "../../js/stores/guildState.svelte";
 
 const guildState = getGuildState();
@@ -7,12 +6,7 @@ let searchPrompt = $state("");
 let selectionStart = $state(0);
 let selectionEnd = $state(0);
 let submittedSearchPrompt = $state("");
-let searchResultsIds = $state([]);
-let gotResults = $state(false);
-let searching = $state(false);
-let error = $state("");
 let searchHistory: string[] = $state([]);
-let requestId = 0
 let searchManuallyHidden = $state(true);
 
 if (localStorage.searchHistory) {
@@ -23,63 +17,31 @@ export function getSearchState() {
 
     function clearSearch(push = true) {
         const hadSearch = !!submittedSearchPrompt
-        requestId++
         searchPrompt = "";
         submittedSearchPrompt = "";
-        searchResultsIds = [];
-        gotResults = false;
-        searching = false;
-        error = "";
         if (push && hadSearch) guildState.pushState();
     }
 
     /*
     set non-submitted search prompt
     */
-    function setSearchPrompt(newPrompt: string | null) {
+    function setSearchPrompt(newPrompt: string | null, push = true) {
         if (newPrompt === null) {
             newPrompt = "";
         }
         searchPrompt = newPrompt;
         if (searchPrompt === "") {
-            clearSearch()
+            clearSearch(push)
         }
         console.log("searchState - setSearchPrompt", $state.snapshot(searchPrompt));
     }
 
-    /*
-    load search results
-    uses search prompt set using setSearchPrompt
-    saves results to searchResultsIds
-    */
-    async function search(guildId: string | null) {
-        if (submittedSearchPrompt === searchPrompt) {
-            return;
-        }
-        const request = ++requestId
-        submittedSearchPrompt = searchPrompt;
-        guildState.pushState();
-        searching = true;
-        gotResults = false;
-        error = "";
-        console.log("searchState - search", $state.snapshot(submittedSearchPrompt));
-
-        try {
-            const result = await fetchSearch(guildId, submittedSearchPrompt);
-            if (request !== requestId) return
-            searchResultsIds = result
-            console.log(`searchState - search - searchResultsIds count ${searchResultsIds.length}`);
-        }
-        catch (e) {
-            if (request === requestId) error = "Failed to fetch search results";
-        }
-        finally {
-            if (request === requestId) {
-                searching = false
-                gotResults = true
-                searchManuallyHidden = false
-            }
-        }
+    function search(push = true) {
+        if (!searchPrompt) return
+        searchManuallyHidden = false
+        if (submittedSearchPrompt === searchPrompt) return
+        submittedSearchPrompt = searchPrompt
+        if (push) guildState.pushState()
     }
 
     function setSelection(newSelectionStart: number | null, newSelectionEnd: number | null) {
@@ -114,18 +76,11 @@ export function getSearchState() {
         get searchPrompt() {
             return searchPrompt;
         },
-        get searchResultsIds() {
-            return searchResultsIds;
-        },
         get submittedSearchPrompt() {
             return submittedSearchPrompt;
         },
         get canBeVisible() {
-            const isShown = submittedSearchPrompt !== "" || searching || error !== "" || gotResults;
-            return isShown;
-        },
-        get searching() {
-            return searching;
+            return submittedSearchPrompt !== ""
         },
         get selection() {
             const textBefore = searchPrompt.substring(0, selectionStart);

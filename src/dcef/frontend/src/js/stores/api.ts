@@ -1,5 +1,5 @@
 import { buildChannelGroups, directMessagesId } from '../channelGroups'
-import type { Category, Channel, ConversationDestination } from "../interfaces";
+import type { Category, Channel, ConversationDestination, Message } from "../interfaces";
 
 export async function fetchConversations(signal: AbortSignal): Promise<ConversationDestination[]> {
     const response = await fetch('/api/conversations', { signal });
@@ -34,66 +34,26 @@ export async function fetchMessages(guildId: string | null, channelId: string | 
     return response.json()
 }
 
-export async function fetchSearch(guildId: string | null, prompt: string, direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit: number = 50) {
-    if (guildId === null) {
-        guildId = "000000000000000000000000"
-    }
-    if (messageId === null || messageId === "first") {
-        messageId = "000000000000000000000000"
-    }
-    else if (messageId === "last") {
-        messageId = "999999999999999999999999"
-    }
-    try {
-        let response
-        if (direction === "first") {
-            response = await fetch(`/api/guild/search?guild_id=${encodeURIComponent(guildId)}&prompt=${encodeURIComponent(prompt)}&next_page_cursor=0&limit=${encodeURIComponent(limit)}`)
-        }
-        else if (direction === "last") {
-            response = await fetch(`/api/guild/search?guild_id=${encodeURIComponent(guildId)}&prompt=${encodeURIComponent(prompt)}&prev_page_cursor=999999999999999999999999&limit=${encodeURIComponent(limit)}`)
-        }
-        else if (direction === "before") {
-            response = await fetch(`/api/guild/search?guild_id=${encodeURIComponent(guildId)}&prompt=${encodeURIComponent(prompt)}&prev_page_cursor=${encodeURIComponent(messageId)}&limit=${encodeURIComponent(limit)}`)
-        }
-        else if (direction === "after") {
-            response = await fetch(`/api/guild/search?guild_id=${encodeURIComponent(guildId)}&prompt=${encodeURIComponent(prompt)}&next_page_cursor=${encodeURIComponent(messageId)}&limit=${encodeURIComponent(limit)}`)
-        }
-        else {
-            response = await fetch(`/api/guild/search?guild_id=${encodeURIComponent(guildId)}&prompt=${encodeURIComponent(prompt)}&around_page_cursor=${encodeURIComponent(messageId)}&limit=${encodeURIComponent(limit)}`)
-        }
+type SearchPage = { messages: Message[], prevPage: string | null, nextPage: string | null }
 
-        if (!response.ok) throw new Error(`Search request failed (${response.status})`)
-        let messageIds = await response.json()
-        return messageIds
-    }
-    catch (e) {
-        console.error("api - Failed to fetch search", e)
-        throw e
-    }
+export async function fetchSearch(guildId: string, prompt: string,
+    direction: "before" | "after", cursor: string, limit: number, signal: AbortSignal): Promise<SearchPage> {
+    const params = new URLSearchParams({ guild_id: guildId, prompt, limit: String(limit) })
+    params.set(direction === "before" ? "prev_page_cursor" : "next_page_cursor", cursor)
+    const response = await fetch("/api/guild/search?" + params, { signal })
+    if (!response.ok) throw new Error(`Search request failed (${response.status})`)
+    const page = await response.json()
+    if (!Array.isArray(page?.messages)) throw new Error("Invalid search results")
+    return page
 }
 
-export async function fetchSearchCount(guildId: string | null, prompt: string): Promise<number | string> {
-    // delay a bit to make sure (faster) search query runs first
-    await new Promise(r => setTimeout(r, 25));
-
-    if (guildId === null) {
-        guildId = "000000000000000000000000"
-    }
-    try {
-        let response = await fetch(`/api/guild/search/count?guild_id=${encodeURIComponent(guildId)}&prompt=${encodeURIComponent(prompt)}`)
-        let count = await response.text()
-        // if numeric, return as number
-        try {
-            return Number(count)
-        }
-        catch (e) {
-            return "error"
-        }
-    }
-    catch (e) {
-        console.error("api - Failed to fetch search count", e)
-        return "error"
-    }
+export async function fetchSearchCount(guildId: string, prompt: string, signal: AbortSignal): Promise<number> {
+    const params = new URLSearchParams({ guild_id: guildId, prompt })
+    const response = await fetch("/api/guild/search/count?" + params, { signal })
+    if (!response.ok) throw new Error(`Search count request failed (${response.status})`)
+    const count = await response.json()
+    if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid search count")
+    return count
 }
 
 export async function fetchAutocomplete(guildId: string | null, key: string, value: string, limit: number = 3) {

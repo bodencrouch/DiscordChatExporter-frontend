@@ -354,8 +354,8 @@ async function restoreGuildState(state) {
 		await guildState.changeThreadId(state.thread, state.threadmessage);
 	}
 
-	await searchState.setSearchPrompt(state.search)
-	await searchState.search(guildState.guildId)
+	searchState.setSearchPrompt(state.search, false)
+	searchState.search(false)
 
 	if (state.search !== null || state.channel !== null || state.thread !== null) {
 		layoutState.hideSidePanel()

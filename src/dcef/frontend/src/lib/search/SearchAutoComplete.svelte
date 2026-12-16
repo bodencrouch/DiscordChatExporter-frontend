@@ -185,7 +185,7 @@
         }
         await guildState.changeThreadId(null)
         searchState.setSearchPrompt(newSearchPrompt);
-        searchState.search(guildState.guildId)
+        searchState.search()
         searchState.addToSearchHistory(newSearchPrompt)
         setTimeout(() => {
             blurInput();
@@ -220,7 +220,7 @@
         console.log("searching for", searchTerm);
         await guildState.changeThreadId(null)
         searchState.setSearchPrompt(searchTerm)
-        searchState.search(guildState.guildId)
+        searchState.search()
         searchState.addToSearchHistory(searchTerm)
     }
     function restoreFocus(): any {

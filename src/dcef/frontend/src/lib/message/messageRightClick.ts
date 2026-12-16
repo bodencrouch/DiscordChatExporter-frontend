@@ -18,8 +18,7 @@ export async function searchArchive(prompt: string) {
     layout.hideSidePanel()
     await guild.changeThreadId(null, null)
     search.setSearchPrompt(prompt)
-    search.showSearch()
-    await search.search(guild.guildId)
+    search.search()
 }
 
 export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser) {

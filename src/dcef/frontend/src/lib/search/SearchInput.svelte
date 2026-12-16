@@ -54,7 +54,7 @@
             }
             await guildState.changeThreadId(null, null)
             searchState.setSearchPrompt(searchTerm);
-            searchState.search(guildState.guildId);
+            searchState.search();
             searchState.addToSearchHistory(searchTerm)
 
             focused = false;

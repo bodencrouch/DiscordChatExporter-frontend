@@ -1,11 +1,12 @@
 <script lang="ts">
+    import { untrack } from 'svelte'
+    import type { Message as ArchiveMessage } from '../../js/interfaces'
     import { channelMenu } from '../menuchannels/channelMenu'
     import { isDateDifferent } from '../../js/helpers';
     import { fetchSearch, fetchSearchCount } from '../../js/stores/api';
-    import { findChannel, findThread, getGuildState, isChannel } from '../../js/stores/guildState.svelte';
+    import { findChannel, findThread, getGuildState } from '../../js/stores/guildState.svelte';
     import { getLayoutState } from '../../js/stores/layoutState.svelte';
     import DateSeparator from '../DateSeparator.svelte';
-    import InfiniteScroll3 from '../InfiniteScroll3.svelte';
     import Icon from '../icons/Icon.svelte';
     import ChannelIcon from '../menuchannels/ChannelIcon.svelte';
     import Message from '../message/Message.svelte';
@@ -14,9 +15,78 @@
     const guildState = getGuildState()
     const searchState = getSearchState();
     const layoutState = getLayoutState()
-    let apiGuildId = $derived(guildState.guildId ? guildState.guildId : "000000000000000000000000")
+    const pageSize = 25
+    const apiGuildId = $derived(guildState.guildId ?? "000000000000000000000000")
+    let sort = $state<'newest' | 'oldest'>('newest')
+    let page = $state<Awaited<ReturnType<typeof fetchSearch>> | null>(null)
+    let pageNumber = $state(1)
+    let loading = $state(true)
+    let failed = $state(false)
+    let count = $state<number | null>(null)
+    let countFailed = $state(false)
+    let countRequest: AbortController | undefined
+    let scrollContainer: HTMLDivElement
+    let pageRequest: AbortController | undefined
+    let requestedStep = 0
+    const messages = $derived(sort === 'newest' ? page?.messages.slice().reverse() : page?.messages)
 
+    async function loadPage(step: number, guildId = apiGuildId, prompt = searchState.submittedSearchPrompt, order = sort) {
+        const newest = order === 'newest'
+        const direction = (step < 0 ? !newest : newest) ? 'before' : 'after'
+        const cursor = step === 0 ? (newest ? '999999999999999999999999' : '0')
+            : direction === 'before' ? page?.prevPage : page?.nextPage
+        if (!cursor) return
 
+        pageRequest?.abort()
+        const request = new AbortController()
+        pageRequest = request
+        requestedStep = step
+        loading = true
+        failed = false
+        try {
+            const result = await fetchSearch(guildId, prompt, direction, cursor, pageSize, request.signal)
+            if (request.signal.aborted) return
+            page = result
+            pageNumber = step === 0 ? 1 : pageNumber + step
+            if (scrollContainer) scrollContainer.scrollTop = 0
+        } catch {
+            if (!request.signal.aborted) failed = true
+        } finally {
+            if (!request.signal.aborted) loading = false
+        }
+    }
+
+    $effect(() => {
+        const prompt = searchState.submittedSearchPrompt
+        // Reset the page when the archive scope, submitted query or sort changes.
+        const guildId = apiGuildId
+        const order = sort
+        page = null
+        pageNumber = 1
+        if (prompt) untrack(() => { void loadPage(0, guildId, prompt, order) })
+        return () => pageRequest?.abort()
+    })
+
+    function loadCount(guildId = apiGuildId, prompt = searchState.submittedSearchPrompt) {
+        countRequest?.abort()
+        const request = new AbortController()
+        countRequest = request
+        count = null
+        countFailed = false
+        if (!prompt) return
+        fetchSearchCount(guildId, prompt, request.signal).then(result => {
+            if (!request.signal.aborted) count = result
+        }).catch(() => {
+            if (!request.signal.aborted) countFailed = true
+        })
+    }
+
+    $effect(() => {
+        const guildId = apiGuildId
+        const prompt = searchState.submittedSearchPrompt
+        loadCount(guildId, prompt)
+        return () => countRequest?.abort()
+    })
 
     async function openResult(channelId: string, threadId: string | null = null) {
         await guildState.changeThreadId(null, null)
@@ -26,16 +96,9 @@
         await guildState.pushState()
     }
 
-    function addCommas(count: number) {
-        return count.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-    }
-
-    async function fetchMessagesWrapper(direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit: number) {
-        return fetchSearch(apiGuildId, searchState.submittedSearchPrompt, direction, messageId, limit)
-    }
 </script>
 
-{#snippet renderMessageSnippet2(message, previousMessage)}
+{#snippet renderResult(message: ArchiveMessage, previousMessage: ArchiveMessage | null)}
     <div data-messageid={message._id}>
         {#if !previousMessage || previousMessage.channelId !== message.channelId}
             {@const channelObj = findChannel(message.channelId)}
@@ -82,56 +145,43 @@
 
 
 <div class="channel-wrapper">
-    {#key searchState.submittedSearchPrompt}
-        {#if searchState.submittedSearchPrompt !== ""}
-            <div class="search-header">
-                <div class="header-txt">
-                    {#await fetchSearchCount(apiGuildId, searchState.submittedSearchPrompt)}
-                        Searching... <div class="spinner"></div>
-                    {:then count}
-                        {#if count === 0}
-                            No Results
-                        {:else}
-                            {addCommas(count)} Results
-                        {/if}
-                    {:catch error}
-                        <p style="color: red">{error.message}</p>
-                    {/await}
-                </div>
-            </div>
-            <div class="scrollwrapper" class:ismobile={layoutState.mobile}>
-                <InfiniteScroll3
-                    fetchMessages={fetchMessagesWrapper}
-                    scrollToMessageId={"last"}
-                    snippetMessage={renderMessageSnippet2}
-                    emptySnippet={emptySnippet}
-                />
-            </div>
+    <div class="search-header">
+        <div class="header-txt" aria-live="polite">
+            {#if countFailed}
+                <button class="retry" onclick={() => loadCount()}>Could not load result count. Retry</button>
+            {:else if count !== null}
+                {count === 0 ? 'No Results' : `${count.toLocaleString()} ${count === 1 ? 'Result' : 'Results'}`}
+            {/if}
+        </div>
+        <div class="sort-controls" role="group" aria-label="Sort search results">
+            <button aria-pressed={sort === 'newest'} onclick={() => sort = 'newest'}>Newest</button>
+            <button aria-pressed={sort === 'oldest'} onclick={() => sort = 'oldest'}>Oldest</button>
+        </div>
+    </div>
+    <div class="scrollwrapper scroll-container" bind:this={scrollContainer} aria-busy={loading}>
+        {#if loading && !page}
+            <div class="search-status" role="status">Searching…</div>
+        {:else if messages?.length}
+            {#each messages as message, index (message._id)}
+                {@render renderResult(message, messages[index - 1] ?? null)}
+            {/each}
+        {:else if !failed}
+            {@render emptySnippet()}
         {/if}
-    {/key}
+    </div>
+    {#if failed}
+        <button class="retry result-retry" onclick={() => loadPage(requestedStep)}>Could not load search results. Retry</button>
+    {/if}
+    {#if page && (pageNumber > 1 || page.prevPage || page.nextPage)}
+        <nav class="pagination" aria-label="Search result pages">
+            <button disabled={loading || pageNumber === 1} onclick={() => loadPage(-1)}>Previous</button>
+            <span aria-live="polite">Page {pageNumber}</span>
+            <button disabled={loading || !(sort === 'newest' ? page.prevPage : page.nextPage)} onclick={() => loadPage(1)}>Next</button>
+        </nav>
+    {/if}
 </div>
 
-
 <style>
-    .spinner {
-        border: 2px solid rgba(0, 0, 0, 0);
-        border-left-color: #D6D9DC;
-        border-radius: 50%;
-        width: 16px;
-        height: 16px;
-        animation: spin 1s linear infinite;
-    }
-
-    @keyframes spin {
-        0% {
-            transform: rotate(0deg);
-        }
-        100% {
-            transform: rotate(360deg);
-        }
-    }
-
-
     .channelthread-name-wrapper {
         display: flex;
         gap: 8px;
@@ -206,39 +256,59 @@
 
     .channel-wrapper {
         height: 100%;
-
         display: flex;
         flex-direction: column;
         overflow: hidden;
+    }
 
+    .search-header, .pagination {
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 12px;
+        background: #1e1f22;
+        color: #f2f3f5;
+        min-height: 48px;
+    }
 
-        .search-header {
-            width: 100%;
-            height: 56px;
-            background-color: #1e1f22;
-            font-size: 16px;
+    .sort-controls {
+        display: flex;
+        gap: 2px;
+    }
 
+    .sort-controls button, .pagination button, .retry {
+        border-radius: 4px;
+        padding: 6px 8px;
+        font-size: 14px;
+        color: inherit;
+    }
 
-            display: flex;
-            align-items: center;
+    .sort-controls button:hover, .sort-controls button[aria-pressed="true"],
+    .pagination button:not(:disabled):hover, .retry:hover {
+        background-color: #35373c;
+    }
 
-            .header-txt {
-                font-size: 16px;
-                font-weight: 400;
-                color: #f2f3f5;
-                padding: 0 16px;
-                height: 50px;
-                display: flex;
-                align-items: center;
-                gap: 12px;
-            }
-        }
+    .pagination button:disabled {
+        opacity: .5;
+        cursor: default;
+    }
 
-        .scrollwrapper {
-            height: calc(100% - 56px);
-        }
-        .scrollwrapper.ismobile {
-            height: calc(100% - 56px - 47px);
-        }
+    .scrollwrapper {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        overflow-anchor: none;
+    }
+
+    .search-status, .result-retry {
+        padding: 12px;
+        align-self: center;
+    }
+
+    .result-retry {
+        margin: 8px;
     }
 </style>

@@ -57,8 +57,7 @@
         close()
         await guild.changeThreadId(null, null)
         search.setSearchPrompt('in_id:' + BigInt(guild.channelId!) + ' ' + value)
-        search.showSearch()
-        await search.search(guild.guildId)
+        search.search()
     }
 
     function navigate(event: KeyboardEvent) {
