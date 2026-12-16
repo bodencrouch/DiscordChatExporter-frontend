@@ -1,70 +1,93 @@
-import type { Embed, Message } from "../../js/interfaces";
+import type { Embed, Poll } from "../../js/interfaces";
 
-const REQUIRED_POLL_FIELDS = [
-	"poll_question_text",
-	"victor_answer_votes",
-	"total_votes",
-	"victor_answer_id",
-	"victor_answer_text",
-	"victor_answer_emoji_name",
-] as const;
-
-export interface MessagePollAnswer {
-	key: string;
-	text: string;
-	emojiName: string | null;
-	votes: number;
-	percent: number;
-	percentageLabel: number | null;
+export interface PollOption {
+    key: string;
+    text: string;
+    emojiName?: string;
+    votes: number | null;
+    percent: number | null;
+    winner: boolean;
 }
 
-export interface ParsedMessagePoll {
-	question: string;
-	totalVotes: number;
-	answer: MessagePollAnswer;
+interface ArchivedPoll {
+    question: string;
+    options: PollOption[];
+    total: number | null;
+    multiple: boolean;
+    finalized: boolean;
+    summaryEmbed?: Embed;
 }
 
-export function isRenderablePollEmbed(embed: Embed | null | undefined): embed is Embed {
-	if (!embed?.fields?.length) {
-		return false;
-	}
-
-	const fieldNames = new Set(embed.fields.map((field) => field.name));
-	return REQUIRED_POLL_FIELDS.every((fieldName) => fieldNames.has(fieldName));
+function count(value: unknown): number | null {
+    if (typeof value === "string" && /^\d+$/.test(value)) value = Number(value);
+    return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
-export function getRenderablePollEmbed(message: Message): Embed | null {
-	return message.embeds?.find((embed) => isRenderablePollEmbed(embed)) ?? null;
+export function buildPoll({ poll, embeds }: { poll?: Poll | null; embeds?: Embed[] | null }): ArchivedPoll | null {
+    if (poll && Array.isArray(poll.answers) && poll.answers.length) {
+        const results = poll.results;
+        const counts = new Map<string, number>();
+        const entries = Array.isArray(results?.answer_counts) ? results.answer_counts : null;
+        for (const entry of entries ?? []) {
+            const id = entry.answer_id ?? entry.id;
+            const votes = count(entry.count ?? entry.votes);
+            if (id != null && votes !== null) counts.set(String(id), votes);
+        }
+        // Finalized Discord results omit options with no votes.
+        const finalized = results?.is_finalized === true;
+        const options = poll.answers.map((option, index) => {
+            const id = String(option.answer_id ?? option.id ?? index + 1);
+            return {
+                key: id,
+                text: option.poll_media?.text ?? option.text ?? "",
+                emojiName: option.poll_media?.emoji?.name ?? option.emoji?.name,
+                votes: counts.get(id) ?? (finalized && entries ? 0 : null),
+                percent: null,
+                winner: false,
+            };
+        });
+        const allCounts = options.every(option => option.votes !== null);
+        const total = allCounts ? options.reduce((sum, option) => sum + (option.votes ?? 0), 0) : count(results?.total_votes);
+        const highest = Math.max(...options.map(option => option.votes ?? 0));
+        const normalized: PollOption[] = options.map(option => ({
+            ...option,
+            percent: allCounts && total && option.votes !== null ? option.votes / total * 100 : null,
+            winner: finalized && allCounts && highest > 0 && option.votes === highest,
+        }));
+        return {
+            question: poll.question?.text || "Poll",
+            options: normalized,
+            total,
+            finalized,
+            multiple: poll.allow_multiselect === true,
+        };
+    }
+
+    for (const embed of embeds ?? []) {
+        const fields = new Map(embed.fields?.map(field => [field.name, field.value]));
+        const key = fields.get("victor_answer_id");
+        const question = fields.get("poll_question_text");
+        const total = count(fields.get("total_votes"));
+        const votes = count(fields.get("victor_answer_votes"));
+        if (!key || !question || total === null || votes === null) continue;
+
+        return {
+            question,
+            total,
+            finalized: true,
+            multiple: false,
+            summaryEmbed: embed,
+            options: [{
+                key,
+                text: fields.get("victor_answer_text") ?? "",
+                emojiName: fields.get("victor_answer_emoji_name"),
+                votes,
+                percent: total > 0 && votes <= total ? votes / total * 100 : null,
+                winner: votes > 0,
+            }],
+        };
+    }
+    return null;
 }
 
-export function buildPoll(message: Message): ParsedMessagePoll | null {
-	const pollEmbed = getRenderablePollEmbed(message);
-	if (!pollEmbed) {
-		return null;
-	}
-
-	const fields = new Map(pollEmbed.fields.map((field) => [field.name, field.value]));
-	const totalVotes = Number(fields.get("total_votes"));
-	const winnerVotes = Number(fields.get("victor_answer_votes"));
-	const winnerId = fields.get("victor_answer_id") ?? "";
-
-	if (isNaN(totalVotes) || isNaN(winnerVotes) || winnerId === "") {
-		return null;
-	}
-
-	const percent = totalVotes > 0 ? (winnerVotes / totalVotes) * 100 : 0;
-	const percentageLabel = totalVotes > 0 ? Math.max(winnerVotes > 0 ? 1 : 0, Math.round(percent)) : null;
-
-	return {
-		question: fields.get("poll_question_text") || "Poll",
-		totalVotes,
-		answer: {
-			key: winnerId,
-			text: fields.get("victor_answer_text") ?? "",
-			emojiName: fields.get("victor_answer_emoji_name") || null,
-			votes: winnerVotes,
-			percent,
-			percentageLabel,
-		},
-	};
-}
+export type { ArchivedPoll };

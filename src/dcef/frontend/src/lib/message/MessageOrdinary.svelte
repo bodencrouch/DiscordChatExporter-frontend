@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Message } from "../../js/interfaces";
 	import { getViewUserState } from "../viewuser/viewUserState.svelte";
-	import { getRenderablePollEmbed } from "./messagePollData";
+	import { buildPoll } from "./messagePollData";
 	import MessageAttachments from "./MessageAttachments.svelte";
 	import MessageAuthorName from "./MessageAuthorName.svelte";
 	import MessageAvatar from "./MessageAvatar.svelte";
@@ -19,16 +19,11 @@
 	export let messageState;
 	const viewUserState = getViewUserState();
 
-	function isPollMessage(message: Message): boolean {
-		return getRenderablePollEmbed(message) !== null;
-	}
-
-	let pollMessage = false;
-	$: pollMessage = isPollMessage(message);
+	$: poll = buildPoll(message);
 
 </script>
 
-{#if !pollMessage && !message.forwardedMessage && message.reference?.type !== "Forward"}
+{#if !message.forwardedMessage && message.reference?.type !== "Forward"}
 	<MessageReferenced {message} />
 {/if}
 {#if message.interaction?.name}
@@ -51,19 +46,16 @@
 			</div>
 		{/if}
 		<div class="message-accessories">
-			{#if (!messageState.messageContentIsLink || !message.content[0].content.includes("https://tenor.com/view/")) && (!pollMessage || message.content[0].content !== "")}
+			{#if (!messageState.messageContentIsLink || !message.content[0].content.includes("https://tenor.com/view/")) && (!poll || message.content[0].content !== "")}
 				<div><MessageContent {message} /></div>
 			{/if}
 			{#each messageState.inviteIds as inviteId}
 				<MessageInvite {inviteId} />
 			{/each}
-			{#if pollMessage}
-				<div><MessagePoll {message} /></div>
-			{:else if message.embeds}
-				{#each message.embeds as embed}
-					<div><MessageEmbed {embed} {messageState} /></div>
-				{/each}
-			{/if}
+			{#if poll}<div><MessagePoll {poll} /></div>{/if}
+			{#each message.embeds ?? [] as embed}
+				{#if embed !== poll?.summaryEmbed}<div><MessageEmbed {embed} {messageState} /></div>{/if}
+			{/each}
 			{#if message.attachments}
 				<div><MessageAttachments attachments={message.attachments} /></div>
 			{/if}

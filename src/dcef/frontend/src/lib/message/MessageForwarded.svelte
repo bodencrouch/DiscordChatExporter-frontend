@@ -6,9 +6,12 @@
     import MessageAttachments from "./MessageAttachments.svelte"
     import MessageStickers from "./MessageStickers.svelte"
     import MessageEmbed from "./MessageEmbed.svelte"
+    import MessagePoll from "./MessagePoll.svelte"
+    import { buildPoll } from "./messagePollData"
 
     let { message, messageState }: { message: Message, messageState: unknown } = $props()
     let forward = $derived(message.forwardedMessage)
+    let poll = $derived(forward ? buildPoll(forward) : null)
     let reference = $derived(message.reference)
     const snapshotMedia = () => ({
         attachments: forward?.attachments?.filter(asset => asset?._id) ?? [],
@@ -23,8 +26,9 @@
     <figcaption>Forwarded</figcaption>
     {#if forward}
         {#if forward.content}<MessageMarkdown content={forward.content} emotes={forward.emotes ?? []} />{/if}
+        {#if poll}<MessagePoll {poll} />{/if}
         {#each media.embeds as embed}
-            <MessageEmbed {embed} {messageState} />
+            {#if embed !== poll?.summaryEmbed}<MessageEmbed {embed} {messageState} />{/if}
         {/each}
         {#if media.attachments.length}<MessageAttachments attachments={media.attachments} />{/if}
         {#if media.stickers.length}<MessageStickers stickers={media.stickers} />{/if}

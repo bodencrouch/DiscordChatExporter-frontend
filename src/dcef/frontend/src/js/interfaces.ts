@@ -155,17 +155,20 @@ export interface PollResultsAnswerCount {
 }
 
 export interface Poll {
+	allow_multiselect?: boolean;
 	question?: {
 		text?: string;
 	};
 	answers?: PollAnswer[];
 	results?: {
+		is_finalized?: boolean;
 		total_votes?: number;
 		answer_counts?: PollResultsAnswerCount[];
 	};
 }
 
 export interface ForwardedMessage {
+	poll?: Poll | null;
 	timestamp?: string | null;
 	timestampEdited?: string | null;
 	content: string;
