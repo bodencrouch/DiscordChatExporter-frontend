@@ -2,7 +2,7 @@
     import UnreadBar from './UnreadBar.svelte'
     import UnreadDivider from './UnreadDivider.svelte'
     import HistoryBar from './HistoryBar.svelte'
-    import Forum from './Forum.svelte'
+    import ThreadList from './ThreadList.svelte'
     import { archive } from '../js/stores/archive.svelte'
     import { isDateDifferent } from "../js/helpers";
     import { fetchMessages } from "../js/stores/api";
@@ -59,7 +59,7 @@
                 <button onclick={() => archive.panel = 'switch'}>Browse channels and servers</button>
             </div>
         {:else if guildState.channel?.type === 'GuildForum'}
-            {#key apiChannelId}<Forum forum={guildState.channel} posts={guildState.channel.threads} />{/key}
+            {#key apiChannelId}<ThreadList parent={guildState.channel} posts={guildState.channel.threads} forum />{/key}
         {:else if apiChannelId}
 
             {#key guildState.channelMessageRevision}

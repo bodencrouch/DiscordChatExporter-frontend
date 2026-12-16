@@ -13,7 +13,7 @@ export async function searchArchive(prompt: string) {
     const guild = getGuildState()
     const search = getSearchState()
     archive.members = false
-    if (archive.panel === 'inbox') archive.panel = ''
+    if (archive.panel === 'inbox' || archive.panel === 'threads') archive.panel = ''
     const layout = getLayoutState()
     layout.hideChannelPinned()
     layout.hideThreadPinned()

@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount } from 'svelte'
-    import { archive, openSharedItems, removeBookmark } from '../js/stores/archive.svelte'
+    import { archive, openSharedItems, openThreads, removeBookmark } from '../js/stores/archive.svelte'
     import { getGuildState } from '../js/stores/guildState.svelte'
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
     import { getSearchState } from './search/searchState.svelte'
@@ -9,13 +9,13 @@
     const guild = getGuildState()
     const search = getSearchState()
     let dialog: HTMLDialogElement
-    let input: HTMLInputElement
+    let input = $state<HTMLInputElement>()
     let query = $state('')
     let active = $state(0)
-    let list: HTMLDivElement
+    let list = $state<HTMLDivElement>()
     function resetSelection() {
         active = 0
-        list.scrollTop = 0
+        if (list) list.scrollTop = 0
     }
     let title = $derived(archive.panel === 'saved' ? 'Saved messages' :
         guild.channel?.name || 'Channel details')
@@ -25,15 +25,6 @@
         if (archive.panel === 'saved') {
             for (const mark of archive.bookmarks) {
                 items.push({...mark, name: mark.author, detail: '#' + mark.name + ' · ' + new Date(mark.time).toLocaleString()})
-            }
-        } else {
-            for (const category of guild.categories) {
-                for (const channel of category.channels) {
-                    if (guild.channelId !== channel._id) continue
-                    for (const thread of channel.threads) {
-                        items.push({guild: guild.guildId, channel: thread._id, name: thread.name, detail: 'Thread in #' + channel.name})
-                    }
-                }
             }
         }
         const term = query.trim().toLowerCase().replace(/^#/, '')
@@ -83,26 +74,29 @@
                     <button onclick={() => filterChannel('has:' + kind)}>{kind}</button>
                 {/each}
             </div>
-            <strong>Threads and posts</strong>
+            {#if guild.channel?.threads.length}
+                <button class="browse-threads" onclick={event => openThreads(event.currentTarget)}>Browse threads and posts</button>
+            {/if}
+        {:else}
+            <input bind:this={input} bind:value={query} oninput={resetSelection} onkeydown={navigate}
+                aria-label="Filter destinations" placeholder="Filter…" />
+            <div class="list" bind:this={list}>
+                {#each rows as item, i}
+                    <div class="row" class:active={active === i}>
+                        <button class="destination" onclick={() => jump(item)}>
+                            <b>{item.id ? '↗' : item.channel ? '#' : '●'}</b>
+                            <span>{item.name}<small>{item.detail}</small></span>
+                        </button>
+                        {#if item.id}
+                            <button class="remove" aria-label="Remove bookmark" onclick={() => { removeBookmark(item.id!); active = 0 }}><ArchiveIcon name="close" /></button>
+                        {/if}
+                    </div>
+                {:else}
+                    <p>{archive.panel === 'saved' && !archive.bookmarks.length ? 'Use the bookmark on a message to save its location here.' : 'No matches'}</p>
+                {/each}
+            </div>
+            <footer>Saved in this browser only</footer>
         {/if}
-        <input bind:this={input} bind:value={query} oninput={resetSelection} onkeydown={navigate}
-            aria-label="Filter destinations" placeholder="Filter…" />
-        <div class="list" bind:this={list}>
-            {#each rows as item, i}
-                <div class="row" class:active={active === i}>
-                    <button class="destination" onclick={() => jump(item)}>
-                        <b>{item.id ? '↗' : item.channel ? '#' : '●'}</b>
-                        <span>{item.name}<small>{item.detail}</small></span>
-                    </button>
-                    {#if item.id}
-                        <button class="remove" aria-label="Remove bookmark" onclick={() => { removeBookmark(item.id!); active = 0 }}><ArchiveIcon name="close" /></button>
-                    {/if}
-                </div>
-            {:else}
-                <p>{archive.panel === 'saved' && !archive.bookmarks.length ? 'Use the bookmark on a message to save its location here.' : 'No matches'}</p>
-            {/each}
-        </div>
-        <footer>{archive.panel === 'saved' ? 'Saved in this browser only' : '↑ ↓ to navigate · Enter to open · Esc to close'}</footer>
     </section>
 </dialog>
 
@@ -126,6 +120,7 @@
     .remove { padding: 10px; }
     .remove:hover { color: #ff8187; }
     p { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22dvh; overflow: auto; }
+    .browse-threads { padding: 8px 10px; background: var(--hover); border-radius: 6px; }
     .filters { flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
     .filters button { padding: 6px 10px; border-radius: 6px; background: #363640; text-transform: capitalize; font-size: 14px; }
 </style>

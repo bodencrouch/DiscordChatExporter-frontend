@@ -20,12 +20,21 @@
     }
     type Card = { post: Channel; author: string; content: string; image: string; lastActivity?: string }
 
-    let { forum, posts }: { forum: Channel; posts: Channel[] } = $props()
+    let { parent, posts, forum = false, onOpen }: {
+        parent: Channel
+        posts: Channel[]
+        forum?: boolean
+        onOpen?: (post: Channel) => void
+    } = $props()
+    const itemName = $derived(forum ? 'posts' : 'threads')
+    let searchInput: HTMLInputElement
+    let postList: HTMLDivElement
     const guild = getGuildState()
     const layout = getLayoutState()
     let filter = $state('')
     let sort = $state<Sort>('activity')
-    let grid = $state(localStorage.getItem('dcef.forumLayout') === 'gallery')
+    let gallery = $state(localStorage.getItem('dcef.forumLayout') === 'gallery')
+    const grid = $derived(forum && gallery)
     let previews = $state<Preview[]>([])
     let next = $state<number | null>(null)
     let loading = $state(true)
@@ -60,9 +69,9 @@
         return (template.content.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 300)
     }
 
-    function setLayout(gallery: boolean) {
-        grid = gallery
-        localStorage.setItem('dcef.forumLayout', grid ? 'gallery' : 'list')
+    function setLayout(useGallery: boolean) {
+        gallery = useGallery
+        localStorage.setItem('dcef.forumLayout', gallery ? 'gallery' : 'list')
     }
 
     async function load(query: string, sortBy: Sort, offset = 0) {
@@ -73,11 +82,12 @@
         failed = false
         try {
             const params = new URLSearchParams({
-                guild_id: forum.guildId, forum_id: forum._id, sort: sortBy, query,
-                offset: String(offset)
+                guild_id: parent.guildId, sort: sortBy, query, offset: String(offset)
             })
-            const response = await fetch('/api/guild/forum/posts?' + params, {signal: controller.signal})
-            if (!response.ok) throw new Error('Forum posts unavailable')
+            params.set(forum ? 'forum_id' : 'channel_id', parent._id)
+            const endpoint = forum ? '/api/guild/forum/posts?' : '/api/guild/threads?'
+            const response = await fetch(endpoint + params, {signal: controller.signal})
+            if (!response.ok) throw new Error('Archived threads unavailable')
             const page = await response.json()
             if (!Array.isArray(page.posts)) throw new Error('Invalid forum response')
             if (controller.signal.aborted) return
@@ -106,35 +116,55 @@
         }
     })
 
-    async function openPost(id: string) {
-        await guild.changeThreadId(id, archive.unread[id]?.message ?? null)
+    async function openPost(post: Channel) {
+        if (onOpen) return onOpen(post)
+        await guild.changeThreadId(post._id, archive.unread[post._id]?.message ?? null)
         layout.hideSidePanel()
         await guild.pushState()
     }
+
+    function navigate(event: KeyboardEvent) {
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+            (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+        const target = event.target
+        if (!(target instanceof HTMLElement) || (target !== searchInput && !target.matches('button.post'))) return
+        const rows = [...postList.querySelectorAll<HTMLButtonElement>('button.post')]
+        const index = rows.findIndex(button => button === target)
+        const next = target === searchInput
+            ? rows[event.key === 'ArrowUp' ? rows.length - 1 : 0]
+            : event.key === 'ArrowUp' && index === 0 ? searchInput : rows[index + (event.key === 'ArrowUp' ? -1 : 1)]
+        if (next) {
+            event.preventDefault()
+            next.focus()
+        }
+    }
 </script>
 
-<section aria-label="Forum posts">
+<section aria-label={forum ? 'Forum posts' : 'Threads'} class:compact={!forum}>
     <div class="toolbar">
-        <input type="search" placeholder="Search posts" aria-label="Search posts" maxlength="120" bind:value={filter} />
-        <select aria-label="Sort posts" bind:value={sort}>
+        <input type="search" placeholder="Search {itemName}" aria-label="Search {itemName}" maxlength="120"
+            bind:this={searchInput} bind:value={filter} onkeydown={navigate} />
+        <select aria-label="Sort {itemName}" bind:value={sort}>
             <option value="activity">Recent activity</option>
             <option value="newest">Newest first</option>
             <option value="messages">Most messages</option>
         </select>
-        <div class="layout" role="group" aria-label="Post layout">
-            <button type="button" aria-pressed={!grid} onclick={() => setLayout(false)}>List</button>
-            <button type="button" aria-pressed={grid} onclick={() => setLayout(true)}>Gallery</button>
-        </div>
+        {#if forum}
+            <div class="layout" role="group" aria-label="Post layout">
+                <button type="button" aria-pressed={!grid} onclick={() => setLayout(false)}>List</button>
+                <button type="button" aria-pressed={grid} onclick={() => setLayout(true)}>Gallery</button>
+            </div>
+        {/if}
     </div>
 
-    <div class="posts" class:grid aria-busy={loading}>
+    <div class="posts" bind:this={postList} class:grid aria-busy={loading}>
         {#each cards as { post, author, content, image, lastActivity } (post._id)}
             <button type="button" data-context data-keyboard-item
-                oncontextmenu={(event) => channelMenu(event, post, true)}
+                oncontextmenu={(event) => channelMenu(event, post, true)} onkeydown={navigate}
                 class="post" class:unread={!!archive.unread[post._id]}
                 aria-describedby={archive.unread[post._id] ? 'archive-unread-status' : undefined}
                 class:selected={guild.threadId === post._id}
-                onclick={() => openPost(post._id)}>
+                onclick={() => openPost(post)}>
                 {#if image}
                     <img class="thumbnail" src={image} alt="" loading="lazy" decoding="async"
                         onerror={(event) => { if (event.currentTarget instanceof HTMLImageElement) event.currentTarget.hidden = true }} />
@@ -154,19 +184,20 @@
     </div>
 
     {#if loading}
-        <p role="status">Loading posts…</p>
+        <p role="status">Loading {itemName}…</p>
     {:else if failed}
-        <button class="load" type="button" onclick={() => load(filter.trim(), sort, next ?? 0)}>Could not load post previews. Retry</button>
+        <button class="load" type="button" onclick={() => load(filter.trim(), sort, next ?? 0)}>Could not load {forum ? 'post' : 'thread'} previews. Retry</button>
     {:else if !cards.length}
-        <p>{filter.trim() ? 'No matching posts' : 'No posts in this archive'}</p>
+        <p>{filter.trim() ? 'No matching ' + itemName : 'No ' + itemName + ' in this archive'}</p>
     {/if}
     {#if !loading && !failed && next !== null}
-        <button class="load" type="button" onclick={() => load(filter.trim(), sort, next!)}>Load more posts</button>
+        <button class="load" type="button" onclick={() => load(filter.trim(), sort, next!)}>Load more {itemName}</button>
     {/if}
 </section>
 
 <style>
     section { padding: 14px; overflow: auto; height: 100%; box-sizing: border-box; }
+    section.compact { height: auto; max-height: min(640px, 70dvh); padding-top: 0; }
     .toolbar { display: flex; gap: 8px; margin-bottom: 14px; align-items: center; flex-wrap: wrap; }
     input, select, .layout { background: var(--rail); border-radius: 7px; }
     input { flex: 1; min-width: 115px; padding: 9px 10px; }

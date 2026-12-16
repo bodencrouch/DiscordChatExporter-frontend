@@ -26,25 +26,46 @@ async def get_channels(guild_id: str):
 	return list(cursor)
 
 
+ThreadSort = Literal["activity", "newest", "messages"]
+
+
 @router.get("/guild/forum/posts")
 def get_forum_posts(
 	guild_id: str = Query(pattern=r"^\d{1,24}$"),
 	forum_id: str = Query(pattern=r"^\d{1,24}$"),
-	sort: Literal["activity", "newest", "messages"] = "activity",
+	sort: ThreadSort = "activity",
 	query: str = Query(default="", max_length=120),
 	offset: int = Query(default=0, ge=0),
 	limit: int = Query(default=20, ge=1, le=40),
 ):
 	"""Return an ordered page of forum posts with previews from archived messages."""
-	forum_id = pad_id(forum_id)
+	return get_thread_page(guild_id, forum_id, {"$in": FORUM_TYPES}, sort, query, offset, limit)
+
+
+@router.get("/guild/threads")
+def get_threads(
+	guild_id: str = Query(pattern=r"^\d{1,24}$"),
+	channel_id: str = Query(pattern=r"^\d{1,24}$"),
+	sort: ThreadSort = "activity",
+	query: str = Query(default="", max_length=120),
+	offset: int = Query(default=0, ge=0),
+	limit: int = Query(default=20, ge=1, le=40),
+):
+	"""Return archived threads in a channel with their first visible message."""
+	parent_types = {"$nin": [*THREAD_TYPES, *CATEGORY_TYPES]}
+	return get_thread_page(guild_id, channel_id, parent_types, sort, query, offset, limit)
+
+
+def get_thread_page(guild_id, parent_id, parent_types, sort, query, offset, limit):
+	parent_id = pad_id(parent_id)
 	channels = Database.get_guild_collection(guild_id, "channels")
-	if not channels.find_one({"_id": forum_id, "type": {"$in": FORUM_TYPES}}, {"_id": 1}):
-		raise HTTPException(status_code=404, detail="Forum not found")
+	if not channels.find_one({"_id": parent_id, "type": parent_types}, {"_id": 1}):
+		raise HTTPException(status_code=404, detail="Parent channel not found")
 
 	messages = Database.get_guild_collection(guild_id, "messages")
 	visible = {"author._id": {"$nin": Database.get_denylisted_user_ids()}}
 	criteria = {
-		"categoryId": forum_id,
+		"categoryId": parent_id,
 		"type": {"$in": THREAD_TYPES},
 	}
 	if query.strip():

@@ -52,7 +52,7 @@ function readUnread(): Record<string, UnreadMarker> {
 }
 
 export const archive = $state({
-    panel: '' as '' | 'switch' | 'saved' | 'details' | 'shortcuts' | 'shared' | 'inbox',
+    panel: '' as '' | 'switch' | 'saved' | 'details' | 'threads' | 'shortcuts' | 'shared' | 'inbox',
     choosingUser: false,
     reopenInbox: false,
     inboxTab: 'unreads' as 'unreads' | 'mentions',
@@ -144,6 +144,20 @@ export function markGuildRead(id: string) {
 export function openSharedItems(channel: { guildId: string | null; _id: string; name: string }) {
     archive.sharedChannel = { guild: channel.guildId, id: channel._id, name: channel.name }
     archive.panel = 'shared'
+}
+
+let threadsOpener: HTMLElement | null = null
+
+export function openThreads(opener: HTMLElement) {
+    threadsOpener = opener
+    archive.panel = 'threads'
+}
+
+export function restoreThreadsFocus() {
+    const target = threadsOpener?.isConnected ? threadsOpener :
+        document.querySelector<HTMLElement>('.header-main .channel-name .name')
+    target?.focus({ preventScroll: true })
+    threadsOpener = null
 }
 
 let inboxOpener: HTMLElement | null = null
