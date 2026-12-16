@@ -13,6 +13,10 @@ export function archiveMessageLink(message: Pick<Message, 'guildId' | 'channelId
     return archiveLink(message.guildId, message.channelId, message._id)
 }
 
+export function referencedArchiveMessage(message: Pick<Message, 'reference' | 'referencedMessage'>) {
+    return message.reference?.message === undefined ? message.referencedMessage : message.reference.message
+}
+
 export function originalDiscordChannelLink(guildId: string | null, channelId: string) {
     const channel = channelId?.replace(/^0+/, '')
     const guild = guildId?.replace(/^0+/, '')

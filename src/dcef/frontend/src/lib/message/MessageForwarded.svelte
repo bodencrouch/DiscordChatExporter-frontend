@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { Message } from "../../js/interfaces"
-    import { archiveMessageLink } from "../../js/helpers"
+    import { archiveMessageLink, originalDiscordMessageLink, referencedArchiveMessage } from "../../js/helpers"
     import { renderTimestamp } from "../../js/time"
     import MessageMarkdown from "./MessageMarkdown.svelte"
     import MessageAttachments from "./MessageAttachments.svelte"
@@ -12,14 +12,15 @@
     let { message, messageState }: { message: Message, messageState: unknown } = $props()
     let forward = $derived(message.forwardedMessage)
     let poll = $derived(forward ? buildPoll(forward) : null)
-    let reference = $derived(message.reference)
+    let reference = $derived(referencedArchiveMessage(message))
     const snapshotMedia = () => ({
         attachments: forward?.attachments?.filter(asset => asset?._id) ?? [],
         stickers: forward?.stickers?.filter(sticker => sticker?.source) ?? [],
         embeds: forward?.embeds ?? []
     })
     let media = $derived(snapshotMedia())
-    let source = $derived(reference?.message ? archiveMessageLink(reference.message) : null)
+    let source = $derived(reference?._id && reference.channelId ? archiveMessageLink(reference) : null)
+    let originalLink = $derived(reference ? originalDiscordMessageLink(reference) ?? undefined : undefined)
 </script>
 
 <figure data-forwarded aria-label="Forwarded message">
@@ -35,7 +36,7 @@
         {#if forward.timestamp || source}
             <footer>
                 {#if source}
-                    <a href={source}>View original message</a>
+                    <a href={source} data-original-discord-link={originalLink}>View original message</a>
                 {/if}
                 {#if forward.timestamp}<time datetime={forward.timestamp}>{renderTimestamp(forward.timestamp)}</time>{/if}
             </footer>
@@ -43,7 +44,7 @@
     {:else}
         <p>This export has no forwarded content.</p>
         {#if source}
-            <a href={source}>View original message</a>
+            <a href={source} data-original-discord-link={originalLink}>View original message</a>
         {/if}
     {/if}
 </figure>

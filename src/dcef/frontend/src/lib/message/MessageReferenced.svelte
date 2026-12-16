@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { archiveMessageLink, checkUrl } from "../../js/helpers";
+    import { archiveMessageLink, checkUrl, originalDiscordMessageLink, referencedArchiveMessage } from "../../js/helpers";
     import type { Message } from "../../js/interfaces";
     import { getViewUserState } from "../viewuser/viewUserState.svelte";
     import MessageAuthorName from "./MessageAuthorName.svelte";
@@ -9,8 +9,10 @@
 
     let { message }: { message: Message } = $props();
     const viewUserState = getViewUserState();
-    let original = $derived(message.reference?.message ?? message.referencedMessage);
+    let original = $derived(referencedArchiveMessage(message));
     let preview = $derived(original?.content?.[0]?.content ?? "");
+    let location = $derived(original?.channelName && original.channelId !== message.channelId
+        ? (original.guildId && !/^0+$/.test(original.guildId) ? '#' : '') + original.channelName : '');
 
 </script>
 
@@ -20,29 +22,32 @@
         {#if original.author}
             {@const author = original.author}
             {@const avatar = checkUrl(author.avatar)}
-            {#if avatar}<img class="referenced-avatar" src={avatar} alt="" />{/if}
-            <MessageAuthorName {author} on:click={() => viewUserState.setUser(author)} />
+            <span class="referenced-user">
+                <MessageAuthorName {author} avatar={avatar.startsWith('/input/') || avatar.startsWith(window.location.origin + '/') ? avatar : undefined}
+                    on:click={() => viewUserState.setUser(author)} />
+            </span>
         {/if}
-        <div class="referenced-content">
-            <div class="referenced-excerpt" inert>
-                {#if preview}
+        <a class="referenced-content jump-to-original" href={archiveMessageLink(original)}
+            data-original-discord-link={originalDiscordMessageLink(original) ?? undefined}
+            aria-label={`Jump to original message${original.author ? ' from ' + (original.author.nickname || original.author.name) : ''}${location ? ' in ' + location : ''}`}>
+            {#if location}<span class="referenced-location">{location}</span>{/if}
+            <span class="referenced-excerpt">
+                {#if preview.trim()}
                     <MessageMarkdown content={preview} emotes={original.emotes ?? []} mentions={original.mentions ?? []}
-                        roles={original.roles ?? []} channels={original.channels ?? []} />
+                        roles={original.roles ?? []} channels={original.channels ?? []} plainPreview />
                 {:else if original.attachments?.length}
                     <span class="attachment-preview"><Icon name="reply/attachment" width={15} /> Attachment</span>
                 {:else if original.stickers?.length}
-                    <span>Sticker</span>
+                    Sticker
                 {:else if original.forwardedMessage}
-                    <span>Forwarded message</span>
+                    Forwarded message
                 {:else if original.embeds?.some(embed => embed.title)}
-                    <span>{original.embeds.find(embed => embed.title)?.title}</span>
+                    {original.embeds.find(embed => embed.title)?.title}
                 {:else}
-                    <span>Original message</span>
+                    Original message
                 {/if}
-            </div>
-            <a class="jump-to-original" href={archiveMessageLink(original)}
-                aria-label={original.author ? `Jump to original message from ${original.author.nickname || original.author.name}` : "Jump to original message"}></a>
-        </div>
+            </span>
+        </a>
     </div>
 {:else if message.reference?.messageId || ["Reply", "ThreadStarterMessage"].includes(messageKind(message.type))}
     <div class="referenced">
@@ -85,25 +90,34 @@
         place-items: center;
     }
 
-    .referenced-content {
-        position: relative;
+    .referenced-user {
+        display: flex;
+        align-items: center;
+        max-width: 33%;
         min-width: 0;
-        color: #b5b6b8;
+    }
+
+    .referenced-user :global(.username) {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .referenced-content, .referenced-location, .referenced-excerpt {
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
     }
 
-    .referenced-excerpt {
-        max-height: 1.4em;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
+    .referenced-content { color: #b5b6b8; }
+    .referenced-location { max-width: 40%; color: #a8c2ff; }
 
     .jump-to-original {
-        position: absolute;
-        inset: 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
         border-radius: 3px;
+        text-decoration: none;
     }
 
     .jump-to-original:hover {
@@ -120,9 +134,7 @@
         align-items: center;
     }
 
-    .referenced-excerpt :global(.message-emoji),
-    .referenced-excerpt :global(.twemoji) {
-        width: 13px;
-        height: 13px;
+    @media (max-width: 500px) {
+        .referenced-arrow { width: 19px; margin-left: 8px; }
     }
 </style>
