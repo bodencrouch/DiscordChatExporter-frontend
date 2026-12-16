@@ -1,20 +1,26 @@
-import { archiveLink } from '../../js/helpers'
+import { archiveLink, originalDiscordChannelLink } from '../../js/helpers'
 import type { Channel } from '../../js/interfaces'
-import { copyItem, showMenu } from '../../js/stores/menuStore'
+import { archive, toggleFavorite } from '../../js/stores/archive.svelte'
+import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { searchArchive } from '../message/messageRightClick'
 
-export function channelMenu(e: MouseEvent, channel: Channel, thread = false) {
+export function channelMenu(e: MouseEvent, channel: Channel, thread = false, afterRemove?: () => void) {
     const kind = thread ? 'Thread' : 'Channel'
-    if (channel._id === '0') {
-        showMenu(e, [copyItem('Copy Channel Name', channel.name)])
+    if (!/^\d+$/.test(channel._id) || /^0+$/.test(channel._id)) {
+        showMenu(e, [copyItem('Copy ' + kind + ' Name', channel.name)])
         return
     }
     const id = BigInt(channel._id).toString()
-    const url = archiveLink(channel.guildId, channel._id)
-    showMenu(e, [
+    const original = originalDiscordChannelLink(channel.guildId, channel._id)
+    const favorite = archive.favorites.includes(channel._id)
+    const items: MenuItem[] = [
         {name: 'Search in ' + kind, icon: 'search', action: () => searchArchive('in_id:' + id)},
-        copyItem('Copy ' + kind + ' Link', url, true),
-        copyItem('Copy ' + kind + ' Name', channel.name),
-        copyItem('Copy ' + kind + ' ID', id, true)
-    ])
+        {name: favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: 'saved', action: () => {
+            if (toggleFavorite(channel._id) && favorite) afterRemove?.()
+        }},
+        copyItem('Copy ' + kind + ' Link', archiveLink(channel.guildId, channel._id), true)
+    ]
+    if (original) items.push(copyItem('Copy Original Discord Link', original))
+    items.push(copyItem('Copy ' + kind + ' Name', channel.name), copyItem('Copy ' + kind + ' ID', id, true))
+    showMenu(e, items)
 }

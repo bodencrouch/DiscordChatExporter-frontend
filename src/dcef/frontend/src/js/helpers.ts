@@ -13,14 +13,17 @@ export function archiveMessageLink(message: Pick<Message, 'guildId' | 'channelId
     return archiveLink(message.guildId, message.channelId, message._id)
 }
 
+export function originalDiscordChannelLink(guildId: string | null, channelId: string) {
+    const channel = channelId?.replace(/^0+/, '')
+    const guild = guildId?.replace(/^0+/, '')
+    if (!channel || !/^\d+$/.test(channel) || (guild && !/^\d+$/.test(guild))) return null
+    return `https://discord.com/channels/${guild || '@me'}/${channel}`
+}
+
 export function originalDiscordMessageLink(message: Pick<Message, 'guildId' | 'channelId' | '_id'>) {
-    const channel = message.channelId?.replace(/^0+/, '')
+    const channel = originalDiscordChannelLink(message.guildId, message.channelId)
     const id = message._id?.replace(/^0+/, '')
-    const guild = message.guildId?.replace(/^0+/, '')
-    if (!channel || !id || !/^\d+$/.test(channel) || !/^\d+$/.test(id) || (guild && !/^\d+$/.test(guild))) {
-        return null
-    }
-    return `https://discord.com/channels/${guild || '@me'}/${channel}/${id}`
+    return channel && id && /^\d+$/.test(id) ? `${channel}/${id}` : null
 }
 
 const discordConversation = /^(?:https:\/\/)?(?:canary\.|ptb\.)?discord(?:app)?\.com\/channels\/(@me|\d{17,24})\/(\d{17,24})(?:\/(\d{17,24}))?(?![\d/])(?:[?#][^\s<>()]*)?$/i

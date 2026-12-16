@@ -22,10 +22,24 @@ function read(): Bookmark[] {
     }
 }
 
+const favoritesKey = 'dcef.favorites.v1'
+
+function readFavorites(): string[] {
+    try {
+        const ids: unknown = JSON.parse(localStorage.getItem(favoritesKey) || '[]')
+        return Array.isArray(ids)
+            ? Array.from(new Set(ids.filter((id): id is string => typeof id === 'string' && /^\d+$/.test(id) && !/^0+$/.test(id))))
+            : []
+    } catch {
+        return []
+    }
+}
+
 export const archive = $state({
     panel: '' as '' | 'switch' | 'saved' | 'details' | 'shortcuts',
     members: false,
     bookmarks: read(),
+    favorites: readFavorites(),
     notice: ''
 })
 
@@ -59,4 +73,18 @@ export function toggleBookmark(message: Message) {
         author: message.author?.nickname || message.author?.name || 'System',
         time: message.timestamp
     }, ...archive.bookmarks])
+}
+
+export function toggleFavorite(id: string) {
+    const wasFavorite = archive.favorites.includes(id)
+    const next = wasFavorite ? archive.favorites.filter(item => item !== id) : [id, ...archive.favorites]
+    try {
+        localStorage.setItem(favoritesKey, JSON.stringify(next))
+        archive.favorites = next
+        notify(wasFavorite ? 'Removed from Favorites' : 'Added to Favorites on this device')
+        return true
+    } catch {
+        notify('Could not update Favorites in browser storage')
+        return false
+    }
 }
