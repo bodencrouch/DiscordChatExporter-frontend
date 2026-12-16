@@ -110,7 +110,7 @@
     header div { min-width: 0; }
     strong, small { display: block; }
     strong { overflow-wrap: anywhere; font-size: 14px; }
-    small, p { color: #b5bac1; font-size: 13px; }
+    small, p { color: var(--muted); font-size: 13px; }
     p { margin: 0; padding: 8px 9px; }
     pre {
         margin: 0;

@@ -12,7 +12,7 @@
 </button>
 
 <style>
-    .inbox-button { display: grid; place-items: center; color: #b5bac1; padding: 4px; position: relative; cursor: pointer; border-radius: 5px; flex: none; }
-    .inbox-button:hover { background: var(--hover); color: white; }
+    .inbox-button { display: grid; place-items: center; color: var(--muted); padding: 4px; position: relative; cursor: pointer; border-radius: 5px; flex: none; }
+    .inbox-button:hover { background: var(--hover); color: var(--text); }
     span { position: absolute; top: 2px; right: 1px; width: 7px; height: 7px; border-radius: 50%; background: #f0f0f7; }
 </style>

@@ -66,7 +66,7 @@
         width: min(580px, calc(100% - 24px));
         max-height: calc(100dvh - 24px);
         padding: 0;
-        color: #f2f3f5;
+        color: var(--text);
         background: var(--chat);
         border: 1px solid var(--edge);
         border-radius: 12px;
@@ -75,7 +75,7 @@
     header { display: flex; justify-content: space-between; align-items: start; gap: 8px; padding: 14px; }
     h2, p { margin: 0; overflow-wrap: anywhere; }
     h2 { font-size: 19px; }
-    p { color: #b5bac1; font-size: 13px; }
+    p { color: var(--muted); font-size: 13px; }
     button { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 5px; cursor: pointer; }
     button:hover { background: var(--hover); }
 </style>

@@ -36,14 +36,14 @@
 		font-size: 14px;
 		line-height: 18px;
 		font-weight: 400;
-		color: #F2F3F5;
+		color: var(--text);
 	}
 
 	.user-switcher .user-switcher-name2 {
 		font-size: 12px;
 		line-height: 16px;
 		font-weight: 400;
-		color: #B5BAC1;
+		color: var(--muted);
 	}
 
     .user-switcher .user-switcher-name1,

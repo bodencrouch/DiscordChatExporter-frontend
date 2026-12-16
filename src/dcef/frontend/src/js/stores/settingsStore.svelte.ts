@@ -24,7 +24,7 @@ export const timestampFormat = derived([dateFormat, timeFormat, locale], ([dateF
 });
 
 export const developerMode = writable(false);
-export const theme = writable("dark");
+export const theme = writable<"dark" | "midnight" | "light" | "system">("dark");
 export const online = writable(false);
 export const gifs = writable(true);
 export const channelScrollPosition = writable("bottom");
@@ -64,7 +64,7 @@ withLocalStorage(locale, "locale", "string");
 withLocalStorage(dateFormat, "dateFormat2", "string");
 withLocalStorage(timeFormat, "timeFormat2", "string");
 withLocalStorage(developerMode, "developerMode", "bool");
-withLocalStorage(theme, "theme", "string", value => value === "midnight" ? value : "dark");
+withLocalStorage(theme, "theme", "string", value => ["midnight", "light", "system"].includes(value) ? value : "dark");
 withLocalStorage(online, "online", "bool");
 withLocalStorage(channelScrollPosition, "channelScrollPosition", "string");
 withLocalStorage(hideSpoilers, "hideSpoilers", "bool");

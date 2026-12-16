@@ -81,8 +81,8 @@
     .channel-row { display: flex; margin: 1px 8px; border-radius: 7px; }
     .channel-row.drop-before { box-shadow: inset 0 2px #8da0ff; }
     .channel-row.drop-after { box-shadow: inset 0 -2px #8da0ff; }
-    .thread-toggle { display: grid; place-items: center; width: 26px; cursor: pointer; color: #aaacb5; border-radius: 5px; }
-    .thread-toggle:hover { background: var(--hover); color: white; }
+    .thread-toggle { display: grid; place-items: center; width: 26px; cursor: pointer; color: var(--muted); border-radius: 5px; }
+    .thread-toggle:hover { background: var(--hover); color: var(--text); }
     .thread-toggle.collapsed :global(svg) { transform: rotate(-90deg); }
 	.channel {
         position: relative;
@@ -95,7 +95,7 @@
         min-width: 0;
         text-align: left;
         gap: 5px;
-        color: #aaacb5;
+        color: var(--muted);
         cursor: pointer;
         font-weight: 500;
 	}
@@ -103,13 +103,13 @@
 	.channel:hover,
 	.channel.selected {
 		background-color: var(--hover);
-		color: white;
+		color: var(--text);
 	}
 
 	.channel-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .channel.unread { color: #f2f3f5; font-weight: 650; }
-    .channel.unread::before { content: ''; position: absolute; left: -8px; width: 4px; height: 8px; border-radius: 0 4px 4px 0; background: #f2f3f5; }
-    .channel.selected { background: #393940; }
+    .channel.unread { color: var(--text); font-weight: 650; }
+    .channel.unread::before { content: ''; position: absolute; left: -8px; width: 4px; height: 8px; border-radius: 0 4px 4px 0; background: var(--text); }
+    .channel.selected { background: var(--surface-selected); }
     .initial { display: grid; place-items: center; border-radius: 50%; width: 27px; height: 27px; background: #535a97; color: white; font-size: 13px; }
     .channel-icon {
         flex: none;

@@ -57,8 +57,8 @@
         width: 33px;
         height: 12px;
         margin: 10px 0 0 16px;
-        border-left: 2px solid #4e5058;
-        border-top: 2px solid #4e5058;
+        border-left: 2px solid var(--edge-strong);
+        border-top: 2px solid var(--edge-strong);
         border-radius: 8px 0 0 0;
     }
 
@@ -82,7 +82,7 @@
         padding: 0 4px;
         overflow: hidden;
         border-radius: 4px;
-        background: #343451;
+        background: var(--mention-background);
         color: #b8bfff;
         white-space: nowrap;
         text-overflow: ellipsis;

@@ -138,12 +138,12 @@
     .message-content {
         font-size: 16px;
         font-weight: 400;
-        color: #dcdee1;
+        color: var(--text-normal);
     }
 
     .blocker-message {
         border-radius: 8px;
-        background-color: #2B2D31;
+        background-color: var(--surface-raised);
         padding: 15px;
         margin-top: 4px;
     }

@@ -137,7 +137,7 @@
         background-color: var(--chat);
 
         .icon-back {
-            filter: invert(1) grayscale(1);
+            color: var(--text);
         }
 
         .searchinput {
@@ -146,13 +146,13 @@
     }
 
     .icon {
-        color: #b5bac1;
+        color: var(--muted);
         cursor: pointer;
         &:hover {
-            color: #dbdee1;
+            color: var(--text-normal);
         }
         &.active {
-            color: white;
+            color: var(--text);
         }
     }
 
@@ -160,10 +160,10 @@
 
     .hamburger-icon {
         cursor: pointer;
-        color: #b5bac1;
+        color: var(--muted);
         margin-right: 10px;
         &:hover {
-            color: #dbdee1;
+            color: var(--text-normal);
         }
     }
 
@@ -172,10 +172,10 @@
     }
     .name, .topic { cursor: pointer; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
     .name { flex-shrink: 0; max-width: 100%; }
-    .topic { border-left: 1px solid var(--edge); padding-left: 12px; color: #b0b2bb; font-weight: 400; font-size: 14px; }
+    .topic { border-left: 1px solid var(--edge); padding-left: 12px; color: var(--muted); font-weight: 400; font-size: 14px; }
     .name:hover { text-decoration: underline; }
     .other-wrapper button, .other-wrapper :global(.inbox-button) { display: grid; place-items: center; padding: 3px; border-radius: 5px; }
-    .other-wrapper button:hover, button[aria-pressed=true] { background: var(--hover); color: white; }
+    .other-wrapper button:hover, button[aria-pressed=true] { background: var(--hover); color: var(--text); }
     .other-wrapper {
         align-items: center;
         display: flex;
@@ -221,7 +221,7 @@
         gap: 8px;
         font-size: 16px;
         font-weight: 600;
-        color: #F2F3F5;
+        color: var(--text);
         flex: 1; min-width: 0; overflow: hidden; align-items: center;
         & > :global(svg), .hamburger-icon { flex: none; }
         .name { flex-shrink: 1; }

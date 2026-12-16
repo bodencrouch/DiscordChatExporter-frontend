@@ -121,7 +121,7 @@
 
 <style>
     :global(.text-spoiler) {
-        background: #ffffff15;
+        background: var(--surface-selected);
         border-radius: 4px;
     }
     :global(.text-spoiler > button) {
@@ -146,14 +146,14 @@
         margin: 6px 0 0 0;
     }
     :global(.message-markdown a) {
-        color: #53a8f9;
+        color: var(--link);
         text-decoration: none;
     }
     :global(.message-markdown a:hover) {
         text-decoration: underline;
     }
     :global(.message-markdown code) {
-        background-color: #1E1F22;
+        background-color: var(--surface-overlay);
         font-family: 'gg mono', monospace;
         padding: 2.4px;
         border-radius: 3px;
@@ -203,8 +203,8 @@
 
     :global(.message-mention),
     :global(a.message-mention) {
-        color: #cacef9;
-        background-color: #3e446e;
+        color: var(--mention-text);
+        background-color: var(--mention-background);
         font-weight: 500;
         border-radius: 3px;
         padding: 0 2px;
@@ -221,12 +221,12 @@
 
     :global(.message-mention:hover),
     :global(a.message-mention:hover) {
-        background-color: #5462d9;
-        color: #f6f6f6;
+        background-color: var(--mention-hover);
+        color: var(--mention-text);
     }
     :global(.message-time) {
-        color: #d1d4d6;
-        background-color: #3A3C41;
+        color: var(--text-normal);
+        background-color: var(--surface-raised);
         border-radius: 3px;
         padding: 0 2px;
     }
@@ -239,8 +239,8 @@
     }
 
     :global(#search-results .message-highlight) {
-        background-color: #6A5936;
-        color: #fff;
+        background-color: var(--highlight-background);
+        color: var(--highlight-text);
         /* padding: 0px 2px; */
         /* border-radius: 4px; */
     }
@@ -254,7 +254,7 @@
     }
     :global(.message-markdown .paragraph) {
     	white-space: pre-wrap;
-        color: #DBDEE1;
+        color: var(--text-normal);
     }
 
     :global(.message-code) {

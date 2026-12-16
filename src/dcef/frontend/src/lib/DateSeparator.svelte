@@ -33,7 +33,7 @@
         }
 
         .date-separator-text {
-            color: #949BA4;
+            color: var(--subtle);
             font-size: 12px;
             font-weight: 600;
             white-space: nowrap;

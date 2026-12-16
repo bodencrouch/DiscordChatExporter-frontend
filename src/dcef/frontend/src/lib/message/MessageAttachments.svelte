@@ -122,5 +122,5 @@
 	.file-details span, .file-details small { display: block; }
 	.file-details a { color: #00a8fc; text-decoration: none; }
 	.file-details a:hover { text-decoration: underline; }
-	.file-details small { color: #b5bac1; font-size: 12px; }
+	.file-details small { color: var(--muted); font-size: 12px; }
 </style>

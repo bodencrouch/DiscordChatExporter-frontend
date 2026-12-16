@@ -89,7 +89,7 @@
 </dialog>
 
 <style>
-    dialog { width: min(510px, 94vw); max-height: calc(100dvh - 24px); box-sizing: border-box; border: 1px solid var(--edge); background: var(--chat); border-radius: 14px; padding: 0; color: #f3f3f5; box-shadow: 0 20px 64px #0008; }
+    dialog { width: min(510px, 94vw); max-height: calc(100dvh - 24px); box-sizing: border-box; border: 1px solid var(--edge); background: var(--chat); border-radius: 14px; padding: 0; color: var(--text); box-shadow: 0 20px 64px #0008; }
     dialog::backdrop { background: #060609ad; }
     section { padding: 18px; }
     header, h2, button, .parent, .filters { display: flex; align-items: center; }
@@ -99,10 +99,10 @@
     header button { padding: 5px; border-radius: 5px; }
     header button:hover, .filters button:hover { background: var(--hover); }
     button { cursor: pointer; }
-    .parent { width: fit-content; gap: 5px; margin-bottom: 12px; color: #a8c2ff; overflow-wrap: anywhere; }
-    .topic { color: #b9bbc5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 35dvh; overflow: auto; margin-bottom: 16px; }
+    .parent { width: fit-content; gap: 5px; margin-bottom: 12px; color: var(--link); overflow-wrap: anywhere; }
+    .topic { color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 35dvh; overflow: auto; margin-bottom: 16px; }
     .browse-threads { padding: 8px 10px; background: var(--hover); border-radius: 6px; }
     .filters { flex-wrap: wrap; gap: 6px; }
     .browse-threads { margin-top: 16px; }
-    .filters button { padding: 6px 10px; border-radius: 6px; background: #363640; text-transform: capitalize; font-size: 14px; }
+    .filters button { padding: 6px 10px; border-radius: 6px; background: var(--surface-selected); text-transform: capitalize; font-size: 14px; }
 </style>

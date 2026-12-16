@@ -173,7 +173,7 @@
         border: 0;
         padding: clamp(8px, 3vw, 24px);
         background: transparent;
-        color: #eeeef0;
+        color: var(--text);
         overflow: auto;
     }
 
@@ -190,9 +190,9 @@
         width: min(100%, 1100px);
         height: min(100%, 860px);
         min-height: 0;
-        border: 1px solid #393944;
+        border: 1px solid var(--edge-strong);
         border-radius: 14px;
-        background: #20212b;
+        background: var(--surface-raised);
         box-shadow: 0 18px 64px #0007;
         overflow: hidden;
     }
@@ -205,11 +205,11 @@
         padding: 8px 12px;
     }
 
-    header { justify-content: space-between; border-bottom: 1px solid #393944; }
-    footer { flex-wrap: wrap; border-top: 1px solid #393944; min-height: 43px; }
+    header { justify-content: space-between; border-bottom: 1px solid var(--edge-strong); }
+    footer { flex-wrap: wrap; border-top: 1px solid var(--edge-strong); min-height: 43px; }
     .asset-info { min-width: 0; display: grid; gap: 2px; }
     .asset-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .asset-info span, .status { color: #bfc1cc; font-size: 0.8rem; }
+    .asset-info span, .status { color: var(--text-normal); font-size: 0.8rem; }
 
     .stage { display: grid; min-height: 0; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
     .previous { grid-column: 1; grid-row: 1; }
@@ -247,7 +247,7 @@
         object-fit: contain;
     }
 
-    .missing { margin: 12px; color: #bfc1cc; }
+    .missing { margin: 12px; color: var(--text-normal); }
     .navigation, footer a, footer button {
         display: inline-grid;
         place-items: center;
@@ -262,7 +262,7 @@
     }
 
     .navigation { min-width: 44px; font-size: 28px; line-height: 1; }
-    .navigation:hover, footer a:hover, footer button:hover { background: #ffffff14; }
+    .navigation:hover, footer a:hover, footer button:hover { background: var(--hover); }
     .status { margin-inline-start: auto; }
     .status:empty { display: none; }
 

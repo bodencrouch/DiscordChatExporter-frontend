@@ -105,9 +105,9 @@
 
 <style>
     .system-message-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; }
-    .system-message-icon { justify-self: center; color: #a3a6aa; padding-top: 3px; }
+    .system-message-icon { justify-self: center; color: var(--muted); padding-top: 3px; }
     .system-message-content { min-width: 0; overflow-wrap: anywhere; }
-    .system-message-text { color: #b5bac1; }
-    a, button { color: #a8c2ff; cursor: pointer; text-decoration: none; }
+    .system-message-text { color: var(--muted); }
+    a, button { color: var(--link); cursor: pointer; text-decoration: none; }
     a:hover, button:hover { text-decoration: underline; }
 </style>

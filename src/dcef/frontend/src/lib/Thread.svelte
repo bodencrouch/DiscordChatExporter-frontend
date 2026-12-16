@@ -143,14 +143,14 @@
 </div>
 
 <style>
-    .thread-search { color: #b5bac1; padding: 4px; border-radius: 5px; display: grid; place-items: center; cursor: pointer; }
-    .thread-search:hover { background: var(--hover); color: white; }
+    .thread-search { color: var(--muted); padding: 4px; border-radius: 5px; display: grid; place-items: center; cursor: pointer; }
+    .thread-search:hover { background: var(--hover); color: var(--text); }
     .hamburger-icon {
         cursor: pointer;
-        color: #b5bac1;
+        color: var(--muted);
         margin-right: 10px;
         &:hover {
-            color: #dbdee1;
+            color: var(--text-normal);
         }
     }
 
@@ -158,12 +158,12 @@
         position: relative;
         .pin-btn {
             cursor: pointer;
-            color: #b5bac1;
+            color: var(--muted);
             &:hover {
-                color: #dbdee1;
+                color: var(--text-normal);
             }
             &.active {
-                color: white;
+                color: var(--text);
             }
         }
         .pin-messages {
@@ -207,7 +207,7 @@
         gap: 8px;
         font-size: 16px;
         font-weight: 600;
-        color: #F2F3F5;
+        color: var(--text);
         flex: 1; min-width: 0;
         button { cursor: pointer; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
     }
@@ -217,7 +217,7 @@
         place-content: center;
         flex: 1;
         padding: 12px;
-        color: #c4c5cd;
+        color: var(--text-normal);
         text-align: center;
     }
 
@@ -233,11 +233,11 @@
         background-color: var(--sidebar);
     }
     .thread::-webkit-scrollbar-corner {
-        background-color: #646464;
+        background-color: var(--scroll-thumb);
     }
 
     .thread::-webkit-resizer {
-        background-color: #666;
+        background-color: var(--scroll-thumb);
     }
     .thread::-webkit-scrollbar-track-piece {
         background-color:var(--chat);
@@ -248,7 +248,7 @@
     }
     .thread::-webkit-scrollbar-thumb {
         height: 50px;
-        background-color: #1a1b1e;
+        background-color: var(--surface-overlay);
 
         width: 5px;
         border-radius: 10px;

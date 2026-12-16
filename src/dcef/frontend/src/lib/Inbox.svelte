@@ -249,7 +249,7 @@
 </dialog>
 
 <style>
-    dialog { width: min(510px, 94vw); box-sizing: border-box; padding: 0; color: #f2f3f5; background: var(--chat); border: 1px solid var(--edge); border-radius: 12px; }
+    dialog { width: min(510px, 94vw); box-sizing: border-box; padding: 0; color: var(--text); background: var(--chat); border: 1px solid var(--edge); border-radius: 12px; }
     dialog::backdrop { background: #0b0b10b8; }
     section { display: flex; flex-direction: column; max-height: min(720px, 88dvh); }
     header, .toolbar, .filters, .actions, .source, .byline { display: flex; gap: 8px; align-items: center; }
@@ -266,10 +266,10 @@
     .list { min-height: 72px; overflow: auto; padding: 12px 14px 16px; }
     article { background: var(--sidebar); border: 1px solid var(--edge); border-radius: 8px; padding: 9px 11px; margin-bottom: 8px; }
     .source, .byline { flex-wrap: wrap; overflow-wrap: anywhere; }
-    .source span, time, .state { color: #b5bac1; font-size: 13px; }
+    .source span, time, .state { color: var(--muted); font-size: 13px; }
     .byline { margin-top: 7px; font-size: 13px; }
     .excerpt { margin: 3px 0; overflow-wrap: anywhere; }
     .actions { margin-top: 6px; flex-wrap: wrap; }
-    .actions button, .actions a { padding: 4px 6px; font-size: 13px; color: #a8c2ff; text-decoration: none; }
+    .actions button, .actions a { padding: 4px 6px; font-size: 13px; color: var(--link); text-decoration: none; }
     .state { margin: 4px 0 9px; }
 </style>

@@ -39,8 +39,8 @@
         color: #c7c8d0;
         cursor: pointer;
     }
-    .message-reaction:hover { color: #f4f4f6; background: var(--hover); }
-    .message-reaction.me { border-color: #777ce1; background: #34374f; color: #e0e1ff; }
+    .message-reaction:hover { color: var(--text); background: var(--hover); }
+    .message-reaction.me { border-color: #777ce1; background: var(--mention-background); color: var(--mention-text); }
     .message-reaction-count { font-weight: 650; font-variant-numeric: tabular-nums; }
     @media (pointer: coarse) { .message-reaction { min-height: 36px; } }
 </style>

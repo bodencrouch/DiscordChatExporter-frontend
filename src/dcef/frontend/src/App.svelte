@@ -188,9 +188,17 @@
     import ImageGallery from './lib/imagegallery/ImageGallery.svelte';
 
     onMount(() => {
+      const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+      let selectedTheme: 'dark' | 'midnight' | 'light' | 'system' = 'dark';
+      function applyTheme() {
+        const current = selectedTheme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : selectedTheme;
+        document.documentElement.setAttribute('data-theme', current);
+      }
       const unsubscribeTheme = theme.subscribe(value => {
-        document.documentElement.setAttribute('data-theme', value);
+        selectedTheme = value;
+        applyTheme();
       });
+      systemTheme.addEventListener('change', applyTheme);
 
       const unsubscribeFont = font.subscribe(value => {
         document.documentElement.setAttribute('data-font', value);
@@ -207,6 +215,7 @@
 
       return () => {
         unsubscribeTheme()
+        systemTheme.removeEventListener('change', applyTheme)
         unsubscribeFont()
         unsubscribeDisplay()
         unsubscribeSize()
@@ -281,7 +290,7 @@
   .header-main {
     grid-area: header-main;
   }
-  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); border-radius: 8px; background: #111116; padding: 10px 16px; box-shadow: 0 5px 20px #0006; z-index: 100001; pointer-events: none; }
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); border-radius: 8px; background: var(--surface-overlay); color: var(--text); border: 1px solid var(--edge); padding: 10px 16px; box-shadow: 0 5px 20px #0006; z-index: 100001; pointer-events: none; }
   .channel {
     display: flex;
     position: relative;

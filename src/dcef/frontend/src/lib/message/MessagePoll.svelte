@@ -61,7 +61,7 @@
     li.winner { border-color: #658a79; }
     .answer, .result { display: flex; gap: 6px; align-items: center; min-width: 0; }
     .answer { overflow-wrap: anywhere; }
-    .result, footer, p { color: #b9bbc5; font-size: .8rem; }
+    .result, footer, p { color: var(--muted); font-size: .8rem; }
     img { width: 1.1em; height: 1.1em; flex: none; }
     .winner-label { color: #b3dec6; }
     footer, p { margin: 10px 0 0; }

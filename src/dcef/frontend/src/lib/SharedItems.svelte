@@ -168,29 +168,29 @@
 </dialog>
 
 <style>
-    dialog { width: min(720px, 94vw); box-sizing: border-box; border: 1px solid var(--edge); background: var(--chat); color: #f2f3f5; border-radius: 14px; padding: 0; }
+    dialog { width: min(720px, 94vw); box-sizing: border-box; border: 1px solid var(--edge); background: var(--chat); color: var(--text); border-radius: 14px; padding: 0; }
     dialog::backdrop { background: #060609ad; }
     section { display: flex; flex-direction: column; max-height: min(760px, 88dvh); }
     header { display: flex; align-items: flex-start; justify-content: space-between; padding: 16px 18px 10px; gap: 8px; }
     h2, p { margin: 0; overflow-wrap: anywhere; }
-    header p, small { color: #b5bac1; font-size: 13px; }
+    header p, small { color: var(--muted); font-size: 13px; }
     button { cursor: pointer; border-radius: 6px; }
     .close { padding: 4px; }
     .filters { display: flex; gap: 4px; padding: 0 18px 12px; border-bottom: 1px solid var(--edge); }
-    .filters button { padding: 7px 12px; font-weight: 600; color: #b5bac1; }
-    .filters button[aria-pressed=true] { background: #414353; color: white; }
+    .filters button { padding: 7px 12px; font-weight: 600; color: var(--muted); }
+    .filters button[aria-pressed=true] { background: var(--surface-selected); color: white; }
     .list { overflow: auto; padding: 12px 18px 18px; min-height: 72px; }
     .items { display: grid; gap: 8px; }
     .items.media { grid-template-columns: repeat(auto-fill, minmax(min(175px, 100%), 1fr)); }
     article { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 8px; gap: 8px; background: var(--sidebar); border: 1px solid var(--edge); border-radius: 8px; }
     .items :global(.preview) { aspect-ratio: 4 / 3; }
-    .link { display: flex; align-items: center; gap: 8px; color: #a8c2ff; text-decoration: none; padding: 5px; overflow-wrap: anywhere; }
+    .link { display: flex; align-items: center; gap: 8px; color: var(--link); text-decoration: none; padding: 5px; overflow-wrap: anywhere; }
     .link:hover { text-decoration: underline; }
     .link small { display: block; }
-    .source { display: flex; justify-content: space-between; gap: 6px; align-items: center; font-size: 12px; color: #c2c4cc; }
+    .source { display: flex; justify-content: space-between; gap: 6px; align-items: center; font-size: 12px; color: var(--text-normal); }
     .source span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .source button { padding: 4px; color: #a8c2ff; white-space: nowrap; }
+    .source button { padding: 4px; color: var(--link); white-space: nowrap; }
     .source button:hover, .close:hover, .load:hover { background: var(--hover); }
-    .state, .unavailable { padding: 8px; color: #b5bac1; }
+    .state, .unavailable { padding: 8px; color: var(--muted); }
     .load { margin-top: 8px; padding: 7px 10px; background: var(--sidebar); }
 </style>

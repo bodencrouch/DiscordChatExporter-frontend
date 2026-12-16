@@ -101,9 +101,9 @@
     header, button { display: flex; align-items: center; }
     header { justify-content: space-between; font-size: 13px; font-weight: 600; padding: 0 8px; }
     input { box-sizing: border-box; width: 100%; padding: 8px; margin: 10px 0; border-radius: 6px; background: var(--rail); font-size: 14px; }
-    button { cursor: pointer; color: #dbdee1; }
+    button { cursor: pointer; color: var(--text-normal); }
     .author { box-sizing: border-box; width: 100%; gap: 10px; padding: 7px 8px; border-radius: 7px; font-weight: 500; }
-    button:hover { background: var(--hover); color: white; }
+    button:hover { background: var(--hover); color: var(--text); }
     img, b { width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; background: #5865f2; }
     .author-label { min-width: 0; text-align: left; }
     .author-name { display: flex; gap: 4px; align-items: center; min-width: 0; }

@@ -86,7 +86,7 @@
         margin: 12px 8px 3px;
         padding: 4px 3px;
         border-radius: 5px;
-        color: #aaacb5;
+        color: var(--muted);
         font-size: 12px;
         font-weight: 600;
         letter-spacing: .24px;
@@ -94,7 +94,7 @@
         cursor: pointer;
         text-align: left;
     }
-    .category:hover { color: #dbdee1; }
+    .category:hover { color: var(--text-normal); }
     .category.drop-before { box-shadow: inset 0 2px #8da0ff; }
     .category.drop-after { box-shadow: inset 0 -2px #8da0ff; }
     .icon-dropdown { display: grid; place-items: center; transition: transform .15s ease; }

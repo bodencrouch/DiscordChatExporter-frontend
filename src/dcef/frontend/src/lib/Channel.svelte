@@ -87,7 +87,7 @@
 </div>
 
 <style>
-    .empty { display: grid; place-content: center; justify-items: center; height: 100%; color: #c4c5cd; text-align: center; }
+    .empty { display: grid; place-content: center; justify-items: center; height: 100%; color: var(--text-normal); text-align: center; }
     .empty button { background: #5865f2; color: white; padding: 9px 14px; border-radius: 7px; font-weight: 500; cursor: pointer; }
     .channel-wrapper {
         display: flex; flex-direction: column; background: var(--chat);

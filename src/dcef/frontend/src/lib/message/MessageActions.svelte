@@ -26,8 +26,8 @@
 <style>
     .actions { display: flex; position: absolute; top: -15px; right: 14px; z-index: 2; border: 1px solid var(--edge); border-radius: 8px; background: var(--chat); box-shadow: 0 2px 5px #0003; opacity: 0; pointer-events: none; }
     :global(.message[data-id]:hover) > .actions, .actions:focus-within { opacity: 1; pointer-events: auto; }
-    button { padding: 7px; display: grid; color: #c2c4cc; cursor: pointer; border-radius: 6px; }
-    button:hover { background: var(--hover); color: white; }
+    button { padding: 7px; display: grid; color: var(--text-normal); cursor: pointer; border-radius: 6px; }
+    button:hover { background: var(--hover); color: var(--text); }
     button[aria-pressed=true] { color: #9ca7ff; }
     .more { line-height: 16px; }
     @media (hover:none) {

@@ -227,16 +227,16 @@
     button { cursor: pointer; }
     .posts { display: grid; gap: 8px; }
     .posts.grid { grid-template-columns: repeat(auto-fill, minmax(min(205px, 100%), 1fr)); }
-    .post { display: flex; flex-direction: row-reverse; align-items: start; justify-content: space-between; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px; background: #29292e; border-radius: 9px; border: 1px solid var(--edge); text-align: left; }
+    .post { display: flex; flex-direction: row-reverse; align-items: start; justify-content: space-between; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px; background: var(--surface-raised); border-radius: 9px; border: 1px solid var(--edge); text-align: left; }
     .grid .post { flex-direction: column; justify-content: start; }
     .post:hover, .post.selected { border-color: #8993ff; }
     .body { display: grid; gap: 6px; min-width: 0; }
     strong { font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
-    .excerpt { color: #d0d0d7; font-size: 14px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-    .author { display: flex; align-items: center; gap: 6px; color: #f2f3f5; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+    .excerpt { color: var(--text-normal); font-size: 14px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+    .author { display: flex; align-items: center; gap: 6px; color: var(--text); font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
     .author img { flex: none; width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
-    .match { color: #a8c2ff; }
-    small { display: flex; gap: 8px; flex-wrap: wrap; color: #b5bac1; font-size: 12px; }
+    .match { color: var(--link); }
+    small { display: flex; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
     .post.unread small::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: #e5e5ee; align-self: center; }
     .thumbnail { width: min(30%, 94px); aspect-ratio: 1; object-fit: cover; border-radius: 6px; flex: none; }
     .grid .thumbnail { width: 100%; aspect-ratio: 16 / 9; }

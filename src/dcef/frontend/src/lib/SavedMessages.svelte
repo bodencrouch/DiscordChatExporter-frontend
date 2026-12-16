@@ -190,7 +190,7 @@
         padding: 0;
         border: 1px solid var(--edge);
         border-radius: 12px;
-        color: #f2f3f5;
+        color: var(--text);
         background: var(--sidebar);
     }
     dialog::backdrop { background: #060609ad; }
@@ -200,14 +200,14 @@
     button, a { display: grid; place-items: center; padding: 6px 8px; border-radius: 5px; cursor: pointer; }
     button:hover, a:hover { background: var(--hover); }
     button:disabled { opacity: .5; cursor: default; }
-    .destination { color: #c3caff; text-decoration: none; }
+    .destination { color: var(--link); text-decoration: none; }
     input { min-width: 0; padding: 8px 10px; border-radius: 6px; background: var(--rail); color: inherit; }
     .list { display: grid; gap: 8px; overflow: auto; scrollbar-width: thin; }
     article { overflow-wrap: anywhere; border: 1px solid var(--edge); border-radius: 6px; background: var(--chat); }
     .source { padding: 3px 8px; border-bottom: 1px solid var(--edge); font-size: 13px; }
     .source strong { flex: 1; min-width: 0; }
     article :global(.message[data-id]) { margin: 8px 0 12px; }
-    .metadata, .state, footer { margin: 0; color: #b5bac1; font-size: 13px; }
+    .metadata, .state, footer { margin: 0; color: var(--muted); font-size: 13px; }
     .metadata { display: flex; gap: 6px; flex-wrap: wrap; align-items: baseline; }
     article .metadata, article .state { padding: 6px 10px; }
     .retry { align-self: start; }

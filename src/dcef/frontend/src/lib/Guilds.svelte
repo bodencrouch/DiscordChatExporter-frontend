@@ -85,13 +85,13 @@
 	}
 
 	.home-guild {
-		background-color: #313338;
+		background-color: var(--surface-raised);
 		display: flex;
 		justify-content: center;
 		align-items: center;
 		font-size: small;
 
-		color: #dbdee1;
+		color: var(--text-normal);
 	}
 
 	.guild:hover .home-guild,
@@ -117,7 +117,7 @@
 	}
 
 	.guild .guild-selected-indicator {
-        background-color: white;
+        background-color: var(--text);
 		position: absolute;
 		left: -6px;
 		width: 6px;

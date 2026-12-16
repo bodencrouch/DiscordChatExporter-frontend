@@ -55,8 +55,10 @@
                 </div>
 
                 <RadioGroup title="Theme">
+                    <RadioButton title="Light" name="theme" value="light" bind:group={$theme} />
                     <RadioButton title="Dark" name="theme" value="dark" bind:group={$theme} />
                     <RadioButton title="Midnight" name="theme" value="midnight" bind:group={$theme} />
+                    <RadioButton title="Sync with device" name="theme" value="system" bind:group={$theme} />
                 </RadioGroup>
 
                 <RadioGroup title="Message display">
@@ -394,23 +396,23 @@
         cursor: pointer;
         font-weight: 500;
 
-        color: #b5bac1;
+        color: var(--muted);
     }
 
     .tab:hover
     {
-        background-color: #35373c;
-        color: #dbdee1;
+        background-color: var(--surface-selected);
+        color: var(--text-normal);
     }
 
     .tab.selected {
-        background-color: #404249;
-        color: white;
+        background-color: var(--surface-selected);
+        color: var(--text);
     }
 
     .tabs .category {
         width: 200px;
-        color:#949ba4;
+        color:var(--subtle);
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: .02em;
@@ -422,7 +424,7 @@
     .tabs hr {
         border: 0;
         height: 1px;
-        background: #3b3d44;
+        background: var(--edge-strong);
         margin: 5px 30px 15px 0;
         width: 172px;
     }
@@ -448,9 +450,9 @@
         width: 100%;
         max-width: 660px;
     }
-    .chat-setting { display: grid; gap: 10px; margin-top: 20px; color: #e6e6eb; }
+    .chat-setting { display: grid; gap: 10px; margin-top: 20px; color: var(--text); }
     .chat-setting span { display: flex; justify-content: space-between; gap: 8px; }
-    .chat-setting output { color: #b5bac1; }
+    .chat-setting output { color: var(--muted); }
     .chat-setting input { all: revert; margin: 0; width: 100%; accent-color: #8993ff; }
 
     .close-btn {
@@ -471,13 +473,13 @@
         z-index: 1005;
     }
     .close-btn svg {
-        color: #b5bac1;
+        color: var(--muted);
     }
     .close-btn:hover {
         border: 2px solid #dbdee1;
     }
     .close-btn:hover svg {
-        color: #dbdee1;
+        color: var(--text-normal);
     }
 
     .settings .title-wrapper {
@@ -492,13 +494,13 @@
         font-weight: 600;
         font-size: 20px;
         line-height: 24px;
-        color: #f2f3f5;
+        color: var(--text);
     }
 
     .settings hr {
         border: 0;
         height: 1px;
-        background: #3f4147;
+        background: var(--edge-strong);
         margin: 30px 0 40px 0;
     }
 

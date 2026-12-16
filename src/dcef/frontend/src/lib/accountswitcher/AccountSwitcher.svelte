@@ -46,7 +46,7 @@
         bottom: 0;
         display: flex;
         align-items: center;
-        background: #242429; border: 1px solid var(--edge); border-radius: 10px; margin: 6px; flex: none;
+        background: var(--surface-raised); border: 1px solid var(--edge); border-radius: 10px; margin: 6px; flex: none;
         height: 52px;
         padding: 5px 0 5px 5px;
     }

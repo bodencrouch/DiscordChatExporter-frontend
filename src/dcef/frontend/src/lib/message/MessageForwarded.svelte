@@ -67,11 +67,11 @@
         background: var(--sidebar);
     }
     figcaption, footer, p {
-        color: #b8bac6;
+        color: var(--muted);
         font-size: 13px;
     }
     figcaption { font-weight: 600; font-style: italic; }
     footer { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
-    a { color: #a8c2ff; }
+    a { color: var(--link); }
     p { margin: 0; }
 </style>

@@ -24,11 +24,11 @@
         width: 34px;
         height: 34px;
         border-radius: 5px;
-        color: #b5bac1;
+        color: var(--muted);
     }
 
     a:hover, a:focus-visible {
         background: var(--hover);
-        color: #f2f3f5;
+        color: var(--text);
     }
 </style>

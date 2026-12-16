@@ -84,13 +84,13 @@
         overscroll-behavior: contain;
         border: 1px solid var(--edge);
         border-radius: 12px;
-        background: #232428;
-        color: #f2f3f5;
+        background: var(--surface-raised);
+        color: var(--text);
     }
 
     dialog::backdrop { background: #101019bd; }
     #profile { position: relative; }
-    .profile-banner { height: 92px; background: #383a40; }
+    .profile-banner { height: 92px; background: var(--surface-selected); }
     .gallery-closebtn {
         position: absolute;
         top: 8px;
@@ -111,7 +111,7 @@
         width: 80px;
         height: 80px;
         margin: -44px 0 0 14px;
-        border: 6px solid #232428;
+        border: 6px solid var(--edge);
         border-radius: 50%;
         background: #535a97;
         box-sizing: content-box;
@@ -126,13 +126,13 @@
         margin: 4px 14px 14px;
         padding: 12px;
         border-radius: 8px;
-        background: #111214;
+        background: var(--surface-overlay);
     }
 
     h2, h3, p { margin: 0; overflow-wrap: anywhere; }
     h2 { font-size: 20px; line-height: 1.25; }
     h3 { margin-bottom: 7px; font-size: 13px; }
-    p { color: #b5bac1; font-size: 14px; }
+    p { color: var(--muted); font-size: 14px; }
     .profile-note { font-size: 13px; }
 
     .app-tag {
@@ -152,13 +152,13 @@
         gap: 6px;
         min-width: 0;
         border-radius: 4px;
-        background: #232428;
+        background: var(--surface-raised);
         font-size: 12px;
         padding: 4px 6px;
         overflow-wrap: anywhere;
     }
 
     .role-color { flex: none; width: 10px; height: 10px; border-radius: 50%; }
-    .search { padding: 8px; border-radius: 5px; background: #35373c; color: white; cursor: pointer; font-weight: 500; }
-    .search:hover { background: #45474e; }
+    .search { padding: 8px; border-radius: 5px; background: var(--surface-selected); color: var(--text); cursor: pointer; font-weight: 500; }
+    .search:hover { background: var(--surface-selected); }
 </style>

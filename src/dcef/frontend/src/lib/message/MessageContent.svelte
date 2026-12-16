@@ -18,7 +18,7 @@
 <style>
     .edited-or-deleted {
         margin-left: 0.15rem;
-        color: #a3a6aa;
+        color: var(--muted);
         font-size: 0.75rem;
         font-weight: 500
     }

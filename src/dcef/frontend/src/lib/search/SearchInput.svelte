@@ -164,7 +164,7 @@
             box-sizing: border-box;
             width: 140px;
             background-color: var(--rail);
-            color: #dbdee1;
+            color: var(--text-normal);
             height: 25px;
             border: 0px;
             border-radius: 7px;
@@ -175,7 +175,7 @@
             font-weight: 500;
         }
         input::placeholder {
-            color: #949ba4;
+            color: var(--subtle);
         }
 
         .icon {
@@ -183,7 +183,7 @@
             right: 10px;
             top: 50%;
             transform: translateY(-50%);
-            color: #949ba4;
+            color: var(--subtle);
             pointer-events: none;
             margin-right: 4px;
         }

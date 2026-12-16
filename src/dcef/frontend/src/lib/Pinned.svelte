@@ -96,7 +96,7 @@
         border: 1px solid var(--edge);
         border-radius: 10px;
         box-shadow: 0 10px 32px #0008;
-        color: #f2f3f5;
+        color: var(--text);
     }
     header { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--edge); }
     h2 { margin: 0; font-size: 15px; }
@@ -108,6 +108,6 @@
     .pin :global(.message.jumpable .jump-btn) { display: block; }
     .pin :global(.message.jumpable) { margin-top: 18px; }
     .load { display: block; margin: 6px auto 0; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
-    .empty, .state { text-align: center; padding: 14px; color: #b5bac1; font-size: 14px; }
+    .empty, .state { text-align: center; padding: 14px; color: var(--muted); font-size: 14px; }
     p { margin: 0; }
 </style>

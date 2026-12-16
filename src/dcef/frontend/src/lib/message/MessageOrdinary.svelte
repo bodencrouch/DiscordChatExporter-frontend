@@ -89,7 +89,7 @@
 
 <style>
 
-    time { opacity: 0; font-size: 11px; color: #adaeb9; text-align: center; line-height: 22px; }
+    time { opacity: 0; font-size: 11px; color: var(--muted); text-align: center; line-height: 22px; }
     :global(.message:hover) time { opacity: 1; }
 	.authorline {
 		margin-bottom: 2px;

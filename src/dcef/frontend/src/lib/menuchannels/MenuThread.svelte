@@ -59,7 +59,7 @@
         cursor: pointer;
     }
     .thread:hover {
-        color: white;
+        color: var(--text);
     }
 
     .thread-icon {
@@ -96,16 +96,16 @@
         display: -webkit-box;
         -webkit-line-clamp: 1;
         -webkit-box-orient: vertical;
-        color: #949BA4;
+        color: var(--subtle);
         line-height: 20px;
         font-weight: 500;
         font-size: 16px;
         height: 20px;
         overflow: hidden;
     }
-    .thread.unread::before { content: ''; position: absolute; left: -13px; width: 5px; height: 5px; border-radius: 50%; background: #f2f3f5; }
-    .unread .thread-name { color: #f2f3f5; font-weight: 650; }
+    .thread.unread::before { content: ''; position: absolute; left: -13px; width: 5px; height: 5px; border-radius: 50%; background: var(--text); }
+    .unread .thread-name { color: var(--text); font-weight: 650; }
     .selected .thread-name {
-        color: white;
+        color: var(--text);
     }
 </style>

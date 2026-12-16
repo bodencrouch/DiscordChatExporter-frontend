@@ -24,7 +24,7 @@
 <style>
     label {
         position: relative;
-        background-color: #2b2d31;
+        background-color: var(--surface-raised);
         display: flex;
         flex-direction: row;
         align-items: center;
@@ -34,7 +34,7 @@
     }
 
     label.selected {
-        background-color: #43444b;
+        background-color: var(--surface-selected);
     }
 
     input {
@@ -44,7 +44,7 @@
         opacity: 0;
     }
 
-    label:has(input:focus-visible) { outline: 2px solid #86b8ff; outline-offset: -2px; }
+    label:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
     .title {
         font-weight: 500;
@@ -52,6 +52,6 @@
     }
 
     .selected .title {
-        color: #fff;
+        color: var(--text);
     }
 </style>

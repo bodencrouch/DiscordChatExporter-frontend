@@ -190,31 +190,31 @@
         width: 100%;
         display: flex;
         flex-direction: column;
-        background-color: #111214;
+        background-color: var(--surface-overlay);
         border-radius: 5px;
 
         .calendar-top {
-            background-color: #313338;
+            background-color: var(--surface-raised);
             border-radius: 4px;
-            border: 1px solid #111214;
+            border: 1px solid var(--edge);
             padding: 20px 20px;
 
             .calendar-header {
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
-                color: #b9bbbe;
+                color: var(--text-normal);
                 padding: 8px 0 20px 0;
 
                     /* navigation arrows */
                     button.arrow {
                         width: 17px;
                         height: 17px;
-                        background-color: #313338;
-                        color: #b9bbbe;
+                        background-color: var(--surface-raised);
+                        color: var(--text-normal);
                         border-radius: 2px;
 
-                        border: 1px solid #111214;
+                        border: 1px solid var(--edge);
 
                         display: grid;
                         place-items: center;
@@ -232,7 +232,7 @@
                     font-size: 13px;
                     font-weight: 600;
                     text-transform: uppercase;
-                    color: #f9f9f9;
+                    color: var(--text);
                 }
             }
 
@@ -262,7 +262,7 @@
                 .calendar-grid {
 
                     border-radius: 4px;
-                    border: 1px solid #111214;
+                    border: 1px solid var(--edge);
                     overflow: hidden;
                     user-select: none;
 
@@ -276,9 +276,9 @@
                             display: grid;
                             place-items: center;
 
-                            border: 1px solid #111214;
+                            border: 1px solid var(--edge);
 
-                            background-color: #2b2d31;
+                            background-color: var(--surface-raised);
                             color: #66676a;
 
                             font-size: 13px;
@@ -286,8 +286,8 @@
                             cursor: pointer;
                             margin: -1px;
                             &.thismonth {
-                                background-color: #313338;
-                                color: #f9f9f9;
+                                background-color: var(--surface-raised);
+                                color: var(--text);
                                 font-weight: 400;
                             }
                             &.thismonth:hover {
@@ -295,12 +295,12 @@
                             }
 
                             &.infuture {
-                                background-color: #2b2d31;
+                                background-color: var(--surface-raised);
                                 color: #66676a;
                                 cursor: auto;
                             }
                             &.infuture:hover {
-                                background-color: #2b2d31;
+                                background-color: var(--surface-raised);
                             }
 
                             &.today {

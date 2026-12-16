@@ -37,6 +37,6 @@
         max-width: 550px;
     }
 
-    p { margin: 4px 0; color: #b5bac1; font-size: 13px; }
+    p { margin: 4px 0; color: var(--muted); font-size: 13px; }
     .download { display: flex; justify-content: end; max-width: 300px; }
 </style>

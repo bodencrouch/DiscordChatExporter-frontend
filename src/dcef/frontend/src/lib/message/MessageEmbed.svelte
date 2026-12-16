@@ -277,7 +277,7 @@
     }
 
     .embed {
-        background-color: #2B2D31;
+        background-color: var(--surface-raised);
         border-radius: 4px;
         padding: 8px 16px 16px 12px;
         max-width: 432px;
@@ -318,7 +318,7 @@
                 }
 
                 a {
-                    color: #f2f3f5;
+                    color: var(--text);
                     text-decoration: none;
                 }
                 a:hover {
@@ -332,7 +332,7 @@
                 font-weight: 600;
 
                 a {
-                    color: #53a8f9;
+                    color: var(--link);
                     text-decoration: none;
                 }
                 a:hover {
@@ -423,13 +423,13 @@
                     font-size: 14px;
                     font-weight: 600;
                     margin-bottom: 2px;
-                    color: #f2f3f5;
+                    color: var(--text);
                 }
 
                 .field-value {
                     font-size: 14px;
                     font-weight: 400;
-                    color: #dcdee1;
+                    color: var(--text-normal);
                     width: 100%;
                 }
             }
@@ -448,7 +448,7 @@
             .footer-row {
                 font-size: 12px;
                 font-weight: 500;
-                color: #dcdee1;
+                color: var(--text-normal);
                 display: flex;
                 align-items: center;
 

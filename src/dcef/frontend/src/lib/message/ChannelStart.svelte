@@ -39,7 +39,7 @@
         margin-bottom: 16px;
     }
     .channel-icon {
-        background-color: #41434A;
+        background-color: var(--surface-selected);
         border-radius: 50%;
         width: 68px;
         height: 68px;
@@ -48,7 +48,7 @@
         margin-top: 32px;
     }
     .thread-icon {
-        background-color: #41434A;
+        background-color: var(--surface-selected);
         border-radius: 50%;
         width: 64px;
         height: 64px;
@@ -59,11 +59,11 @@
     .title {
         font-size: 32px;
         font-weight: 700;
-        color: #F2F3F5;
+        color: var(--text);
         margin: 8px 0;
     }
     .subtitle {
-        color: #B5BAC1;
+        color: var(--muted);
         font-size: 16px;
 
         .subtitle-person {

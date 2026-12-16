@@ -35,13 +35,13 @@
 <button class="username" data-context class:verified={tag === "SYSTEM"} title={nickname_only(author)} data-user-id={author._id} on:click on:contextmenu|preventDefault={e=>onUserRightClick(e, author)}>
     {#if avatar}<img class="inline-avatar" src={avatar} alt="" />{/if}
     {#if $nameRenderer === 'handle' }
-        <span class="hover-underline" style="color:{author.color}">{full_name(author)}</span>
+        <span class="hover-underline" style:--author-color={author.color || undefined}>{full_name(author)}</span>
     {:else if $nameRenderer === 'nickname' }
-        <span class="hover-underline" style="color:{author.color}">{nickname_only(author)}</span>
+        <span class="hover-underline" style:--author-color={author.color || undefined}>{nickname_only(author)}</span>
     {:else if $nameRenderer === 'both'}
-        <span class="hover-underline" style="color:{author.color}">{nickname_only(author)}</span>
+        <span class="hover-underline" style:--author-color={author.color || undefined}>{nickname_only(author)}</span>
         {#if nickname_only(author) !== full_name(author) }
-            <span style="color:#949BA4"> ({full_name(author)})</span>
+            <span class="secondary-name"> ({full_name(author)})</span>
         {/if}
     {/if}
 </button>
@@ -73,6 +73,10 @@
         margin-right: 4px;
         vertical-align: text-bottom;
     }
+    .hover-underline {
+        color: color-mix(in srgb, var(--author-color, var(--text)), black var(--author-darken));
+    }
+    .secondary-name { color: var(--subtle); }
     .hover-underline:hover {
         text-decoration: underline;
     }

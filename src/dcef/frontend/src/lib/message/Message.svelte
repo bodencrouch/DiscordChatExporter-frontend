@@ -117,7 +117,7 @@
     .message {
         margin-top: 0;
         font-size: var(--chat-font-size);
-        &:hover, &:focus-within { background: #ffffff08; }
+        &:hover, &:focus-within { background: var(--hover); }
         padding: 0 20px;
         position: relative;
 
@@ -134,8 +134,8 @@
         .debug-btn {
             margin-top: 8px;
             padding: 4px 8px;
-            background-color: #2b2d31;
-            color: #b5bac1;
+            background-color: var(--surface-raised);
+            color: var(--muted);
             font-size: 12px;
             font-weight: 500;
             border-radius: 3px;
@@ -152,8 +152,8 @@
             right: 5px;
             padding: 4px;
 
-            background-color: #1e1f22;
-            color: #b5bac1;
+            background-color: var(--surface-overlay);
+            color: var(--muted);
             font-size: 12px;
             font-weight: 500;
             border-radius: 3px;

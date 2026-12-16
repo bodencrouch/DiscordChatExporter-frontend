@@ -238,12 +238,12 @@
         padding: 4px 7px;
         border-radius: 4px;
         background: var(--hover);
-        color: #dce0f6;
+        color: var(--text-normal);
         white-space: nowrap;
         cursor: pointer;
         font-size: 13px;
     }
-    .filter:hover { color: white; }
+    .filter:hover { color: var(--text); }
     .filter span:first-child { overflow: hidden; text-overflow: ellipsis; }
     .channelthread-name-wrapper {
         display: flex;
@@ -266,7 +266,7 @@
             display: flex;
             gap: 4px;
             font-size: 12px;
-            color: #b5bac1;
+            color: var(--muted);
             align-items: center;
             cursor: pointer;
         }
@@ -295,7 +295,7 @@
         display: grid;
         place-items: center;
         background-color: var(--sidebar);
-        color: #b5bac1;
+        color: var(--muted);
         font-size: 16px;
         padding: 16px;
         height: 100%;
@@ -307,7 +307,7 @@
 
             .no-results-msg {
                 max-width: 280px;
-                color: #dbdee1;
+                color: var(--text-normal);
                 font-size: 16px;
                 font-weight: 500;
                 text-align: center;
@@ -331,8 +331,8 @@
         justify-content: space-between;
         gap: 8px;
         padding: 8px 12px;
-        background: #1e1f22;
-        color: #f2f3f5;
+        background: var(--surface-overlay);
+        color: var(--text);
         min-height: 48px;
     }
 
@@ -350,7 +350,7 @@
 
     .sort-controls button:hover, .sort-controls button[aria-pressed="true"],
     .pagination button:not(:disabled):hover, .retry:hover {
-        background-color: #35373c;
+        background-color: var(--surface-selected);
     }
 
     .pagination button:disabled {

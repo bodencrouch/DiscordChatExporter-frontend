@@ -252,14 +252,14 @@
     }
 
     .scroll-container::-webkit-scrollbar-track {
-        background-color: #2b2d31;
+        background-color: var(--surface-raised);
     }
     .scroll-container::-webkit-scrollbar-corner {
-        background-color: #646464;
+        background-color: var(--scroll-thumb);
     }
 
     .scroll-container::-webkit-resizer {
-        background-color: #666;
+        background-color: var(--scroll-thumb);
     }
     .scroll-container::-webkit-scrollbar-track-piece {
         background-color:var(--chat);
@@ -270,7 +270,7 @@
     }
     .scroll-container::-webkit-scrollbar-thumb {
         height: 50px;
-        background-color: #1a1b1e;
+        background-color: var(--surface-overlay);
 
         width: 5px;
         border-radius: 10px;

@@ -146,7 +146,7 @@
         height: 400px;
         max-height: 95svh;
 
-        color: #f2f3f5;
+        color: var(--text);
 
         position: relative;
         display: flex;
@@ -154,7 +154,7 @@
     }
 
     #userselect-inner {
-        background-color: #2b2d31;
+        background-color: var(--surface-raised);
         width: 100%;
         height: calc(100% - 20px);
         overflow-y: auto;
@@ -165,13 +165,13 @@
     }
 
     #userselect-inner::-webkit-scrollbar-track {
-        background-color: #2b2d31;
+        background-color: var(--surface-raised);
     }
     #userselect-inner::-webkit-scrollbar-corner {
-        background-color: #646464;
+        background-color: var(--scroll-thumb);
     }
     #userselect-inner::-webkit-resizer {
-        background-color: #666;
+        background-color: var(--scroll-thumb);
     }
     #userselect-inner::-webkit-scrollbar {
         width: 0px;
@@ -182,7 +182,7 @@
     }
     #userselect-inner::-webkit-scrollbar-thumb {
         height: 50px;
-        background-color: #1a1b1e;
+        background-color: var(--surface-overlay);
         border-radius: 3px;
 
         width: 5px;
@@ -196,7 +196,7 @@
     #input-wrapper {
         position: sticky;
         top: 0;
-        background-color: #2b2d31;
+        background-color: var(--surface-raised);
         padding: 12px 0;
     }
 
@@ -213,6 +213,6 @@
 
 	}
 	input::placeholder {
-		color: #909297;
+		color: var(--subtle);
 	}
 </style>

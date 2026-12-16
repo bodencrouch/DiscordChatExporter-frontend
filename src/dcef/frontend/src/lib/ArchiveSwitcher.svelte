@@ -169,7 +169,7 @@
 </dialog>
 
 <style>
-    dialog { width: min(540px, 94vw); border: 1px solid var(--edge); background: var(--chat); border-radius: 14px; padding: 0; color: #f3f3f5; box-shadow: 0 20px 64px #0008; }
+    dialog { width: min(540px, 94vw); border: 1px solid var(--edge); background: var(--chat); border-radius: 14px; padding: 0; color: var(--text); box-shadow: 0 20px 64px #0008; }
     dialog::backdrop { background: #060609ad; }
     section { padding: 16px; }
     header { display: flex; align-items: center; justify-content: space-between; }
@@ -179,9 +179,9 @@
     .results { overflow: auto; max-height: 46dvh; scrollbar-width: thin; }
     .destination { display: flex; align-items: center; min-height: 44px; min-width: 0; padding: 4px 10px; box-sizing: border-box; gap: 10px; color: inherit; border-radius: 7px; text-decoration: none; cursor: pointer; }
     .destination[aria-selected=true], .destination:hover, header button:hover { background: var(--hover); }
-    .destination b { width: 20px; flex: none; text-align: center; color: #adb0c4; }
+    .destination b { width: 20px; flex: none; text-align: center; color: var(--muted); }
     .destination span, small { display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
-    small, footer, p { color: #b9bbc5; font-size: 0.8rem; }
+    small, footer, p { color: var(--muted); font-size: 0.8rem; }
     footer { margin-top: 10px; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
     kbd { background: var(--rail); border: 1px solid var(--edge); border-radius: 3px; padding: 1px 4px; font: inherit; }
     kbd:not(:first-child) { margin-left: 4px; }

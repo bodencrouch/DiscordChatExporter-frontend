@@ -552,13 +552,13 @@
 
 <style>
     .autocomplete::-webkit-scrollbar-track {
-        background-color: #111214;
+        background-color: var(--surface-overlay);
     }
     .autocomplete::-webkit-scrollbar-corner {
-        background-color: #111214;
+        background-color: var(--surface-overlay);
     }
     .autocomplete::-webkit-resizer {
-        background-color: #111214;
+        background-color: var(--surface-overlay);
     }
     .autocomplete::-webkit-scrollbar {
         width: 0px;
@@ -569,7 +569,7 @@
     }
     .autocomplete::-webkit-scrollbar-thumb {
         height: 50px;
-        background-color: #2c2c2c;
+        background-color: var(--scroll-thumb);
         border-radius: 3px;
 
         width: 5px;
@@ -577,14 +577,14 @@
 
         /*left+right scrollbar padding magix*/
         background-clip: padding-box;
-        border: 3px solid #111214;
+        border: 3px solid var(--edge);
     }
 
     .autocomplete {
         position: absolute;
         top: 32px;
         left: 0px;
-        background-color: #111214;
+        background-color: var(--surface-overlay);
         width: 100%;
         max-width: 320px;
         z-index: 100;
@@ -610,7 +610,7 @@
             align-items: center;
 
             height: 55px;
-            background-color: #232428;
+            background-color: var(--surface-raised);
             padding: 15px;
 
             .text-wrap {
@@ -623,7 +623,7 @@
 
                 .searchfor-txt {
                     text-transform: uppercase;
-                    color: #c4c9ce;
+                    color: var(--text-normal);
                     font-weight: 400;
                     font-size: 12px;
                 }
@@ -631,7 +631,7 @@
                 .searchfor-value {
                     font-size: 15px;
                     font-weight: 600;
-                    color: white;
+                    color: var(--text);
                     white-space: nowrap;
                     overflow: hidden;
                     text-overflow: ellipsis;
@@ -643,9 +643,9 @@
 
 
             .searchfor-entericon {
-                color: #c4c9ce;
-                background-color: #80848e;
-                border: 1px solid #313338;
+                color: var(--text-normal);
+                background-color: var(--surface-selected);
+                border: 1px solid var(--edge-strong);
                 height: 23px;
                 padding: 1px 6px 4px 6px;
                 border-radius: 4px;
@@ -654,7 +654,7 @@
                 font-size: 12px;
                 text-transform: uppercase;
                 font-weight: 600;
-                box-shadow: inset 0 -4px 0 #1e1f22;
+                box-shadow: inset 0 -4px 0 var(--edge);
             }
         }
     }
@@ -663,7 +663,7 @@
         padding: 5px 20px 10px 20px;
         text-transform: uppercase;
         font-weight: 800;
-        color: #b5bac1;
+        color: var(--muted);
         font-size: 12px;
 
         display: flex;
@@ -672,10 +672,10 @@
 
         .help-btn {
             cursor: pointer;
-            color: #b5bac1;
+            color: var(--muted);
         }
         .help-btn:hover {
-            color: #d8dbde;
+            color: var(--text);
         }
     }
 
@@ -706,7 +706,7 @@
                     right: 0;
                     width: 60px;
                     height: 100%;
-                    background: linear-gradient(90deg, #00000000 0%, #111214dd 70%, #111214 100%);
+                    background: linear-gradient(90deg, transparent, var(--surface-overlay) 85%);
 
                     display: flex;
                     justify-content: end;
@@ -714,16 +714,16 @@
                     padding-right: 8px;
 
                     .icon {
-                        color: #dbdee1;
+                        color: var(--text-normal);
                         display: none;
                     }
                 }
 
                 &:hover,
                 &:global(.highlighted) {
-                    background-color: #232528;
+                    background-color: var(--surface-selected);
                     .gradient {
-                        background: linear-gradient(90deg, #00000000 0%, #313338dd 70%, #313338 100%);
+                        background: linear-gradient(90deg, transparent, var(--surface-selected) 85%);
                         .icon {
                             display: block;
                         }
@@ -734,13 +734,13 @@
             .item-txt {
                 .key {
                     font-weight: 600;
-                    color: #b5bac1;
+                    color: var(--muted);
                     margin-right: 5px;
                 }
 
                 .value {
                     font-weight: 500;
-                    color: #949ba4;
+                    color: var(--subtle);
                     white-space: nowrap;
                 }
             }
@@ -749,7 +749,7 @@
                 .key {
                     font-size: 16px;
                     font-weight: 400;
-                    color: #949ba4;
+                    color: var(--subtle);
                     margin-right: 5px;
                 }
 
@@ -763,7 +763,7 @@
                 .displayname {
                     font-size: 16px;
                     font-weight: 500;
-                    color: #dbdee1;
+                    color: var(--text-normal);
                     margin-right: 5px;
                     white-space: nowrap;
                 }
@@ -771,7 +771,7 @@
                 .username {
                     font-size: 16px;
                     font-weight: 500px;
-                    color: #949ba4;
+                    color: var(--subtle);
                     white-space: nowrap;
                 }
             }
@@ -780,7 +780,7 @@
                 .key {
                     font-size: 16px;
                     font-weight: 400;
-                    color: #949ba4;
+                    color: var(--subtle);
                     margin-right: 5px;
                 }
 
@@ -794,7 +794,7 @@
                 .displayname {
                     font-size: 16px;
                     font-weight: 500;
-                    color: #dbdee1;
+                    color: var(--text-normal);
                     margin-right: 5px;
                     white-space: nowrap;
                 }
@@ -804,14 +804,14 @@
                 .key {
                     font-size: 16px;
                     font-weight: 400;
-                    color: #949ba4;
+                    color: var(--subtle);
                     margin-right: 5px;
                 }
 
                 .channelname {
                     font-size: 16px;
                     font-weight: 500;
-                    color: #949ba4;
+                    color: var(--subtle);
                     margin-right: 5px;
                     white-space: nowrap;
 
@@ -825,7 +825,7 @@
                 .categoryname {
                     font-size: 10px;
                     font-weight: 600;
-                    color: #676c72;
+                    color: var(--subtle);
                     white-space: nowrap;
                     text-transform: uppercase;
                     margin-top: 4px;
@@ -834,10 +834,10 @@
 
             .item:hover {
                 .key {
-                    color: #dbdee1;
+                    color: var(--text-normal);
                 }
                 .value {
-                    color: #dbdee1;
+                    color: var(--text-normal);
                 }
             }
         }
@@ -847,7 +847,7 @@
             margin: 0 20px;
             border: 0;
             padding: 0;
-            border-top: 1px solid #2e2f34;
+            border-top: 1px solid var(--edge);
         }
     }
 </style>

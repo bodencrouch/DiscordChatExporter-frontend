@@ -69,8 +69,8 @@
     .referenced-arrow {
         height: 14px;
         margin: 14px 0 4px 16px;
-        border-left: 2px solid #4e5058;
-        border-top: 2px solid #4e5058;
+        border-left: 2px solid var(--edge-strong);
+        border-top: 2px solid var(--edge-strong);
         border-radius: 8px 0 0 0;
         width: 35px;
         flex-shrink: 0;
@@ -84,8 +84,8 @@
     }
 
     .referenced-avatar.unavailable {
-        background-color: #1e1f22;
-        color: #909399;
+        background-color: var(--surface-overlay);
+        color: var(--subtle);
         display: grid;
         place-items: center;
     }
@@ -109,8 +109,8 @@
         white-space: nowrap;
     }
 
-    .referenced-content { color: #b5b6b8; }
-    .referenced-location { max-width: 40%; color: #a8c2ff; }
+    .referenced-content { color: var(--muted); }
+    .referenced-location { max-width: 40%; color: var(--link); }
 
     .jump-to-original {
         display: flex;
@@ -121,7 +121,7 @@
     }
 
     .jump-to-original:hover {
-        background: #ffffff10;
+        background: var(--hover);
     }
 
     .jump-to-original:focus-visible {

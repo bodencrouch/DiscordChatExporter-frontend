@@ -182,7 +182,7 @@
     }
     .reaction-tabs button:hover, .reaction-user:hover { background: var(--hover); }
     .reaction-tabs button > span { flex: none; }
-    .reaction-tabs [aria-selected=true] { background: #383b61; }
+    .reaction-tabs [aria-selected=true] { background: var(--mention-background); }
     .reaction-panel { min-width: 0; padding: 0 10px 10px; }
     .summary, .empty { margin: 0; padding: 10px 4px; color: #c0c2cc; font-size: 0.875rem; }
     ul { list-style: none; padding: 0; margin: 0; }
@@ -208,7 +208,7 @@
         inset: auto 12px 12px;
         padding: 8px 12px;
         border-radius: 6px;
-        background: #14141c;
+        background: var(--surface-overlay);
         box-shadow: 0 3px 12px #0007;
         pointer-events: none;
     }
