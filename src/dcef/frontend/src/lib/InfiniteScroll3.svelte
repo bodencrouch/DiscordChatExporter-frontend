@@ -6,6 +6,7 @@
 <script lang="ts">
     import { onMount, tick, type Snippet } from 'svelte'
     import type { Message } from '../js/interfaces'
+    import { changeMessageId } from '../js/stores/guildState.svelte'
 
     type Edge = 'before' | 'after'
     type Direction = Edge | 'around' | 'first' | 'last'
@@ -30,6 +31,7 @@
     let unavailableMessage = $state(false)
     let failed = $state(false)
     let failedEdge = $state<Edge | null>(null)
+    let awayFromLatest = $state(false)
     let pendingPage: { edge: Edge; done: Promise<void> } | undefined
     let mounted = false
     const requests = new AbortController()
@@ -90,6 +92,7 @@
     function rememberPosition() {
         if (!initialized || !scrollContainer?.clientHeight || !messages.length) return
         const { scrollTop, scrollHeight, clientHeight, children } = scrollContainer
+        awayFromLatest = scrollHeight - scrollTop - clientHeight > 160
         if (!nextPage && scrollHeight - scrollTop - clientHeight <= 2) {
             readingPositions.set(conversationId, 'last')
             return
@@ -190,9 +193,14 @@
 
     onMount(() => {
         mounted = true
+        const resize = new ResizeObserver(() => {
+            if (!loading) rememberPosition()
+        })
+        if (scrollContainer) resize.observe(scrollContainer)
         initialize()
         return () => {
             mounted = false
+            resize.disconnect()
             requests.abort()
         }
     })
@@ -218,6 +226,11 @@
                 </div>
             {/each}
         </div>
+        {#if initialized && messages.length && (nextPage || awayFromLatest)}
+            <button type="button" class="jump-latest" onclick={() => changeMessageId(conversationId, 'last')}>
+                Jump to latest messages <span aria-hidden="true">↓</span>
+            </button>
+        {/if}
         {#if failed}
             <button class="retry" onclick={() => failedEdge ? loadPage(failedEdge) : initialize()}>Could not load messages. Retry</button>
         {/if}
@@ -233,6 +246,7 @@
         font-size: 13px;
     }
     .wrapper {
+        position: relative;
         min-height: 0;
         flex: 1;
         height: 100%;
@@ -244,6 +258,22 @@
     }
     .target { background: #5865f225; box-shadow: inset 2px 0 #8893ff; }
     .retry { cursor: pointer; align-self: center; padding: 8px; border-radius: 6px; background: var(--hover); }
+    .jump-latest {
+        position: absolute;
+        inset: auto 18px 6px 12px;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 12px;
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        background: var(--surface-overlay);
+        color: var(--text-normal);
+        box-shadow: 0 2px 8px #0003;
+        cursor: pointer;
+    }
+    .jump-latest:hover { color: var(--text); background: var(--hover); }
     .scroll-container {
         overflow-anchor: none;
         padding-bottom: 20px;
