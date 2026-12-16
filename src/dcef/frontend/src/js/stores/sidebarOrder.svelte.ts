@@ -24,10 +24,16 @@ export function sidebarGroup(guild: string | null, category?: string) {
     return JSON.stringify(category === undefined ? [guild] : [guild, category])
 }
 
+export const serverOrderGroup = JSON.stringify([])
+
 function ordered<T extends Entry>(entries: T[], ids?: string[]): T[] {
     if (!ids?.length) return entries
     const rank = new Map(ids.map((id, index) => [id, index]))
     return entries.slice().sort((a, b) => (rank.get(a._id) ?? ids.length) - (rank.get(b._id) ?? ids.length))
+}
+
+export function orderedServers<T extends Entry>(servers: T[]) {
+    return ordered(servers.filter(server => !/^0+$/.test(server._id)), orders[serverOrderGroup])
 }
 
 export function orderedSidebar(guild: string | null, categories: Category[]) {

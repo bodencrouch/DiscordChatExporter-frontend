@@ -2,10 +2,11 @@ import type { Category, Channel } from "../interfaces";
 import { getSearchState } from "../../lib/search/searchState.svelte";
 import { isObjectEqual } from "../helpers";
 import { fetchCategoriesChannelsThreads, fetchGuilds } from "./api";
-import { orderedSidebar } from "./sidebarOrder.svelte";
+import { orderedServers, orderedSidebar } from "./sidebarOrder.svelte";
 import { getLayoutState } from "./layoutState.svelte";
 
 let guilds = $state(await fetchGuilds());
+const sidebarServers = $derived(orderedServers(guilds));
 let previousChannel: { guild: string | null, channel: string } | undefined
 const lastChannels = new Map<string | null, string>()
 let guildRequest = 0
@@ -266,6 +267,9 @@ export function getGuildState() {
 		},
 		get guilds() {
 			return guilds;
+		},
+		get sidebarServers() {
+			return sidebarServers;
 		},
 		get guild() {
 			return guild;

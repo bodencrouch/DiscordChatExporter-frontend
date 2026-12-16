@@ -5,6 +5,7 @@
     import { online } from "../js/stores/settingsStore.svelte"
 	import { archiveLink, checkUrl } from "../js/helpers"
     import { archive, markGuildRead } from '../js/stores/archive.svelte'
+    import { orderMenuItems, resetOrderItem, serverOrderGroup, sidebarDrag, startSidebarDrag } from '../js/stores/sidebarOrder.svelte'
     import { getGuildState } from "../js/stores/guildState.svelte";
     import { showMenu, copyItem, type MenuItem } from "../js/stores/menuStore";
     import Icon from "./icons/Icon.svelte";
@@ -13,6 +14,8 @@
         const items: MenuItem[] = [
             muteMenuItem(id, 'Server'),
             hideMutedMenuItem(id),
+            ...orderMenuItems(serverOrderGroup, guildState.sidebarServers, id),
+            ...resetOrderItem(serverOrderGroup, 'Reset Server Order'),
             copyItem('Copy Server Link', archiveLink(id)),
             copyItem('Copy Server Name', name),
             copyItem('Copy Server ID', BigInt(id).toString(), true)
@@ -31,26 +34,26 @@
 </script>
 
 <div class="guilds">
-	<div title="Direct Messages" data-context data-keyboard-item role="button" tabindex="0" class="guild" class:selected={!guildState.guildId} class:unread={unreadGuilds.has(null)} aria-describedby={unreadGuilds.has(null) ? 'archive-unread-status' : undefined} onclick={() => changeGuildId(null)} oncontextmenu={event => showMenu(event, [hideMutedMenuItem(null)])}>
-		<div class="guild-selected-indicator" />
-		<div class="home-guild"><Icon name="dcef/filled" width={30} /></div>
-	</div>
+	<button type="button" title="Direct Messages" aria-label="Direct Messages" data-context data-keyboard-item class="guild" class:selected={!guildState.guildId} class:unread={unreadGuilds.has(null)} aria-describedby={unreadGuilds.has(null) ? 'archive-unread-status' : undefined} onclick={() => changeGuildId(null)} oncontextmenu={event => showMenu(event, [hideMutedMenuItem(null)])}>
+		<span class="guild-selected-indicator"></span>
+		<span class="home-guild"><Icon name="dcef/filled" width={30} /></span>
+	</button>
 	<hr>
 
-	{#if guildState.guilds}
-		{#each guildState.guilds as guild}
-			{#if guild._id !== "000000000000000000000000"}
-				<div title={guild.name} data-context data-keyboard-item role="button" tabindex="0" class="guild" oncontextmenu={e =>onRightClick(e, guild._id, guild.name)} class:selected={guildState.guildId === guild._id} class:unread={unreadGuilds.has(guild._id)} class:muted={isMuted(guild._id)}
-                    aria-describedby={unreadGuilds.has(guild._id) ? 'archive-unread-status' : isMuted(guild._id) ? 'archive-muted-status' : undefined} onclick={() => changeGuildId(guild._id)}>
-					<div class="guild-selected-indicator" />
-					<img src={checkUrl(guild.icon, $online) || '/favicon.png'} alt={guild.name} onerror={e => {
-                        const icon = e.currentTarget
-                        if (icon instanceof HTMLImageElement && !icon.src.endsWith("/favicon.png")) icon.src = "/favicon.png"
-                    }} />
-				</div>
-			{/if}
-		{/each}
-	{/if}
+	{#each guildState.sidebarServers as guild (guild._id)}
+		<button type="button" title={guild.name} aria-label={guild.name} data-context data-keyboard-item class="guild" oncontextmenu={e => onRightClick(e, guild._id, guild.name)} class:selected={guildState.guildId === guild._id} class:unread={unreadGuilds.has(guild._id)} class:muted={isMuted(guild._id)}
+        data-sidebar-group={serverOrderGroup} data-sidebar-id={guild._id}
+        class:drop-before={sidebarDrag.current?.group === serverOrderGroup && sidebarDrag.current.over === guild._id && !sidebarDrag.current.after}
+        class:drop-after={sidebarDrag.current?.group === serverOrderGroup && sidebarDrag.current.over === guild._id && sidebarDrag.current.after}
+        onpointerdown={event => startSidebarDrag(event, serverOrderGroup, guild._id, guildState.sidebarServers)}
+        aria-describedby={unreadGuilds.has(guild._id) ? 'archive-unread-status' : isMuted(guild._id) ? 'archive-muted-status' : undefined} onclick={() => changeGuildId(guild._id)}>
+			<span class="guild-selected-indicator"></span>
+			<img src={checkUrl(guild.icon, $online) || '/favicon.png'} alt="" draggable="false" onerror={e => {
+            const icon = e.currentTarget
+            if (icon instanceof HTMLImageElement && !icon.src.endsWith("/favicon.png")) icon.src = "/favicon.png"
+        }} />
+		</button>
+	{/each}
 </div>
 
 <style>
@@ -115,6 +118,7 @@
 	}
 
 	.guild {
+        width: calc(100% - 10px);
 		display: flex;
 		flex-direction: row;
 		align-items: center;
@@ -122,6 +126,9 @@
 		gap: 10px;
         margin-left: 10px;
 	}
+
+    .guild.drop-before { box-shadow: inset 0 2px var(--focus-ring, #8da0ff); }
+    .guild.drop-after { box-shadow: inset 0 -2px var(--focus-ring, #8da0ff); }
 
 	.guild .guild-selected-indicator {
         background-color: var(--text);

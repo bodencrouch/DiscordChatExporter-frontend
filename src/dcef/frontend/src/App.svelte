@@ -160,7 +160,7 @@
             } else if (layoutState.searchshown || layoutState.mobile) search.hideSearch(true)
         } else if (event.altKey && mod && ['arrowup', 'arrowdown'].includes(key)) {
             event.preventDefault()
-            const servers: (string | null)[] = [null, ...guildState.guilds.map((g: { _id: string }) => g._id).filter((id: string) => !/^0+$/.test(id))]
+            const servers: (string | null)[] = [null, ...guildState.sidebarServers.map(server => server._id)]
             const next = servers.indexOf(guildState.guildId) + (key === 'arrowdown' ? 1 : -1)
             await guildState.selectServer(servers[(next + servers.length) % servers.length])
             document.querySelector('.guild.selected')?.scrollIntoView({block: 'nearest'})

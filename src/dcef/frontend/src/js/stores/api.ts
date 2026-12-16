@@ -1,5 +1,5 @@
 import { buildChannelGroups, directMessagesId } from '../channelGroups'
-import type { Category, Channel, ConversationDestination, Message } from "../interfaces";
+import type { Category, Channel, ConversationDestination, Guild, Message } from "../interfaces";
 
 export async function fetchConversations(signal: AbortSignal): Promise<ConversationDestination[]> {
     const response = await fetch('/api/conversations', { signal });
@@ -73,12 +73,12 @@ export async function fetchAutocomplete(guildId: string | null, key: string, val
 
 
 
-export async function fetchGuilds() {
+export async function fetchGuilds(): Promise<Guild[]> {
     try {
         const response = await fetch('/api/guilds')
         const guilds = await response.json()
         console.log("guilds", guilds);
-        return guilds
+        return Array.isArray(guilds) ? guilds : []
         // guilds.set(response_json)
     }
     catch (e) {
