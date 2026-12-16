@@ -1,9 +1,9 @@
-import { checkUrl } from '../../js/helpers'
+import { archiveMessageLink, checkUrl } from '../../js/helpers'
 import type { Author, Message } from '../../js/interfaces'
-import { copyItem, discordLink, openDiscord, showMenu, type MenuItem } from '../../js/stores/menuStore'
+import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { setCurrentUser } from '../../js/stores/settingsStore.svelte'
 import { archive, toggleBookmark } from '../../js/stores/archive.svelte'
-import { archiveMessageLink, getGuildState, isThread } from '../../js/stores/guildState.svelte'
+import { getGuildState, isThread } from '../../js/stores/guildState.svelte'
 import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
@@ -88,11 +88,8 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     const saved = archive.bookmarks.some(item => item.id === message._id)
     items.push({name: saved ? 'Remove Bookmark' : 'Save Message', icon: 'saved', action: () => toggleBookmark(message)})
     if (row?.classList.contains('jumpable')) items.push({name: 'Jump to Message', action: () => jumpToMessage(message)})
-    const url = discordLink(message.guildId, message.channelId, message._id)
     items.push(
         copyItem('Copy Message Link', archiveMessageLink(message), true),
-        copyItem('Copy Original Discord Link', url),
-        openDiscord(url),
         copyItem('Copy Message ID', BigInt(message._id).toString(), true)
     )
     showMenu(e, items)

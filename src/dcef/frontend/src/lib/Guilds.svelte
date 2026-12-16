@@ -1,17 +1,15 @@
 <!-- GUILDS MENU -->
 
 <script lang="ts">
-	import { checkUrl } from "../js/helpers"
+	import { archiveLink, checkUrl } from "../js/helpers"
     import { getGuildState } from "../js/stores/guildState.svelte";
-    import { showMenu, copyItem, openDiscord, discordLink } from "../js/stores/menuStore";
+    import { showMenu, copyItem } from "../js/stores/menuStore";
     import Icon from "./icons/Icon.svelte";
 
     function onRightClick(e: MouseEvent, id: string, name: string) {
-        const url = discordLink(id)
         showMenu(e, [
-            copyItem('Copy Server Link', url),
+            copyItem('Copy Server Link', archiveLink(id)),
             copyItem('Copy Server Name', name),
-            openDiscord(url),
             copyItem('Copy Server ID', BigInt(id).toString(), true)
         ])
     }

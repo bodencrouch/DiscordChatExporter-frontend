@@ -198,17 +198,9 @@
     const guildState = getGuildState()
     const layoutState = getLayoutState()
 
-    // called from parsed markdown channel and message links
-    // window.globalSetGuild = async (guildId: string) => {
-    //   await guildState.changeGuildId(guildId)
-    //   await guildState.pushState()
-    // }
+    // Navigate when a channel mention is selected.
     window.globalSetChannel = async (guildId: string, channelId: string) => {
       await guildState.comboSetGuildChannel(guildId, channelId)
-      await guildState.pushState()
-    }
-    window.globalSetMessage = async (guildId: string, channelId: string, messageId: string) => {
-      await guildState.comboSetGuildChannelMessage(guildId, channelId, messageId)
       await guildState.pushState()
     }
 </script>

@@ -1,9 +1,8 @@
 <script lang="ts">
     import type { Message } from '../../js/interfaces'
     import { archive, toggleBookmark, notify } from '../../js/stores/archive.svelte'
-    import { copyTextToClipboard } from '../../js/helpers'
+    import { archiveMessageLink, copyTextToClipboard } from '../../js/helpers'
     import { messageCopyText, onMessageRightClick } from './messageRightClick'
-    import { archiveMessageLink } from '../../js/stores/guildState.svelte'
     import ArchiveIcon from '../ArchiveIcon.svelte'
     let { message }: {message: Message} = $props()
     let text = $derived(messageCopyText(message))

@@ -1,7 +1,6 @@
 <script lang="ts">
     import type { Message } from "../../js/interfaces"
-    import { archiveMessageLink } from "../../js/stores/guildState.svelte"
-    import { discordLink } from "../../js/stores/menuStore"
+    import { archiveMessageLink } from "../../js/helpers"
     import { renderTimestamp } from "../../js/time"
     import MessageMarkdown from "./MessageMarkdown.svelte"
     import MessageAttachments from "./MessageAttachments.svelte"
@@ -17,16 +16,7 @@
         embeds: forward?.embeds ?? []
     })
     let media = $derived(snapshotMedia())
-    let source = $derived.by(() => {
-        if (!reference?.channelId || !reference.messageId ||
-            /^0+$/.test(reference.channelId) || /^0+$/.test(reference.messageId)) return null
-        if (reference.message) {
-            return { href: archiveMessageLink(reference.message), external: false }
-        }
-        // A forward can outlive the original message. Only link internally
-        // when the original is in the archive.
-        return { href: discordLink(reference.guildId, reference.channelId, reference.messageId), external: true }
-    })
+    let source = $derived(reference?.message ? archiveMessageLink(reference.message) : null)
 </script>
 
 <figure data-forwarded aria-label="Forwarded message">
@@ -41,9 +31,7 @@
         {#if forward.timestamp || source}
             <footer>
                 {#if source}
-                    <a href={source.href} target={source.external ? "_blank" : undefined} rel={source.external ? "noreferrer" : undefined}>
-                        {source.external ? "Original on Discord" : "View original message"}
-                    </a>
+                    <a href={source}>View original message</a>
                 {/if}
                 {#if forward.timestamp}<time datetime={forward.timestamp}>{renderTimestamp(forward.timestamp)}</time>{/if}
             </footer>
@@ -51,9 +39,7 @@
     {:else}
         <p>This export has no forwarded content.</p>
         {#if source}
-            <a href={source.href} target={source.external ? "_blank" : undefined} rel={source.external ? "noreferrer" : undefined}>
-                {source.external ? "Original on Discord" : "View original message"}
-            </a>
+            <a href={source}>View original message</a>
         {/if}
     {/if}
 </figure>

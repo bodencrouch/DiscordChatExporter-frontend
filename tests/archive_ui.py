@@ -133,9 +133,10 @@ def controls(page, width):
     message_id = row.get_attribute('data-id')
     verify_permalink(page, CHANNEL, message_id)
     row.click(button='right', position={'x': 6, 'y': 12})
-    item('Copy Original Discord Link').click()
-    original = f'https://discord.com/channels/{int(SERVER)}/{int(CHANNEL)}/{int(message_id)}'
-    page.wait_for_function('async text => (await navigator.clipboard.readText()) === text', arg=original)
+    expect(item('Open in Discord')).to_have_count(0)
+    expect(item('Copy Original Discord Link')).to_have_count(0)
+    item('Copy Message Link').click()
+    verify_permalink(page, CHANNEL, message_id)
     if width < 800:
         client = page.context.new_cdp_session(page)
         box = row.bounding_box()
@@ -202,7 +203,7 @@ def controls(page, width):
     expect(page).to_have_url(re.compile('channel=' + DM))
     page.locator('.categories-wrapper .channel.selected').click(button='right')
     item('Copy Channel Link').click()
-    page.wait_for_function('async text => (await navigator.clipboard.readText()) === text', arg=f'https://discord.com/channels/@me/{int(DM)}')
+    page.wait_for_function('async text => (await navigator.clipboard.readText()) === text', arg=f'{BASE}/?channel={DM}')
     dm_row = page.locator('main > .channel .message[data-id]').last
     dm_row.hover()
     dm_row.get_by_title('Copy message link', exact=True).click()

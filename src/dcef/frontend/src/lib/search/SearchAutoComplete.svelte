@@ -546,9 +546,6 @@
             <div class="list-group">
                 <div class="category">
                     <div>Search Options</div>
-                    <a href="https://support.discord.com/hc/en-us/articles/115000468588-Using-Search" target="_blank" class="help-btn">
-                        <Icon name="other/help" width={16} />
-                    </a>
                 </div>
                 {#each searchOptions as filter, i}
                     <div class="item item-txt" onclick={()=>selectKeySuggestion(filter.key)} title={`${filter.key}: ${filter.value}`}>

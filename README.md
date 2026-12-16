@@ -42,7 +42,9 @@ To pick up missing forum metadata, forwarded media or inline custom emoji from a
 
 ## Controls
 
-Right-click a message, author, channel, category, thread, forum post or server to see its available actions. On touchscreens, press and hold an item or tap **•••** on a message. Copy Message Link and the toolbar link icon point to this DCEF instance. Copy Original Discord Link and Open in Discord point to the source message. Saving a message creates a local bookmark and leaves the original pins unchanged.
+Right-click a message, author, channel, category, thread, forum post or server to see its available actions. On touchscreens, press and hold an item or tap **•••** on a message. Copied server, channel, thread and message links open on this DCEF instance, including links copied from a message’s toolbar. Saving a message creates a local bookmark and leaves the original pins unchanged.
+
+Discord conversation links found in exported messages use the archive's navigation. The viewer uses local copies of Discord-hosted media from the export.
 
 Press **Ctrl + /** or choose **Keyboard Shortcuts** from the server name menu to see the controls. Use **⌘** in place of **Ctrl** on macOS. Some browser and operating system shortcuts may take precedence.
 

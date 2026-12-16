@@ -1,5 +1,5 @@
 <script>
-    import { nameRenderer, startingDayOfTheWeek, developerMode, online, gifs, linkHandler, channelScrollPosition, hideSpoilers, font, timestampFormat, dateFormat, timeFormat, locale} from '../../js/stores/settingsStore.svelte';
+    import { nameRenderer, startingDayOfTheWeek, developerMode, online, gifs, channelScrollPosition, hideSpoilers, font, timestampFormat, dateFormat, timeFormat, locale} from '../../js/stores/settingsStore.svelte';
     import { dateFormats, timeFormats, formatMoment, browserLocales } from '../../js/time';
     import RadioButton from './RadioButton.svelte';
     import RadioGroup from './RadioGroup.svelte';
@@ -295,27 +295,6 @@
                     <div class="title">Advanced</div>
                 </div>
 
-                <!-- "discord://" URL protocol for invoking application has to be registered -->
-                <RadioGroup
-                    title={"Open discord links"}
-                    description={"Right click message to open in Discord"}
-                >
-                    <RadioButton
-                        title={"In browser"}
-                        name={"linkHandler"}
-                        value={"browser"}
-                        bind:group={$linkHandler}
-                    />
-
-                    <RadioButton
-                        title={"In discord app"}
-                        name={"linkHandler"}
-                        value={"app"}
-                        bind:group={$linkHandler}
-                    />
-                </RadioGroup>
-
-                <hr>
                 <RadioGroup
                     title={"Show memory usage"}
                 >

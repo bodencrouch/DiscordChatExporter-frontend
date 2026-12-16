@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { checkUrl } from "../../js/helpers";
+    import { archiveHref, checkUrl } from "../../js/helpers";
     import type { Embed } from "../../js/interfaces";
     import MessageMarkdown from "./MessageMarkdown.svelte";
     import { renderTimestamp } from "../../js/time";
@@ -46,6 +46,9 @@
     let footerIconFailedToLoad: boolean = $state(false)
 
     const spotifyRegex = /https:\/\/open\.spotify\.com\/track\/([a-zA-Z0-9]+)/
+    let embedHref = $derived(archiveHref(embed.url))
+    let authorHref = $derived(archiveHref(embed.author?.url))
+
     let spotifyId = $derived(embed.url?.match(spotifyRegex)?.[1] ?? null)
 
     const youtubeRegex = /^(?:https?:)?\/\/(?:www|m)\.(?:youtube(?:-nocookie)?\.com|youtu.be)\/(?:[\w\-]+\?v=|embed\/|live\/|v\/)?[\w\-]+/
@@ -121,13 +124,17 @@
                             {#if embed.author.icon && !authorIconFailedToLoad}
                                 <img class="author-icon" src={checkUrl(embed.author.icon)} alt="" width="24" height="24" onerror={onAuthorIconError} />
                             {/if}
-                            <a href={embed.author.url} target="_blank" rel="noopener noreferrer">{embed.author.name}</a>
+                            {#if authorHref}
+                                <a href={authorHref} target="_blank" rel="noopener noreferrer">{embed.author.name}</a>
+                            {:else}
+                                {embed.author.name}
+                            {/if}
                         </div>
                     {/if}
 
                     <div class="title">
-                        {#if embed.url}
-                            <a href={embed.url} target="_blank" rel="noopener noreferrer">{embed.title}</a>
+                        {#if embedHref}
+                            <a href={embedHref} target="_blank" rel="noopener noreferrer">{embed.title}</a>
                         {:else}
                             {embed.title}
                         {/if}
@@ -167,9 +174,11 @@
                                                 <Icon name="player/play" width={24} />
                                             </button>
                                         {/if}
-                                        <a class="icon" href={embed.url} target="_blank" rel="noopener noreferrer">
-                                            <Icon name="player/openLink" width={24} />
-                                        </a>
+                                        {#if embedHref}
+                                            <a class="icon" href={embedHref} target="_blank" rel="noopener noreferrer">
+                                                <Icon name="player/openLink" width={24} />
+                                            </a>
+                                        {/if}
                                     </div>
                                 {/if}
                             {/if}

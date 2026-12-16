@@ -1,7 +1,8 @@
 <script lang="ts">
+    import { archiveLink } from "../../js/helpers"
     import { getGuildState } from "../../js/stores/guildState.svelte"
     import { archive } from "../../js/stores/archive.svelte"
-    import { showMenu, copyItem, discordLink, type MenuItem } from "../../js/stores/menuStore"
+    import { showMenu, copyItem, type MenuItem } from "../../js/stores/menuStore"
     import Icon from "../icons/Icon.svelte"
 
     const guildState = getGuildState()
@@ -12,7 +13,7 @@
             {name: 'Keyboard Shortcuts', icon: 'info', action: () => archive.panel = 'shortcuts'}
         ]
         if (guildState.guildId) {
-            items.push(copyItem('Copy Server Link', discordLink(guildState.guildId), true),
+            items.push(copyItem('Copy Server Link', archiveLink(guildState.guildId), true),
                 copyItem('Copy Server ID', BigInt(guildState.guildId).toString()))
         }
         showMenu(e, items)

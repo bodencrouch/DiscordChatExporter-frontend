@@ -1,4 +1,4 @@
-import type { Category, Channel, Message } from "../interfaces";
+import type { Category, Channel } from "../interfaces";
 import { getSearchState } from "../../lib/search/searchState.svelte";
 import { isObjectEqual } from "../helpers";
 import { fetchCategoriesChannelsThreads, fetchGuilds } from "./api";
@@ -6,14 +6,6 @@ import { getLayoutState } from "./layoutState.svelte";
 
 let guilds = $state(await fetchGuilds());
 let previousChannel: { guild: string | null, channel: string } | undefined
-export function archiveMessageLink(message: Pick<Message, 'guildId' | 'channelId' | '_id'>) {
-	const url = new URL(window.location.pathname, window.location.origin)
-	if (message.guildId && !/^0+$/.test(message.guildId)) url.searchParams.set('guild', message.guildId)
-	url.searchParams.set('channel', message.channelId)
-	url.searchParams.set('channelmessage', message._id)
-	return url.href
-}
-
 const lastChannels = new Map<string | null, string>()
 let guildRequest = 0
 let guildId = $state("nonExistingGuildId");  // will be changed before the first load

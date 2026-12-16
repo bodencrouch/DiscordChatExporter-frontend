@@ -1,11 +1,49 @@
 import type { Message } from "./interfaces";
 import { snowflakeToDate } from "./time";
 
+export function archiveLink(guildId: string | null, channelId?: string, messageId?: string) {
+    const url = new URL(window.location.pathname, window.location.origin)
+    if (guildId && !/^0+$/.test(guildId)) url.searchParams.set('guild', guildId)
+    if (channelId) url.searchParams.set('channel', channelId)
+    if (messageId) url.searchParams.set('channelmessage', messageId)
+    return url.href
+}
+
+export function archiveMessageLink(message: Pick<Message, 'guildId' | 'channelId' | '_id'>) {
+    return archiveLink(message.guildId, message.channelId, message._id)
+}
+
+const discordConversation = /^(?:https:\/\/)?(?:canary\.|ptb\.)?discord(?:app)?\.com\/channels\/(@me|\d{17,24})\/(\d{17,24})(?:\/(\d{17,24}))?(?![\d/])(?:[?#][^\s<>()]*)?$/i
+
+export function importedConversationLink(href: string) {
+    const match = discordConversation.exec(href)
+    if (!match) return null
+    const [, server, channel, message] = match
+    return archiveLink(server.toLowerCase() === '@me' ? null : server.padStart(24, '0'),
+        channel.padStart(24, '0'), message?.padStart(24, '0'))
+}
+
+export function isDiscordUrl(value: unknown) {
+    if (typeof value !== 'string') return false
+    try {
+        const url = new URL(value, window.location.href)
+        return url.protocol === 'discord:' ||
+            /(?:^|\.)(?:discord\.(?:com|gg)|discordapp\.(?:com|net))\.?$/i.test(url.hostname)
+    } catch {
+        return false
+    }
+}
+
+export function archiveHref(value: string | null | undefined) {
+    if (!value) return undefined
+    return importedConversationLink(value) ?? (isDiscordUrl(value) ? undefined : value)
+}
+
 export function checkUrl(asset: unknown): string {
     if (!asset || typeof asset !== 'object' || !('path' in asset)) return '';
     const path = asset.path;
     if (typeof path !== 'string' || !path) return '';
-    if (/^https?:\/\//i.test(path)) return path;
+    if (/^https?:\/\//i.test(path)) return isDiscordUrl(path) ? '' : path;
     return '/input/' + path.split('/').map(encodeURIComponent).join('/');
 }
 

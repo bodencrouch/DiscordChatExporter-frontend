@@ -1,6 +1,5 @@
-import { get, writable } from 'svelte/store'
+import { writable } from 'svelte/store'
 import { copyTextToClipboard } from '../helpers'
-import { linkHandler } from './settingsStore.svelte'
 import { notify } from './archive.svelte'
 
 export const isMenuHidden = writable(false)
@@ -31,16 +30,5 @@ export function showMenu(event: MouseEvent, items: MenuItem[]) {
 export function copyItem(name: string, text: string, divider = false): MenuItem {
     return { name, divider, icon: name.includes('Link') ? 'link' : 'copy', action: async () => {
         notify(await copyTextToClipboard(text) ? 'Copied to clipboard' : 'Clipboard unavailable')
-    }}
-}
-
-export function discordLink(guild: string | null, ...ids: string[]) {
-    const server = guild && !/^0+$/.test(guild) ? BigInt(guild).toString() : '@me'
-    return 'https://discord.com/channels/' + [server, ...ids.map(id => BigInt(id).toString())].join('/')
-}
-
-export function openDiscord(url: string): MenuItem {
-    return { name: 'Open in Discord', icon: 'link', action: () => {
-        window.open(get(linkHandler) === 'app' ? url.replace('https://discord.com/', 'discord://') : url, '_blank', 'noopener,noreferrer')
     }}
 }
