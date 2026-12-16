@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { archiveLink } from '../../js/helpers'
+    import { archiveLink, referencedArchiveMessage } from '../../js/helpers'
+    import { embedSpoilerForText } from '../../js/markdownLinks'
     import type { Guild, Message } from '../../js/interfaces'
     import { openArchiveDestination } from '../../js/stores/archiveNavigation'
     import { findThread, getGuildState } from '../../js/stores/guildState.svelte'
@@ -16,17 +17,17 @@
     import MessageTimestamp from './MessageTimestamp.svelte'
     import type { systemEvent } from './messageEnums'
 
-    let { message, kind, event, messageState }: {
+    let { message, kind, event }: {
         message: Message
         kind: string
         event: NonNullable<ReturnType<typeof systemEvent>>
-        messageState: unknown
     } = $props()
     const guild = getGuildState()
     const layout = getLayoutState()
     const profile = getViewUserState()
     let guildName = $derived(guild.guilds.find((server: Guild) => server._id === message.guildId)?.name ?? 'This server')
     let content = $derived(message.content?.[0]?.content?.trim() ?? '')
+    let embedSpoiler = $derived(embedSpoilerForText(content))
     let member = $derived(message.mentions?.[0])
     let memberName = $derived(member?.nickname || member?.name)
     let duration = $derived(formatDuration(message.timestamp, message.callEndedTimestamp))
@@ -37,7 +38,7 @@
         findThread(reference?.messageId ?? '') ??
         findThread(message._id)
     )
-    let pinnedMessage = $derived(reference?.message ?? message.referencedMessage)
+    let pinnedMessage = $derived(referencedArchiveMessage(message))
 
     function formatDuration(started: string, ended: string | null) {
         if (!ended) return ''
@@ -95,7 +96,7 @@
             <MessageMarkdown {content} emotes={message.emotes ?? []} mentions={message.mentions ?? []}
                 roles={message.roles ?? []} channels={message.channels ?? []} />
         {/if}
-        {#each message.embeds ?? [] as embed}<MessageEmbed {embed} {messageState} />{/each}
+        {#each message.embeds ?? [] as embed}<MessageEmbed {embed} spoiler={embedSpoiler(embed.url)} />{/each}
         {#if message.attachments?.length}<MessageAttachments attachments={message.attachments} />{/if}
         {#if message.stickers?.length}<MessageStickers stickers={message.stickers} />{/if}
         {#if message.reactions?.length}<MessageReactions reactions={message.reactions} />{/if}

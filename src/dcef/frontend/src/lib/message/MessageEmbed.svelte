@@ -11,9 +11,9 @@
 
     interface MyProps {
         embed: Embed;
-        messageState: any;
+        spoiler?: boolean;
     }
-    let { embed, messageState }: MyProps = $props();
+    let { embed, spoiler = false }: MyProps = $props();
 
     let fieldGroups = $derived.by(()=> {
         let groups = []
@@ -97,7 +97,7 @@
     }
 </script>
 
-<MediaSpoiler spoiler={!!messageState?.messageContentLinkIsSpoilered || isSpoilerAttachment(embed.video)}
+<MediaSpoiler spoiler={spoiler || isSpoilerAttachment(embed.video) || isSpoilerAttachment(embed.thumbnail)}
     label="Reveal spoiler embed">
 <div class="main-wrapper">
     {#if tenorId}

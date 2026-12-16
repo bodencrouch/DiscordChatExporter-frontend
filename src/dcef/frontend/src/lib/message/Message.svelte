@@ -23,18 +23,6 @@
     const isDebugModeEnabled = typeof localStorage !== "undefined" && localStorage.getItem("DEBUG") === "1";
 
     function getMessageState(message: Message, previousMessage: Message | null) {
-        function inviteIds(messageContent: string): string[] {
-            const inviteRegex = /(https?:\/\/)?(www\.)?((discordapp\.com\/invite)|(discord\.gg))\/(\w+)/
-            let ids = []
-            let match = messageContent.match(inviteRegex)
-            while (match) {
-                ids.push(match[6])
-                messageContent = messageContent.replace(match[0], "")
-                match = messageContent.match(inviteRegex)
-            }
-            return ids
-        }
-
         /**
          * Should this message merge with the previous message?
          */
@@ -70,11 +58,6 @@
             return regex.test(messageContent)
         }
 
-        function messageContentLinkIsSpoilered(messageContent: string): boolean {
-            const regex = /\|\|.*?https?:\/\/(www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b([-a-zA-Z0-9()@:%_\+.~#?&//=]*).*?\|\|/g
-            return regex.test(messageContent)
-        }
-
         function messageIsFromDifferentGuild(message: Message): boolean {
             if (!message.reference) {
                 return false
@@ -88,17 +71,11 @@
         }
 
         return {
-            get inviteIds(): string[] {
-                return inviteIds(message.content[0]?.content ?? '')
-            },
             get shouldMerge(): boolean {
                 return shouldMerge(previousMessage, message)
             },
             get messageContentIsLink(): boolean {
                 return messageContentIsLink(message.content[0]?.content ?? '')
-            },
-            get messageContentLinkIsSpoilered(): boolean {
-                return messageContentLinkIsSpoilered(message.content[0]?.content ?? '')
             },
             get messageIsFromDifferentGuild(): boolean {
                 return messageIsFromDifferentGuild(message)
@@ -125,7 +102,7 @@
         {#if kind === "AutoModerationAction"}
             <MessageAutoModerationAction message={message} messageState={messageState} />
         {:else if event}
-            <MessageSystemNotification {message} {kind} {event} {messageState} />
+            <MessageSystemNotification {message} {kind} {event} />
         {:else}
             <MessageOrdinary message={message} messageState={messageState} />
         {/if}

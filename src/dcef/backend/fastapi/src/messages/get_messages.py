@@ -151,8 +151,9 @@ def get_shared_messages(
 	else:
 		fields.update({"attachments": 1, "forwardedMessage.attachments": 1})
 		if kind == "media":
+			fields.update({"content": {"$slice": 1}, "forwardedMessage.content": 1})
 			for prefix in prefixes:
-				fields.update({f"{prefix}embeds.{field}": 1 for field in ("images", "image", "thumbnail", "video")})
+				fields.update({f"{prefix}embeds.{field}": 1 for field in ("url", "images", "image", "thumbnail", "video")})
 	messages = list(collection.find(query, fields).sort("_id", -1).limit(limit + 1))
 	older = messages[limit - 1]["_id"] if len(messages) > limit else None
 	return {"messages": messages[:limit], "older": older}

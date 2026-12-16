@@ -56,8 +56,8 @@ export function archiveHref(value: string | null | undefined) {
     return importedConversationLink(value) ?? (isDiscordUrl(value) ? undefined : value)
 }
 
-export function isSpoilerAttachment(asset: Pick<Asset, 'filenameWithoutHash'> | null | undefined) {
-    return asset?.filenameWithoutHash?.startsWith('SPOILER_') ?? false
+export function isSpoilerAttachment(asset: Pick<Asset, 'filenameWithoutHash' | 'spoiler'> | null | undefined) {
+    return asset?.spoiler === true || (asset?.filenameWithoutHash?.startsWith('SPOILER_') ?? false)
 }
 
 export function checkUrl(asset: unknown): string {

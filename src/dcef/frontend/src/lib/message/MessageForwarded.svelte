@@ -1,6 +1,7 @@
 <script lang="ts">
     import type { Message } from "../../js/interfaces"
     import { archiveMessageLink, originalDiscordMessageLink, referencedArchiveMessage } from "../../js/helpers"
+    import { embedSpoilerForText } from "../../js/markdownLinks"
     import { renderTimestamp } from "../../js/time"
     import MessageMarkdown from "./MessageMarkdown.svelte"
     import MessageAttachments from "./MessageAttachments.svelte"
@@ -9,8 +10,9 @@
     import MessagePoll from "./MessagePoll.svelte"
     import { buildPoll } from "./messagePollData"
 
-    let { message, messageState }: { message: Message, messageState: unknown } = $props()
+    let { message }: { message: Message } = $props()
     let forward = $derived(message.forwardedMessage)
+    let embedSpoiler = $derived(embedSpoilerForText(forward?.content ?? ''))
     let poll = $derived(forward ? buildPoll(forward) : null)
     let reference = $derived(referencedArchiveMessage(message))
     const snapshotMedia = () => ({
@@ -29,7 +31,7 @@
         {#if forward.content}<MessageMarkdown content={forward.content} emotes={forward.emotes ?? []} />{/if}
         {#if poll}<MessagePoll {poll} />{/if}
         {#each media.embeds as embed}
-            {#if embed !== poll?.summaryEmbed}<MessageEmbed {embed} {messageState} />{/if}
+            {#if embed !== poll?.summaryEmbed}<MessageEmbed {embed} spoiler={embedSpoiler(embed.url)} />{/if}
         {/each}
         {#if media.attachments.length}<MessageAttachments attachments={media.attachments} />{/if}
         {#if media.stickers.length}<MessageStickers stickers={media.stickers} />{/if}

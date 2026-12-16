@@ -9,6 +9,8 @@
 	import MessageContent from "./MessageContent.svelte";
 	import MessageEmbed from "./MessageEmbed.svelte";
 	import MessageForwarded from "./MessageForwarded.svelte";
+	import { archivedInvites, embedSpoilerSource, markdownLinks } from "../../js/markdownLinks";
+	import MediaSpoiler from "./MediaSpoiler.svelte";
 	import MessageInvite from "./MessageInvite.svelte";
 	import MessagePoll from "./MessagePoll.svelte";
 	import MessageReactions from "./MessageReactions.svelte";
@@ -22,6 +24,9 @@
 
 	$: poll = buildPoll(message);
 	$: content = message.content?.[0]?.content ?? '';
+	$: links = /\|\||discord(?:app)?\.com\/invite|discord\.gg/i.test(content) ? markdownLinks(content) : { visible: [], hidden: [] };
+	$: embedSpoiler = embedSpoilerSource(links);
+	$: invites = archivedInvites(links);
 
 </script>
 
@@ -46,12 +51,12 @@
 			{#if (!messageState.messageContentIsLink || !content.includes("https://tenor.com/view/")) && (!poll || content !== "")}
 				<div><MessageContent {message} /></div>
 			{/if}
-			{#each messageState.inviteIds as inviteId}
-				<MessageInvite {inviteId} />
+			{#each invites as [inviteId, spoiler] (inviteId)}
+				<MediaSpoiler {spoiler} label="Reveal spoiler invitation"><MessageInvite {inviteId} /></MediaSpoiler>
 			{/each}
 			{#if poll}<div><MessagePoll {poll} /></div>{/if}
 			{#each message.embeds ?? [] as embed}
-				{#if embed !== poll?.summaryEmbed}<div><MessageEmbed {embed} {messageState} /></div>{/if}
+				{#if embed !== poll?.summaryEmbed}<div><MessageEmbed {embed} spoiler={embedSpoiler(embed.url)} /></div>{/if}
 			{/each}
 			{#if message.attachments}
 				<div><MessageAttachments attachments={message.attachments} /></div>
@@ -60,7 +65,7 @@
 				<MessageStickers stickers={message.stickers} />
 			{/if}
 			{#if message.forwardedMessage || message.reference?.type === "Forward"}
-				<MessageForwarded {message} {messageState} />
+				<MessageForwarded {message} />
 			{/if}
 		</div>
 		{#if message.reactions}

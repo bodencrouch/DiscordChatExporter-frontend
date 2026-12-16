@@ -215,9 +215,25 @@ const markdownLink = {
                 href: target, title: node.title, 'data-original-discord-link': node.target
             })
         }
-        if (isDiscordUrl(node.target)) return output(node.content, state)
+        if (isDiscordUrl(node.target)) {
+            return SimpleMarkdown.htmlTag('span', output(node.content, linkState), { 'data-archived-discord-url': node.target })
+        }
         return SimpleMarkdown.defaultRules.link.html(node, output, linkState)
     },
+}
+
+const bareInvite: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
+    order: SimpleMarkdown.defaultRules.text.order - 0.55,
+    match(source, _state, previous) {
+        if (/[\w.\/-]$/.test(previous ?? '')) return null
+        return /^(?:www\.)?(?:discord\.gg\/|discord(?:app)?\.com\/invite\/)[\w-]+/i.exec(source)
+    },
+    parse(capture) {
+        return { type: 'link', content: [{ type: 'text', content: capture[0] }], target: 'https://' + capture[0] }
+    },
+    html(node, output, state) {
+        return markdownLink.html(node, output, state)
+    }
 }
 
 const markdownImage = {
@@ -467,6 +483,7 @@ export const rules = {
     mailto: SimpleMarkdown.defaultRules.mailto,
     url: SimpleMarkdown.defaultRules.url,
     link: markdownLink,
+    bareInvite,
     image: markdownImage,
     // reflink: SimpleMarkdown.defaultRules.reflink,
     refimage: SimpleMarkdown.defaultRules.refimage,

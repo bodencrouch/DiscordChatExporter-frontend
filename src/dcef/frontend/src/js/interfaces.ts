@@ -22,6 +22,7 @@ export interface Category {
 }
 
 export interface Asset {
+	spoiler?: boolean;
 	_id: string;
 	originalPath: string;
 	localPath: string;
