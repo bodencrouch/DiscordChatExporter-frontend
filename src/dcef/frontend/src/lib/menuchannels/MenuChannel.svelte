@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { conversationMuted, showInSidebar, unreadIndicator } from '../../js/stores/mutedConversations.svelte'
     import { archive } from '../../js/stores/archive.svelte'
     import { orderMenuItems, sidebarDrag, startSidebarDrag } from '../../js/stores/sidebarOrder.svelte'
     import Icon from '../icons/Icon.svelte'
@@ -20,7 +21,11 @@
     let isOpen: boolean = $state(false)
     const guildState = getGuildState()
     const layoutState = getLayoutState()
-    let unread = $derived(Boolean(archive.unread[channel._id]) || channel.threads.some(thread => archive.unread[thread._id]))
+    const muted = $derived(conversationMuted(channel.guildId, channel._id))
+    const threads = $derived(channel.threads.filter(thread =>
+        showInSidebar(thread.guildId, thread._id, thread._id === guildState.threadId)))
+    const unread = $derived(unreadIndicator(channel.guildId, channel._id) ||
+        threads.some(thread => unreadIndicator(thread.guildId, thread._id)))
 
 
     async function toggle() {
@@ -48,8 +53,8 @@
     class:drop-before={sidebarDrag.current?.group === group && sidebarDrag.current.over === channel._id && !sidebarDrag.current.after}
     class:drop-after={sidebarDrag.current?.group === group && sidebarDrag.current.over === channel._id && sidebarDrag.current.after}
     data-sidebar-group={group} data-sidebar-id={channel._id}>
-    <button type="button" data-context data-keyboard-item class="channel" class:unread
-        aria-describedby={unread ? 'archive-unread-status' : undefined}
+    <button type="button" data-context data-keyboard-item class="channel" class:unread class:muted
+        aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined}
         class:selected={guildState.channelId === channel._id}
         onclick={toggle}
         oncontextmenu={(e) => channelMenu(e, channel, false, {order: orderMenuItems(group, siblings, channel._id)})}
@@ -63,7 +68,7 @@
         </span>
         <span class="channel-name" title="{channel.msg_count} messages">{channel.name}</span>
     </button>
-    {#if channel.threads.length}
+    {#if threads.length}
         <button type="button" class="thread-toggle" class:collapsed={!isOpen}
             aria-expanded={isOpen} aria-label={`${isOpen ? 'Collapse' : 'Expand'} threads in ${channel.name}`}
             onclick={() => isOpen = !isOpen}>
@@ -71,9 +76,9 @@
         </button>
     {/if}
 </div>
-{#each channel.threads as thread (thread._id)}
+{#each threads as thread (thread._id)}
     {#if isOpen || thread._id == guildState.threadId}
-        <MenuThread parentChannelId={channel._id} thread={thread} isLast={!isOpen || thread === channel.threads[channel.threads.length - 1]} />
+        <MenuThread parentChannelId={channel._id} thread={thread} isLast={!isOpen || thread === threads[threads.length - 1]} />
     {/if}
 {/each}
 
@@ -107,6 +112,7 @@
 	}
 
 	.channel-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .channel.muted:not(.selected):not(:hover) { color: var(--subtle); }
     .channel.unread { color: var(--text); font-weight: 650; }
     .channel.unread::before { content: ''; position: absolute; left: -8px; width: 4px; height: 8px; border-radius: 0 4px 4px 0; background: var(--text); }
     .channel.selected { background: var(--surface-selected); }

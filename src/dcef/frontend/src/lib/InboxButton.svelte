@@ -1,7 +1,8 @@
 <script lang="ts">
+    import { unreadIndicator } from '../js/stores/mutedConversations.svelte'
     import { archive, openInbox } from '../js/stores/archive.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
-    const unread = $derived(Object.keys(archive.unread).length > 0)
+    const unread = $derived(Object.entries(archive.unread).some(([id, marker]) => unreadIndicator(marker.guild, id)))
 </script>
 
 <button type="button" title="Inbox" aria-label="Inbox" aria-haspopup="dialog" class="inbox-button"

@@ -1,15 +1,15 @@
 <script lang="ts">
     import { onMount, tick } from 'svelte'
-    import { archive, markInboxRead, markRead, notify, restoreInboxFocus } from '../js/stores/archive.svelte'
+    import { archive, markRead, notify, restoreInboxFocus } from '../js/stores/archive.svelte'
     import { getGuildState, findChannel, findThread } from '../js/stores/guildState.svelte'
     import { getLayoutState } from '../js/stores/layoutState.svelte'
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
     import { currentUserId, currentUserName1 } from '../js/stores/settingsStore.svelte'
-    import { fetchConversations } from '../js/stores/api'
+    import { archivedConversation, conversationMuted } from '../js/stores/mutedConversations.svelte'
     import { contextMenu, copyItem, showMenu } from '../js/stores/menuStore'
     import { archiveLink, originalDiscordMessageLink } from '../js/helpers'
     import { renderTimestamp } from '../js/time'
-    import type { ConversationDestination, Guild, Message } from '../js/interfaces'
+    import type { Guild, Message } from '../js/interfaces'
     import Menu from './components/menu/Menu.svelte'
     import MessageMarkdown from './message/MessageMarkdown.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
@@ -24,7 +24,7 @@
     const layout = getLayoutState()
     let dialog = $state<HTMLDialogElement>()
     let list: HTMLDivElement
-    let directory = $state<ConversationDestination[]>([])
+    let showMuted = $state(false)
     let mentions = $state<Mention[]>([])
     let dismissed = $state<string[]>([])
     let older = $state<string | null>(null)
@@ -35,18 +35,20 @@
     const home = '000000000000000000000000'
     const noProfile = $derived(!/^\d{1,24}$/.test($currentUserId) || /^0+$/.test($currentUserId))
     const inboxUnreads = $derived.by(() => {
-        const destinations = new Map(directory.map(item => [item.channel, item.name]))
         const servers = new Map(guild.guilds.map((server: Guild) => [server._id, server.name]))
         return Object.entries(archive.unread)
             .sort((a, b) => b[1].message.localeCompare(a[1].message))
             .map(([channel, marker]) => ({
                 channel,
                 ...marker,
+                muted: conversationMuted(marker.guild, channel),
                 name: findChannel(channel)?.name || findThread(channel)?.name ||
-                    marker.name || destinations.get(channel) || channel.replace(/^0+/, ''),
+                    marker.name || archivedConversation(channel)?.name || channel.replace(/^0+/, ''),
                 server: marker.guild ? servers.get(marker.guild) || 'Server' : 'Direct Messages'
             }))
     })
+    const hasMutedUnreads = $derived(inboxUnreads.some(row => row.muted))
+    const visibleUnreads = $derived(showMuted ? inboxUnreads : inboxUnreads.filter(row => !row.muted))
     const visibleMentions = $derived(mentions.filter(message => !dismissed.includes(message._id)))
 
     function close() { archive.panel = '' }
@@ -151,14 +153,7 @@
         const element = dialog
         if (!element) return
         element.showModal()
-        const controller = new AbortController()
-        if (Object.values(archive.unread).some(marker => !marker.name)) {
-            void fetchConversations(controller.signal).then(rows => {
-                if (!controller.signal.aborted) directory = rows
-            }).catch(() => {})
-        }
         return () => {
-            controller.abort()
             request?.abort()
             if ($contextMenu?.trigger?.closest('dialog') === element) contextMenu.set(null)
             element.close()
@@ -181,17 +176,24 @@
                 <button type="button" aria-pressed={archive.inboxTab === 'unreads'} onclick={() => tab('unreads')}>Unreads</button>
                 <button type="button" aria-pressed={archive.inboxTab === 'mentions'} onclick={() => tab('mentions')}>Mentions</button>
             </div>
-            {#if archive.inboxTab === 'unreads' && inboxUnreads.length}
-                <button type="button" class="control" onclick={() => { markInboxRead(); void restoreTabFocus() }}>Mark All as Read</button>
+            {#if archive.inboxTab === 'unreads'}
+                <div class="unread-controls">
+                    {#if hasMutedUnreads}
+                        <button type="button" class="control" aria-pressed={showMuted} onclick={() => showMuted = !showMuted}>Include muted</button>
+                    {/if}
+                    {#if visibleUnreads.length}
+                        <button type="button" class="control" onclick={() => { markRead(...visibleUnreads.map(row => row.channel)); void restoreTabFocus() }}>Mark All as Read</button>
+                    {/if}
+                </div>
             {:else if archive.inboxTab === 'mentions' && !noProfile}
                 <button type="button" class="control profile" onclick={chooseUser} title="Switch archive profile">{$currentUserName1 || 'Archive user'}</button>
             {/if}
         </div>
         <div class="list" bind:this={list}>
             {#if archive.inboxTab === 'unreads'}
-                {#each inboxUnreads as row (row.channel)}
-                    <article class="unread">
-                        <div class="source"><strong>{row.name}</strong><span>{row.server}</span></div>
+                {#each visibleUnreads as row (row.channel)}
+                    <article class="unread" class:muted={row.muted}>
+                        <div class="source"><strong>{row.name}</strong><span>{row.server}{row.muted ? ' · Muted' : ''}</span></div>
                         <div class="actions">
                             <a data-context href={archiveLink(row.guild, row.channel, row.message)}
                                 oncontextmenu={event => messageMenu(event, row.guild, row.channel, row.message)} onclick={event => jump(event, row.guild, row.channel, row.message)}>Jump to unread</a>
@@ -199,7 +201,7 @@
                         </div>
                     </article>
                 {:else}
-                    <p class="state">No unread conversations.</p>
+                    <p class="state">{hasMutedUnreads ? 'No unmuted unread conversations.' : 'No unread conversations.'}</p>
                 {/each}
             {:else if noProfile}
                 <p class="state">Choose an archive profile to see its mentions.</p>
@@ -253,6 +255,7 @@
     dialog::backdrop { background: #0b0b10b8; }
     section { display: flex; flex-direction: column; max-height: min(720px, 88dvh); }
     header, .toolbar, .filters, .actions, .source, .byline { display: flex; gap: 8px; align-items: center; }
+    .unread-controls { display: flex; gap: 4px; flex-wrap: wrap; justify-content: end; }
     header, .toolbar { justify-content: space-between; padding: 10px 14px; }
     header { padding-bottom: 0; }
     .toolbar { flex-wrap: wrap; border-bottom: 1px solid var(--edge); }
@@ -262,10 +265,12 @@
     .close { padding: 5px; display: grid; place-items: center; }
     .filters button, .control { font-weight: 600; padding: 6px 9px; font-size: 13px; }
     .filters button[aria-pressed=true], .control { background: var(--hover); }
+    .unread-controls button[aria-pressed=true] { background: var(--surface-selected); }
     .profile { max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .list { min-height: 72px; overflow: auto; padding: 12px 14px 16px; }
     article { background: var(--sidebar); border: 1px solid var(--edge); border-radius: 8px; padding: 9px 11px; margin-bottom: 8px; }
     .source, .byline { flex-wrap: wrap; overflow-wrap: anywhere; }
+    .unread.muted .source strong { color: var(--muted); }
     .source span, time, .state { color: var(--muted); font-size: 13px; }
     .byline { margin-top: 7px; font-size: 13px; }
     .excerpt { margin: 3px 0; overflow-wrap: anywhere; }

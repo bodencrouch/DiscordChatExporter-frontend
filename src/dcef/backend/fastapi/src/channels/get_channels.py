@@ -223,11 +223,20 @@ def get_conversations():
 			elif channel_type in FORUM_TYPES:
 				kind = "forum"
 			detail = "Direct Messages" if direct else " · ".join(part for part in (name, context) if part)
-			results.append({
+			destination = {
 				"guild": None if direct else guild_id,
 				"channel": channel["_id"],
 				"name": channel.get("name") or "Unnamed conversation",
 				"detail": detail,
 				"kind": kind,
-			})
+			}
+			if channel_type in THREAD_TYPES and parent:
+				destination["parentId"] = parent["_id"]
+			if not direct:
+				category = parent.get("categoryId") if channel_type in THREAD_TYPES else channel.get("categoryId")
+				if channel_type in THREAD_TYPES and not parent:
+					destination["categoryId"] = "standalone-threads"
+				else:
+					destination["categoryId"] = category if category and str(category).strip("0") else "uncategorized"
+			results.append(destination)
 	return results

@@ -6,6 +6,8 @@ export interface Guild {
 }
 
 export interface ConversationDestination {
+	categoryId?: string;
+	parentId?: string;
 	guild: string | null;
 	channel?: string;
 	name: string;

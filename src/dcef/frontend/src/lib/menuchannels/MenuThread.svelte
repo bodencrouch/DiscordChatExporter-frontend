@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { conversationMuted, unreadIndicator } from '../../js/stores/mutedConversations.svelte'
     import { archive } from '../../js/stores/archive.svelte'
     import { channelMenu } from "./channelMenu"
     import type { Channel } from "../../js/interfaces";
@@ -6,9 +7,9 @@
     import { getLayoutState } from "../../js/stores/layoutState.svelte";
 
 
-    export let thread: Channel
-    export let parentChannelId: string
-    export let isLast: boolean
+    let { thread, parentChannelId, isLast }: {thread: Channel; parentChannelId: string; isLast: boolean} = $props()
+    const muted = $derived(conversationMuted(thread.guildId, thread._id))
+    const unread = $derived(unreadIndicator(thread.guildId, thread._id))
 
 
     async function changeThread(guildId: string, channelId: string, threadId: string) {
@@ -27,7 +28,7 @@
     const layoutState = getLayoutState()
 </script>
 
-<div data-context data-keyboard-item role="button" tabindex="0" class="thread" class:unread={!!archive.unread[thread._id]} aria-describedby={archive.unread[thread._id] ? 'archive-unread-status' : undefined} class:selected={thread._id == guildState.threadId} on:click={()=>changeThread(thread.guildId, parentChannelId, thread._id)} on:contextmenu|preventDefault={(e) => channelMenu(e, thread, true)}>
+<div data-context data-keyboard-item role="button" tabindex="0" class="thread" class:unread class:muted aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined} class:selected={thread._id == guildState.threadId} onclick={() => changeThread(thread.guildId, parentChannelId, thread._id)} oncontextmenu={e => channelMenu(e, thread, true)}>
     <div class="thread-icon">
         {#if isLast}
             <svg class="up" width="12" height="11" viewBox="0 0 12 11" fill="none" aria-hidden="true">
@@ -103,6 +104,7 @@
         height: 20px;
         overflow: hidden;
     }
+    .thread.muted:not(.selected):not(:hover) .thread-name { opacity: .7; }
     .thread.unread::before { content: ''; position: absolute; left: -13px; width: 5px; height: 5px; border-radius: 50%; background: var(--text); }
     .unread .thread-name { color: var(--text); font-weight: 650; }
     .selected .thread-name {

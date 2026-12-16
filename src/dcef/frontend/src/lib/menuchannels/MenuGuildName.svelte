@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { hideMutedMenuItem, muteMenuItem } from '../../js/stores/mutedConversations.svelte'
     import { archiveLink } from "../../js/helpers"
     import { getGuildState } from "../../js/stores/guildState.svelte"
     import { archive, markGuildRead, openSavedMessages } from "../../js/stores/archive.svelte"
@@ -16,12 +17,14 @@
         ]
         const id = guildState.guildId
         if (id) {
+            items.push(muteMenuItem(id, 'Server'))
             if (Object.values(archive.unread).some(marker => marker.guild === id)) {
                 items.unshift({name: 'Mark as Read', action: () => markGuildRead(id)})
             }
             items.push(copyItem('Copy Server Link', archiveLink(id), true),
                 copyItem('Copy Server ID', BigInt(id).toString()))
         }
+        items.push(hideMutedMenuItem(id))
         items.push(...resetOrderItem(sidebarGroup(id), 'Reset Category Order'))
         showMenu(e, items)
     }

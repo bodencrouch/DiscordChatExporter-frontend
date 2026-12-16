@@ -1,6 +1,7 @@
 <script lang="ts">
     import { untrack } from 'svelte'
     import ForumPostTags from './ForumPostTags.svelte'
+    import { conversationMuted, unreadIndicator } from '../js/stores/mutedConversations.svelte'
     import { archive } from '../js/stores/archive.svelte'
     import { channelMenu } from './menuchannels/channelMenu'
     import type { Asset, Channel } from '../js/interfaces'
@@ -201,10 +202,12 @@
 
     <div class="posts" bind:this={postList} class:grid aria-busy={loading}>
         {#each cards as { post, author, avatar, content, image, lastActivity, matchId } (post._id)}
+            {@const unread = unreadIndicator(post.guildId, post._id)}
+            {@const muted = conversationMuted(post.guildId, post._id)}
             <button type="button" data-context data-keyboard-item
                 oncontextmenu={(event) => channelMenu(event, post, true)} onkeydown={navigate}
-                class="post" class:unread={!!archive.unread[post._id]}
-                aria-describedby={archive.unread[post._id] ? 'archive-unread-status' : undefined}
+                class="post" class:unread class:muted
+                aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined}
                 class:selected={guild.threadId === post._id}
                 onclick={() => openPost(post, matchId)}>
                 {#if image}
@@ -285,6 +288,7 @@
     .author img { flex: none; width: 20px; height: 20px; border-radius: 50%; object-fit: cover; }
     .match { color: var(--link); }
     small { display: flex; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+    .post.muted:not(.selected):not(:hover) strong { color: var(--muted); }
     .post.unread small::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: #e5e5ee; align-self: center; }
     .thumbnail { width: min(30%, 94px); aspect-ratio: 1; object-fit: cover; border-radius: 6px; flex: none; }
     .grid .thumbnail { width: 100%; aspect-ratio: 16 / 9; }

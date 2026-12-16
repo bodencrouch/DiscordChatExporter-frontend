@@ -135,10 +135,6 @@ export function markRead(...channelIds: string[]) {
     saveUnread(next, 'Marked as read')
 }
 
-export function markInboxRead() {
-    if (Object.keys(archive.unread).length) saveUnread({}, 'All conversations marked as read')
-}
-
 export function markGuildRead(id: string) {
     markRead(...Object.keys(archive.unread).filter(channel => archive.unread[channel].guild === id))
 }

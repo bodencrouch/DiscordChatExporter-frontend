@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { conversationMuted, showInSidebar, unreadIndicator } from '../../js/stores/mutedConversations.svelte'
     import { archive } from '../../js/stores/archive.svelte'
     import MenuCategory from "./MenuCategory.svelte";
     import MenuGuildName from "./MenuGuildName.svelte";
@@ -10,12 +11,15 @@
     import ChannelIcon from './ChannelIcon.svelte'
 
     const guildState = getGuildState()
+    const visibleChannels = $derived(guildState.categories.some(category => category.channels.some(channel =>
+        showInSidebar(guildState.guildId, channel._id, guildState.channelId === channel._id))))
     let switchButton = $state<HTMLButtonElement>()
     let favorites = $derived(archive.favorites.flatMap<{ channel: Channel; thread: boolean }>(id => {
         const channel = findChannel(id)
-        if (channel) return [{ channel, thread: false }]
+        if (channel) return showInSidebar(channel.guildId, id, id === guildState.channelId)
+            ? [{ channel, thread: false }] : []
         const thread = findThread(id)
-        return thread ? [{ channel: thread, thread: true }] : []
+        return thread && showInSidebar(thread.guildId, id, id === guildState.threadId) ? [{ channel: thread, thread: true }] : []
     }))
 </script>
 
@@ -28,8 +32,10 @@
                 <h2>Favorites</h2>
                 {#each favorites as { channel, thread } (channel._id)}
                     {@const selected = (thread ? guildState.threadId : !guildState.threadId && guildState.channelId) === channel._id}
-                    <button type="button" class="favorite" class:selected class:unread={!!archive.unread[channel._id]}
-                        aria-describedby={archive.unread[channel._id] ? 'archive-unread-status' : undefined} data-context data-keyboard-item
+                    {@const muted = conversationMuted(channel.guildId, channel._id)}
+                    {@const unread = unreadIndicator(channel.guildId, channel._id)}
+                    <button type="button" class="favorite" class:selected class:unread class:muted
+                        aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined} data-context data-keyboard-item
                         aria-current={selected ? 'page' : undefined}
                         onclick={() => openArchiveDestination({guild: guildState.guildId, channel: channel._id})}
                         oncontextmenu={(event) => channelMenu(event, channel, thread, {afterRemove: () => switchButton?.focus()})}>
@@ -45,6 +51,8 @@
         {/if}
         {#if guildState.categories.length === 0}
             <div class="error">No channels found</div>
+        {:else if !visibleChannels && !favorites.length}
+            <div class="error">No visible channels</div>
         {/if}
         {#each guildState.categories as category (JSON.stringify([guildState.guildId, category._id]))}
             <MenuCategory category={category} />
@@ -62,6 +70,7 @@
     .favorites h2 { font-size: 12px; color: var(--muted); text-transform: uppercase; margin: 0 6px 3px; }
     .favorite { display: flex; align-items: center; gap: 9px; box-sizing: border-box; min-height: 34px; padding: 4px 7px; border-radius: 7px; color: var(--muted); font-weight: 500; text-align: left; cursor: pointer; }
     .favorite:hover, .favorite.selected { background: var(--hover); color: var(--text); }
+    .favorite.muted:not(.selected):not(:hover) { color: var(--subtle); }
     .favorite.unread { color: var(--text); font-weight: 650; }
     .favorite-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .initial { flex: none; display: grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; background: #535a97; color: white; font-size: 12px; }

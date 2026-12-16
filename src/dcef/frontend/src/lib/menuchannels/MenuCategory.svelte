@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { conversationMuted, muteMenuItem, showInSidebar, unreadIndicator } from '../../js/stores/mutedConversations.svelte'
     import { untrack } from 'svelte'
     import type { Category } from '../../js/interfaces'
     import { archive, markRead } from '../../js/stores/archive.svelte'
@@ -17,8 +18,13 @@
     let isOpen = $state(untrack(() => initiallyOpen(collapseId, category._id)))
     let categoryGroup = $derived(sidebarGroup(guild.guildId))
     let channelGroup = $derived(sidebarGroup(guild.guildId, category._id))
-    let unread = $derived(category.channels.some(channel =>
-        archive.unread[channel._id] || channel.threads.some(thread => archive.unread[thread._id])))
+    const muted = $derived(conversationMuted(guild.guildId, category._id))
+    const visible = $derived(category.channels.filter(channel =>
+        showInSidebar(guild.guildId, channel._id, channel._id === guild.channelId)))
+    const channelUnread = (channel: Category['channels'][number]) =>
+        unreadIndicator(guild.guildId, channel._id) ||
+        channel.threads.some(thread => unreadIndicator(guild.guildId, thread._id))
+    const unread = $derived(visible.some(channelUnread))
 
     function closedCategories(): string[] {
         try {
@@ -44,12 +50,13 @@
     function contextMenu(e: MouseEvent) {
         const items: MenuItem[] = [
             {name: isOpen ? 'Collapse Category' : 'Expand Category', action: toggle},
+            ...(guild.guildId ? [muteMenuItem(guild.guildId, 'Category', category._id)] : []),
             ...orderMenuItems(categoryGroup, guild.categories, category._id),
             ...resetOrderItem(channelGroup, 'Reset Channel Order'),
             copyItem('Copy Category Name', category.name || 'Uncategorized', true)
         ]
-        if (unread) {
-            const ids = category.channels.flatMap(channel => [channel._id, ...channel.threads.map(thread => thread._id)])
+        const ids = category.channels.flatMap(channel => [channel._id, ...channel.threads.map(thread => thread._id)])
+        if (ids.some(id => archive.unread[id])) {
             items.unshift({name: 'Mark as Read', action: () => markRead(...ids)})
         }
         if (/^\d+$/.test(category._id) && BigInt(category._id)) {
@@ -59,8 +66,9 @@
     }
 </script>
 
-<button type="button" data-context data-keyboard-item class="category"
-    aria-expanded={isOpen} aria-describedby={unread ? 'archive-unread-status' : undefined}
+{#if visible.length || !category.channels.length}
+<button type="button" data-context data-keyboard-item class="category" class:muted
+    aria-expanded={isOpen} aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined}
     class:drop-before={sidebarDrag.current?.group === categoryGroup && sidebarDrag.current.over === category._id && !sidebarDrag.current.after}
     class:drop-after={sidebarDrag.current?.group === categoryGroup && sidebarDrag.current.over === category._id && sidebarDrag.current.after}
     data-sidebar-group={categoryGroup} data-sidebar-id={category._id}
@@ -70,11 +78,12 @@
     <span title={category.msg_count === undefined ? undefined : `${category.msg_count} messages`}>{category.name || 'Uncategorized'}</span>
 </button>
 
-{#each category.channels as channel (channel._id)}
-    {#if isOpen || channel._id === guild.channelId || archive.unread[channel._id] || channel.threads.some(thread => archive.unread[thread._id])}
+{#each visible as channel (channel._id)}
+    {#if isOpen || channel._id === guild.channelId || channelUnread(channel)}
         <MenuChannel {channel} group={channelGroup} siblings={category.channels} />
     {/if}
 {/each}
+{/if}
 
 <style>
     .category {
@@ -94,6 +103,7 @@
         cursor: pointer;
         text-align: left;
     }
+    .category.muted:not(:hover) { color: var(--subtle); }
     .category:hover { color: var(--text-normal); }
     .category.drop-before { box-shadow: inset 0 2px #8da0ff; }
     .category.drop-after { box-shadow: inset 0 -2px #8da0ff; }

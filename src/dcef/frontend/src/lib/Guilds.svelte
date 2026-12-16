@@ -1,6 +1,7 @@
 <!-- GUILDS MENU -->
 
 <script lang="ts">
+    import { hideMutedMenuItem, isMuted, muteMenuItem, unreadIndicator } from '../js/stores/mutedConversations.svelte'
     import { online } from "../js/stores/settingsStore.svelte"
 	import { archiveLink, checkUrl } from "../js/helpers"
     import { archive, markGuildRead } from '../js/stores/archive.svelte'
@@ -10,16 +11,19 @@
 
     function onRightClick(e: MouseEvent, id: string, name: string) {
         const items: MenuItem[] = [
+            muteMenuItem(id, 'Server'),
+            hideMutedMenuItem(id),
             copyItem('Copy Server Link', archiveLink(id)),
             copyItem('Copy Server Name', name),
             copyItem('Copy Server ID', BigInt(id).toString(), true)
         ]
-        if (unreadGuilds.has(id)) items.unshift({name: 'Mark as Read', action: () => markGuildRead(id)})
+        if (Object.values(archive.unread).some(marker => marker.guild === id)) items.unshift({name: 'Mark as Read', action: () => markGuildRead(id)})
         showMenu(e, items)
     }
 
 	const guildState = getGuildState()
-    let unreadGuilds = $derived(new Set(Object.values(archive.unread).map(marker => marker.guild)))
+    let unreadGuilds = $derived(new Set(Object.entries(archive.unread).flatMap(([id, marker]) =>
+        unreadIndicator(marker.guild, id) ? [marker.guild] : [])))
 
 	async function changeGuildId(guildId: string | null) {
 		await guildState.selectServer(guildId)
@@ -27,7 +31,7 @@
 </script>
 
 <div class="guilds">
-	<div title="Direct Messages" data-context data-keyboard-item role="button" tabindex="0" class="guild" class:selected={!guildState.guildId} class:unread={unreadGuilds.has(null)} aria-describedby={unreadGuilds.has(null) ? 'archive-unread-status' : undefined} onclick={() => changeGuildId(null)}>
+	<div title="Direct Messages" data-context data-keyboard-item role="button" tabindex="0" class="guild" class:selected={!guildState.guildId} class:unread={unreadGuilds.has(null)} aria-describedby={unreadGuilds.has(null) ? 'archive-unread-status' : undefined} onclick={() => changeGuildId(null)} oncontextmenu={event => showMenu(event, [hideMutedMenuItem(null)])}>
 		<div class="guild-selected-indicator" />
 		<div class="home-guild"><Icon name="dcef/filled" width={30} /></div>
 	</div>
@@ -36,7 +40,8 @@
 	{#if guildState.guilds}
 		{#each guildState.guilds as guild}
 			{#if guild._id !== "000000000000000000000000"}
-				<div title={guild.name} data-context data-keyboard-item role="button" tabindex="0" class="guild" oncontextmenu={e =>onRightClick(e, guild._id, guild.name)} class:selected={guildState.guildId === guild._id} class:unread={unreadGuilds.has(guild._id)} aria-describedby={unreadGuilds.has(guild._id) ? 'archive-unread-status' : undefined} onclick={() => changeGuildId(guild._id)}>
+				<div title={guild.name} data-context data-keyboard-item role="button" tabindex="0" class="guild" oncontextmenu={e =>onRightClick(e, guild._id, guild.name)} class:selected={guildState.guildId === guild._id} class:unread={unreadGuilds.has(guild._id)} class:muted={isMuted(guild._id)}
+                    aria-describedby={unreadGuilds.has(guild._id) ? 'archive-unread-status' : isMuted(guild._id) ? 'archive-muted-status' : undefined} onclick={() => changeGuildId(guild._id)}>
 					<div class="guild-selected-indicator" />
 					<img src={checkUrl(guild.icon, $online) || '/favicon.png'} alt={guild.name} onerror={e => {
                         const icon = e.currentTarget
@@ -78,6 +83,7 @@
 		transition: border-radius 0.2s ease-in-out;
 	}
 
+    .guild.muted:not(.selected):not(:hover) img { opacity: .55; }
 	.guild.selected img,
 	.guild:hover img,
 	.guild.selected .home-guild,

@@ -1,3 +1,4 @@
+import { muteMenuItem } from '../../js/stores/mutedConversations.svelte'
 import { archiveLink, originalDiscordChannelLink } from '../../js/helpers'
 import type { Channel } from '../../js/interfaces'
 import { archive, markRead, openChannelDetails, openSharedItems, toggleFavorite } from '../../js/stores/archive.svelte'
@@ -17,6 +18,7 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
         {name: 'View ' + kind + ' Details', icon: 'info', action: () => openChannelDetails(channel)},
         {name: 'Shared Media', icon: 'media', action: () => openSharedItems(channel)},
         {name: 'Search in ' + kind, icon: 'search', action: () => searchArchive('in_id:' + id)},
+        muteMenuItem(channel.guildId, kind, channel._id),
         {name: favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: 'saved', action: () => {
             if (toggleFavorite(channel._id) && favorite) options.afterRemove?.()
         }},

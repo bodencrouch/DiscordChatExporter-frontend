@@ -15,7 +15,16 @@
     import { getSearchState } from './lib/search/searchState.svelte'
     import { copyTextToClipboard } from './js/helpers'
     import { contextMenu } from './js/stores/menuStore'
+    import { loadPreferenceDirectory, needsPreferenceDirectory } from './js/stores/mutedConversations.svelte'
     import { tick } from 'svelte'
+
+    const loadMuteScope = $derived(needsPreferenceDirectory())
+    $effect(() => {
+        if (!loadMuteScope) return
+        const request = new AbortController()
+        void loadPreferenceDirectory(request.signal)
+        return () => request.abort()
+    })
 
     const gallery = getImagegalleryState()
     const profile = getViewUserState()
@@ -237,6 +246,7 @@
 {#if archive.panel === 'shortcuts'}<Shortcuts />{:else if archive.panel === 'switch'}<ArchiveSwitcher />{:else if archive.panel === 'inbox'}<Inbox />{:else if archive.panel === 'saved'}<SavedMessages />{:else if archive.panel === 'threads' && archive.threadsChannel}<ArchivedThreads channel={archive.threadsChannel} />{:else if archive.panel === 'shared' && archive.sharedChannel}<SharedItems channel={archive.sharedChannel} />{:else if archive.panel === 'details' && archive.detailsChannel}<ArchiveDialog channel={archive.detailsChannel} />{/if}
 {#if archive.notice && !$contextMenu}<div role="status" class="toast">{archive.notice}</div>{/if}
 <span id="archive-unread-status" hidden>Unread messages</span>
+<span id="archive-muted-status" hidden>Muted</span>
 <ViewUser />
 <ImageGallery />
 
@@ -440,6 +450,14 @@
     height: calc(100% - 47px);
     top: 47px;
     left: 0;
+  }
+
+  /* Keep sidebar controls above the content while it slides out of the way. */
+  main.mobile.mobilesidepanelshown > :is(.guilds, .channels) {
+    z-index: 2;
+  }
+  main.mobile.mobilesidepanelshown > :is(.channel, .header-main, .thread, .search-results) {
+    z-index: 1;
   }
 
   /* side panel shown */
