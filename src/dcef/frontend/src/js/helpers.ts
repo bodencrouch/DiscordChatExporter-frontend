@@ -19,6 +19,16 @@ export function referencedArchiveMessage(message: Pick<Message, 'reference' | 'r
     return message.reference?.message === undefined ? message.referencedMessage : message.reference.message
 }
 
+export function referencedMessageLocation(message: Pick<Message, 'guildId' | 'reference'>): MessageLocation | null {
+    const reference = message.reference
+    const guild = reference?.guildId || message.guildId
+    const channel = reference?.channelId
+    const id = reference?.messageId
+    const isId = (value: unknown): value is string => typeof value === 'string' && /^\d{1,24}$/.test(value)
+    if (!isId(channel) || /^0+$/.test(channel) || !isId(id) || /^0+$/.test(id) || (guild && !isId(guild))) return null
+    return { guildId: guild ? guild.padStart(24, '0') : null, channelId: channel.padStart(24, '0'), _id: id.padStart(24, '0') }
+}
+
 export function originalDiscordChannelLink(guildId: string | null, channelId: string) {
     const channel = channelId?.replace(/^0+/, '')
     const guild = guildId?.replace(/^0+/, '')

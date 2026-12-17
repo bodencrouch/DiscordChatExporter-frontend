@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { archiveMessageLink, checkUrl, originalDiscordMessageLink, referencedArchiveMessage } from "../../js/helpers";
+    import { archiveMessageLink, checkUrl, originalDiscordMessageLink, referencedArchiveMessage, referencedMessageLocation } from "../../js/helpers";
     import { componentText } from '../../js/messageComponents'
     import { voicePlayback } from '../../js/attachment'
     import type { Message } from "../../js/interfaces";
@@ -12,6 +12,7 @@
     let { message }: { message: Message } = $props();
     const viewUserState = getViewUserState();
     let original = $derived(referencedArchiveMessage(message));
+    let unquotedLocation = $derived(original === undefined ? referencedMessageLocation(message) : null);
     let preview = $derived(original?.content?.[0]?.content || componentText(original?.components));
     let location = $derived(original?.channelName && original.channelId !== message.channelId
         ? (original.guildId && !/^0+$/.test(original.guildId) ? '#' : '') + original.channelName : '');
@@ -51,11 +52,16 @@
             </span>
         </a>
     </div>
-{:else if message.reference?.messageId || ["Reply", "ThreadStarterMessage"].includes(messageKind(message.type))}
+{:else if unquotedLocation || message.reference?.messageId || ["Reply", "ThreadStarterMessage"].includes(messageKind(message.type))}
     <div class="referenced">
         <div class="referenced-arrow" aria-hidden="true"></div>
-        <span class="referenced-avatar unavailable" aria-hidden="true"><Icon name="reply/deleted" width={12} /></span>
-        <span class="referenced-content">Original message unavailable in this export</span>
+        {#if unquotedLocation}
+            <a class="referenced-content jump-to-original" href={archiveMessageLink(unquotedLocation)}
+                data-original-discord-link={originalDiscordMessageLink(unquotedLocation) ?? undefined}>Jump to referenced message</a>
+        {:else}
+            <span class="referenced-avatar unavailable" aria-hidden="true"><Icon name="reply/deleted" width={12} /></span>
+            <span class="referenced-content">Original message unavailable in this export</span>
+        {/if}
     </div>
 {/if}
 

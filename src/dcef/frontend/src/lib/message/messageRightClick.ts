@@ -1,4 +1,4 @@
-import { checkUrl, originalDiscordMessageLink, referencedArchiveMessage, type MessageLocation } from '../../js/helpers'
+import { checkUrl, originalDiscordMessageLink, referencedArchiveMessage, referencedMessageLocation, type MessageLocation } from '../../js/helpers'
 import { componentText } from '../../js/messageComponents'
 import type { Author, ForwardedMessage, Message, ReactionUser } from '../../js/interfaces'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
@@ -108,15 +108,11 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
         items.push({name: 'Jump to Message', action: () => jumpToMessage(message)})
     }
     items.push(...messageLinkMenuItems(message, true))
-    const reference = message.reference
     const kind = messageKind(message.type)
-    if ((kind === 'Reply' || kind === 'ThreadStarterMessage') && reference?.messageId && reference.channelId &&
+    if ((kind === 'Reply' || kind === 'ThreadStarterMessage') &&
         !referencedArchiveMessage(message)) {
-        const source = originalDiscordMessageLink({
-            guildId: reference.guildId || message.guildId,
-            channelId: reference.channelId,
-            _id: reference.messageId,
-        })
+        const reference = referencedMessageLocation(message)
+        const source = reference && originalDiscordMessageLink(reference)
         if (source) items.push(copyItem('Copy Referenced Discord Link', source))
     }
     items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
