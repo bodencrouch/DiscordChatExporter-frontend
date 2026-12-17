@@ -20,6 +20,7 @@
     let canDownload = $derived(!!url && new URL(url, window.location.href).origin === window.location.origin);
     let concealed = $derived($hideSpoilers && isSpoilerAttachment(asset) && !gallery.isRevealed);
     let failedUrl = $state('');
+    let retryingUrl = $state('');
     let copyStatus = $state('');
     let swipe: { x: number; y: number; pointerId: number } | null = null;
     let startedOnBackdrop = false;
@@ -38,6 +39,7 @@
         if ($contextMenu?.trigger?.closest('dialog') === dialog) contextMenu.set(null);
         copyStatus = '';
         failedUrl = '';
+        retryingUrl = '';
         loadedUrl = '';
         swipe = null;
         startedOnBackdrop = false;
@@ -47,6 +49,7 @@
     function navigate(direction: number) {
         if (document.activeElement?.closest('.imgbox, footer')) closeButton?.focus({ preventScroll: true });
         copyStatus = '';
+        retryingUrl = '';
         gallery.moveAsset(direction);
     }
 
@@ -60,7 +63,9 @@
 
     function pointerDown(event: PointerEvent) {
         startedOnBackdrop = event.target === dialog;
-        if (event.pointerType !== 'touch' || !(event.target instanceof HTMLImageElement)) return;
+        const target = event.target;
+        if (event.pointerType !== 'touch' || !(target instanceof Element) ||
+            !target.closest('.imgbox') || target.closest('button, a')) return;
         swipe = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
     }
 
@@ -84,6 +89,23 @@
         const copying = image;
         const ok = await copyImage(copying);
         if (gallery.isGalleryShown && copying === image) copyStatus = ok ? 'Image copied' : 'Could not copy image';
+    }
+
+    function retryPreview() {
+        retryingUrl = url;
+        loadedUrl = '';
+        failedUrl = '';
+        closeButton?.focus({preventScroll: true});
+    }
+
+    function previewLoaded(event: Event & {currentTarget: HTMLImageElement}) {
+        loadedUrl = event.currentTarget.getAttribute('src') ?? '';
+        if (retryingUrl === loadedUrl) retryingUrl = '';
+    }
+
+    function previewFailed(event: Event & {currentTarget: HTMLImageElement}) {
+        failedUrl = event.currentTarget.getAttribute('src') ?? '';
+        if (retryingUrl === failedUrl) retryingUrl = '';
     }
 
     function showImageActions(event: MouseEvent) {
@@ -125,10 +147,14 @@
                             {#if url && failedUrl !== url}
                                 <img src={url} alt={filename} width={asset.width || undefined} height={asset.height || undefined}
                                     bind:this={image} draggable="false"
-                                    onload={() => loadedUrl = url}
-                                    onerror={event => failedUrl = event.currentTarget.getAttribute('src') ?? ''}>
+                                    onload={previewLoaded} onerror={previewFailed}>
                             {:else}
-                                <p class="missing">Image unavailable in this archive</p>
+                                <div class="missing">
+                                    <p role="status">Image preview unavailable.</p>
+                                    {#if url}
+                                        <button type="button" onclick={retryPreview}>Retry preview</button>
+                                    {/if}
+                                </div>
                             {/if}
                         </MediaSpoiler>
                     {/key}
@@ -139,17 +165,22 @@
             </div>
 
             <footer>
-                {#if !concealed && url && failedUrl !== url}
-                    <a href={url} target="_blank" rel="noopener noreferrer">Open original</a>
-                    {#if canDownload}
-                        <a href={url} download={filename}>Download</a>
+                {#if !concealed && url}
+                    {#if failedUrl !== url}
+                        <a href={url} target="_blank" rel="noopener noreferrer">Open original</a>
+                        {#if canDownload}
+                            <a href={url} download={filename}>Download</a>
+                        {/if}
                     {/if}
                     <button type="button" onclick={copyLink}>Copy image link</button>
-                    {#if loadedUrl === url && canCopyImage(image)}
+                    {#if failedUrl !== url && loadedUrl === url && canCopyImage(image)}
                         <button type="button" onclick={copyPixels}>Copy image</button>
                     {/if}
                 {/if}
                 <span class="status" role="status">{copyStatus}</span>
+                {#if !concealed && url && retryingUrl === url}
+                    <span class="status" role="status">Retrying image preview…</span>
+                {/if}
             </footer>
         </section>
     {/if}
@@ -247,8 +278,8 @@
         object-fit: contain;
     }
 
-    .missing { margin: 12px; color: var(--text-normal); }
-    .navigation, footer a, footer button {
+    .missing { margin: 12px; color: var(--text-normal); text-align: center; }
+    .navigation, .missing button, footer a, footer button {
         display: inline-grid;
         place-items: center;
         min-height: 44px;
@@ -262,7 +293,8 @@
     }
 
     .navigation { min-width: 44px; font-size: 28px; line-height: 1; }
-    .navigation:hover, footer a:hover, footer button:hover { background: var(--hover); }
+    .missing button { background: var(--hover); }
+    .navigation:hover, .missing button:hover, footer a:hover, footer button:hover { background: var(--surface-selected); }
     .status { margin-inline-start: auto; }
     .status:empty { display: none; }
 
