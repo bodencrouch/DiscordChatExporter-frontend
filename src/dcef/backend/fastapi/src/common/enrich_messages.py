@@ -4,8 +4,48 @@ from .Database import Database
 from .helpers import pad_id
 
 
+def _poll_emoji_id(value) -> str | None:
+	value = str(value)
+	return pad_id(value) if re.fullmatch(r"[0-9]{17,24}", value) and value.strip("0") else None
+
+
+def poll_emoji_ids(payload: dict) -> set[str]:
+	ids = set()
+	poll = payload.get("poll")
+	answers = poll.get("answers") if isinstance(poll, dict) else None
+	if isinstance(answers, list):
+		for answer in answers:
+			if not isinstance(answer, dict):
+				continue
+			media = answer.get("poll_media")
+			emoji = media.get("emoji") if isinstance(media, dict) else None
+			if not isinstance(emoji, dict):
+				emoji = answer.get("emoji")
+			if isinstance(emoji, dict):
+				if emoji_id := _poll_emoji_id(emoji.get("id")):
+					# JSON numbers cannot carry a snowflake losslessly into the browser.
+					emoji["id"] = emoji_id
+					ids.add(emoji_id)
+
+	for embed in payload.get("embeds") or []:
+		if not isinstance(embed, dict):
+			continue
+		embed_fields = embed.get("fields")
+		if not isinstance(embed_fields, list):
+			continue
+		fields = {field.get("name"): field for field in embed_fields
+			if isinstance(field, dict) and isinstance(field.get("name"), str)}
+		if fields.get("poll_question_text", {}).get("value") and fields.get("victor_answer_id", {}).get("value"):
+			field = fields.get("victor_answer_emoji_id", {})
+			if emoji_id := _poll_emoji_id(field.get("value")):
+				field["value"] = emoji_id
+				ids.add(emoji_id)
+
+	return ids
+
+
 def add_archived_emotes(messages: list, guild_id: str):
-	"""Resolve each text payload against its export and the guild emoji index."""
+	"""Resolve text and poll emoji against the export and the guild emoji index."""
 	pattern = re.compile(r"<a?:\w{2,32}:(\d{17,24})>")
 	parts = []
 	needed = set()
@@ -25,7 +65,7 @@ def add_archived_emotes(messages: list, guild_id: str):
 			emoji["_id"]: emoji for emoji in payload.get("inlineEmojis") or []
 			if isinstance(emoji, dict) and "_id" in emoji
 		}
-		ids = {pad_id(id_) for id_ in pattern.findall(text)}
+		ids = {pad_id(id_) for id_ in pattern.findall(text)} | poll_emoji_ids(payload)
 		needed.update(ids)
 		resolved_parts.append((payload, local, ids))
 
