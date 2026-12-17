@@ -17,6 +17,11 @@
     let closeButton = $state<HTMLButtonElement>();
     let image = $state<HTMLImageElement>();
     let loadedUrl = $state('');
+    let previewWidth = $state(0);
+    let previewHeight = $state(0);
+    let viewportWidth = $state(0);
+    let viewportHeight = $state(0);
+    let fullSize = $state(false);
     let asset = $derived(gallery.shownAsset);
     let source = $derived(gallery.source);
     let filename = $derived(asset?.filenameWithoutHash || 'Archived image');
@@ -25,6 +30,10 @@
     let concealed = $derived($hideSpoilers && isSpoilerAttachment(asset) && !gallery.isRevealed);
     let failedUrl = $state('');
     let retryingUrl = $state('');
+    let canZoom = $derived(!concealed && !!url && loadedUrl === url && failedUrl !== url &&
+        !!previewWidth && !!previewHeight &&
+        (fullSize || previewWidth > viewportWidth || previewHeight > viewportHeight));
+    let zoomed = $derived(canZoom && fullSize);
     let copyStatus = $state('');
     let swipe: { x: number; y: number; pointerId: number } | null = null;
     let startedOnBackdrop = false;
@@ -45,6 +54,7 @@
         failedUrl = '';
         retryingUrl = '';
         loadedUrl = '';
+        fullSize = false;
         swipe = null;
         startedOnBackdrop = false;
         gallery.closeGallery();
@@ -54,12 +64,15 @@
         if (document.activeElement?.closest('.imgbox, footer')) closeButton?.focus({ preventScroll: true });
         copyStatus = '';
         retryingUrl = '';
+        fullSize = false;
         gallery.moveAsset(direction);
     }
 
     function handleKeys(event: KeyboardEvent) {
         if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        if (gallery.assetsCount < 2) return;
+        if (zoomed && event.target instanceof Element && event.target.closest('.imgbox')) return;
         event.preventDefault();
         event.stopPropagation();
         navigate(event.key === 'ArrowRight' ? 1 : -1);
@@ -68,7 +81,7 @@
     function pointerDown(event: PointerEvent) {
         startedOnBackdrop = event.target === dialog;
         const target = event.target;
-        if (event.pointerType !== 'touch' || !(target instanceof Element) ||
+        if (zoomed || event.pointerType !== 'touch' || !(target instanceof Element) ||
             !target.closest('.imgbox') || target.closest('button, a')) return;
         swipe = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
     }
@@ -99,18 +112,22 @@
         retryingUrl = url;
         loadedUrl = '';
         failedUrl = '';
+        fullSize = false;
         closeButton?.focus({preventScroll: true});
     }
 
     function previewLoaded(event: Event) {
         if (!(event.currentTarget instanceof HTMLImageElement)) return;
         loadedUrl = event.currentTarget.getAttribute('src') ?? '';
+        previewWidth = event.currentTarget.naturalWidth;
+        previewHeight = event.currentTarget.naturalHeight;
         if (retryingUrl === loadedUrl) retryingUrl = '';
     }
 
     function previewFailed(event: Event) {
         if (!(event.currentTarget instanceof HTMLImageElement)) return;
         failedUrl = event.currentTarget.getAttribute('src') ?? '';
+        fullSize = false;
         if (retryingUrl === failedUrl) retryingUrl = '';
     }
 
@@ -159,13 +176,18 @@
                 {#if gallery.assetsCount > 1}
                     <button type="button" class="navigation previous" aria-label="Previous image" onclick={() => navigate(-1)}>‹</button>
                 {/if}
-                <div class="imgbox" data-context>
+                <!-- svelte-ignore a11y_no_noninteractive_tabindex (The full-size image needs a keyboard-scrollable region.) -->
+                <div class="imgbox" class:zoomed data-context role={zoomed ? 'region' : undefined}
+                    aria-label={zoomed ? 'Full size image' : undefined} tabindex={zoomed ? 0 : undefined}
+                    bind:clientWidth={viewportWidth} bind:clientHeight={viewportHeight}>
                     {#key gallery.shownAssetIndex}
                         <MediaSpoiler spoiler={isSpoilerAttachment(asset)} initiallyRevealed={gallery.isRevealed}
                             onReveal={gallery.revealAsset} label="Reveal spoiler image"
                             aspectRatio={asset.width && asset.height ? asset.width / asset.height : 1}>
                             {#if url && failedUrl !== url}
                                 <img src={url} alt={filename} width={asset.width || undefined} height={asset.height || undefined}
+                                    style:width={zoomed ? `${previewWidth}px` : undefined}
+                                    style:height={zoomed ? `${previewHeight}px` : undefined}
                                     bind:this={image} draggable="false"
                                     onload={previewLoaded} onerror={previewFailed}>
                             {:else}
@@ -186,6 +208,9 @@
 
             <footer>
                 {#if !concealed && url}
+                    {#if canZoom}
+                        <button type="button" onclick={() => fullSize = !fullSize}>{zoomed ? 'Fit to window' : 'View full size'}</button>
+                    {/if}
                     {#if failedUrl !== url}
                         <a href={url} target="_blank" rel="noopener noreferrer">Open original</a>
                         {#if canDownload}
@@ -301,6 +326,19 @@
         max-height: 100%;
         object-fit: contain;
     }
+
+    .imgbox.zoomed {
+        grid-template: minmax(100%, max-content) / minmax(100%, max-content);
+        overscroll-behavior: contain;
+        overflow: auto;
+        touch-action: pan-x pan-y pinch-zoom;
+    }
+
+    .imgbox.zoomed:focus-visible { outline-offset: -3px; }
+
+    .imgbox.zoomed :global(.spoiler) { width: auto; height: auto; max-width: none; }
+
+    .zoomed img { max-width: none; max-height: none; }
 
     .missing { margin: 12px; color: var(--text-normal); text-align: center; }
     .navigation, .missing button, footer a, footer button {
