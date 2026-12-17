@@ -10,6 +10,7 @@
     import { contextLink, linkMenuItems } from './linkActions'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Image from './imagegallery/Image.svelte'
+    import { contextImage, imageMenuItems } from './imagegallery/imageActions'
     import MediaSpoiler from './message/MediaSpoiler.svelte'
     import MessageVideo from './message/MessageVideo.svelte'
     import MessageAttachmentTxt from './message/MessageAttachmentTxt.svelte'
@@ -29,6 +30,7 @@
     let older = $state<string | null>(null)
     let loading = $state(true)
     let failed = $state(false)
+    let imageStatus = $state('')
     let request: AbortController | undefined
     let items = $derived(messages.flatMap(message => sharedItems(message, kind, $hideSpoilers)))
     let images = $derived(items.flatMap(item => item.kind === 'image' && sharedAssetUrl(item.asset) ? [item.asset] : []))
@@ -72,6 +74,7 @@
         kind = next
         messages = []
         older = null
+        imageStatus = ''
         list.scrollTop = 0
         void load()
     }
@@ -85,6 +88,12 @@
         const target = event.target instanceof Element ? event.target : null
         const anchor = contextLink(target)
         const items: MenuItem[] = anchor ? linkMenuItems(anchor) : []
+        const image = contextImage(target)
+        if (image?.dataset.archiveImage) {
+            items.push(...imageMenuItems(image, image.dataset.archiveImage, status => {
+                if (image.isConnected && dialog?.open) imageStatus = status
+            }))
+        }
         items.push({name: 'Jump to Message', action: () => jump(message)})
         items.push(copyItem('Copy Message Link', archiveMessageLink(message), true))
         const original = originalDiscordMessageLink(message)
@@ -118,6 +127,7 @@
                 <button type="button" aria-pressed={kind === value} onclick={() => select(value)}>{label}</button>
             {/each}
         </div>
+        <p class="image-status" role="status">{imageStatus}</p>
         <div class="list" bind:this={list} aria-busy={loading}>
             <div class="items" class:media={kind === 'media'}>
                 {#each items as item (item.key)}
@@ -210,5 +220,7 @@
     .source button { padding: 4px; color: var(--link); white-space: nowrap; }
     .source button:hover, .close:hover, .load:hover { background: var(--hover); }
     .state, .unavailable { padding: 8px; color: var(--muted); }
+    .image-status { padding: 5px 18px 0; color: var(--muted); font-size: 13px; }
+    .image-status:empty { padding: 0; }
     .load { margin-top: 8px; padding: 7px 10px; background: var(--sidebar); }
 </style>

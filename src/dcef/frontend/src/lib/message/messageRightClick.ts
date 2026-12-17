@@ -10,7 +10,7 @@ import { getGuildState, isThread } from '../../js/stores/guildState.svelte'
 import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
-import { imageMenuItems } from '../imagegallery/imageActions'
+import { contextImage, imageMenuItems } from '../imagegallery/imageActions'
 import { contextLink, linkMenuItems } from '../linkActions'
 import { messageKind } from './messageEnums'
 
@@ -100,9 +100,8 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     const anchor = contextLink(target)
     const timestamp = anchor?.matches('a.timestamp')
     if (anchor && !timestamp) items.push(...linkMenuItems(anchor))
-    const image = target instanceof HTMLImageElement ? target
-        : target?.closest('[data-archive-image-control]')?.querySelector('img[data-archive-image]')
-    if (image instanceof HTMLImageElement && !image.closest('.message-reaction')) {
+    const image = contextImage(target)
+    if (image) {
         items.push(...imageMenuItems(image, image.dataset.archiveImage || image.alt))
     }
     const code = target?.closest('.message-code')?.querySelector('code')?.textContent

@@ -2,6 +2,12 @@ import { copyTextToClipboard, isDiscordUrl } from '../../js/helpers'
 import { notify } from '../../js/stores/archive.svelte'
 import type { MenuItem } from '../../js/stores/menuStore'
 
+export function contextImage(target: Element | null): HTMLImageElement | undefined {
+    const image = target instanceof HTMLImageElement ? target :
+        target?.closest('[data-archive-image-control]')?.querySelector<HTMLImageElement>('img[data-archive-image]')
+    return image && !image.closest('.message-reaction') ? image : undefined
+}
+
 export function canCopyImage(image: HTMLImageElement | undefined) {
     return !!image?.naturalWidth && !!image.naturalHeight &&
         new URL(image.currentSrc || image.src).origin === window.location.origin &&
