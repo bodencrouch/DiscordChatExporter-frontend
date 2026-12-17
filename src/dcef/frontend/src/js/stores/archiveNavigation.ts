@@ -16,18 +16,24 @@ export function archiveDestinationFromHref(href: string): ArchiveDestination | n
 
     const params = url.searchParams
     const keys = [...params.keys()]
-    if (!keys.length || keys.some(key => !['guild', 'channel', 'channelmessage'].includes(key)) ||
+    if (!keys.length || keys.some(key => !['guild', 'channel', 'channelmessage', 'thread', 'threadmessage'].includes(key)) ||
         new Set(keys).size !== keys.length) return null
 
     const guild = params.get('guild')
     const channel = params.get('channel')
-    const id = params.get('channelmessage')
-    if (!(guild || channel) || (id && !channel) ||
-        [guild, channel, id].some(value => value !== null && !/^\d{17,24}$/.test(value))) return null
+    const channelMessage = params.get('channelmessage')
+    const thread = params.get('thread')
+    const threadMessage = params.get('threadmessage')
+    if (!(guild || channel || thread) || (channelMessage && !channel) || (threadMessage && !thread) ||
+        [guild, channel === '0' && thread ? null : channel, channelMessage, thread, threadMessage]
+            .some(value => value !== null && !/^\d{17,24}$/.test(value))) return null
+
+    // The address bar uses separate parent and thread cursors. The thread
+    // cursor takes precedence when opening the visible conversation.
     return {
         guild: guild && !/^0+$/.test(guild) ? guild.padStart(24, '0') : null,
-        channel: channel?.padStart(24, '0'),
-        id: id?.padStart(24, '0')
+        channel: (thread ?? channel)?.padStart(24, '0'),
+        id: (thread ? threadMessage : channelMessage)?.padStart(24, '0')
     }
 }
 

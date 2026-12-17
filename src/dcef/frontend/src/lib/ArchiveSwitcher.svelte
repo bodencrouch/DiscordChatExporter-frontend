@@ -159,7 +159,7 @@
                 <a class="destination" href={archiveLink(item.guild, item.channel, item.id)} role="option" tabindex="-1"
                     id={`${listId}-permalink`} aria-selected="true" onclick={event => open(item, event)}>
                     <ArchiveIcon name="link" size={20} />
-                    <span>{item.id ? 'Jump to message' : item.channel ? 'Open channel' : 'Open server'}</span>
+                    <span>{item.id ? 'Jump to message' : item.channel ? 'Open conversation' : 'Open server'}</span>
                 </a>
             {:else}
                 {#each rows as item, index (key(item))}

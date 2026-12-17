@@ -208,7 +208,9 @@
 
 {#if unavailableMessage}
     <div class="unavailable-message" role="status">
-        This message is unavailable in this archive.{#if messages.length} Showing nearby messages.{/if}
+        {messages.length
+            ? 'This message is unavailable in this archive. Showing nearby messages.'
+            : 'This message is unavailable in this archive.'}
     </div>
 {/if}
 {#if initialized && !loading && !failed && messages.length === 0 && emptySnippet}
