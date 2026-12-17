@@ -7,6 +7,7 @@
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Icon from './icons/Icon.svelte'
     import Message from './message/Message.svelte'
+    import { messageArrow, messageKeyboardItem } from './message/messageKeyboard'
 
     let { channelId, id, onClose }: { channelId: string; id: string; onClose: () => void } = $props()
     const guild = getGuildState()
@@ -17,26 +18,64 @@
     let loading = $state(true)
     let failed = $state(false)
     let activeRequest: AbortController | undefined
+    let retryOptions: {before?: string; through?: string} = {}
+    let loadedThrough: string | undefined
+    const overridesKey = $derived(JSON.stringify(pinOverrides(channelId) ?? {}))
 
-    async function load(cursor?: string) {
+    function focusedPin() {
+        const active = document.activeElement
+        return list?.contains(active) ? active?.closest<HTMLElement>('[data-messageid]')?.dataset.messageid : undefined
+    }
+
+    function nearestPin(id: string) {
+        return (messages.find(message => message._id < id) ?? messages.at(-1))?._id
+    }
+
+    async function load(options: typeof retryOptions = {}) {
         activeRequest?.abort()
         const request = new AbortController()
         activeRequest = request
+        retryOptions = options
         loading = true
         failed = false
+        if (!options.before) {
+            const focusedId = focusedPin()
+            messages = messages.filter(messageIsPinned)
+            if (focusedId && !messages.some(message => message._id === focusedId)) {
+                void focusPin(nearestPin(focusedId), request)
+            }
+        }
         try {
-            const page = await fetchArchivePins(guild.guildId, channelId, pinOverrides(channelId), cursor, request.signal)
-            if (!Array.isArray(page.messages)) throw new Error('Invalid pinned messages response')
-            if (request.signal.aborted) return
-            const seen = new Set(messages.map(message => message._id))
-            const added: ArchivedMessage[] = page.messages.filter((message: ArchivedMessage) =>
-                message.channelId === channelId && messageIsPinned(message) && !seen.has(message._id)).reverse()
-            messages = [...messages, ...added]
-            older = page.prevPage && page.prevPage !== cursor ? page.prevPage : null
-            if (cursor && added.length) {
-                await tick()
-                const row = list?.querySelector<HTMLElement>(`.message[data-id="${CSS.escape(added[0]._id)}"]`)
-                if (!request.signal.aborted) row?.focus()
+            const server = guild.guildId
+            const overrides = pinOverrides(channelId)
+            const initialFocus = document.activeElement
+            const existing = options.before ? messages : []
+            const seen = new Set(existing.map(message => message._id))
+            const added: ArchivedMessage[] = []
+            let cursor = options.before
+            let next: string | null
+            do {
+                const page = await fetchArchivePins(server, channelId, overrides, cursor, request.signal)
+                if (!Array.isArray(page.messages)) throw new Error('Invalid pinned messages response')
+                if (request.signal.aborted) return
+                for (const message of page.messages.slice().reverse()) {
+                    if (message.channelId !== channelId || !messageIsPinned(message) || seen.has(message._id)) continue
+                    seen.add(message._id)
+                    added.push(message)
+                }
+                next = page.prevPage && (!cursor || page.prevPage < cursor) ? page.prevPage : null
+                cursor = next ?? undefined
+            } while (next && options.through && next > options.through)
+
+            const focused = document.activeElement
+            const focusedId = focusedPin()
+            messages = [...existing, ...added]
+            loadedThrough = messages.at(-1)?._id
+            older = next
+            if (options.before && added.length && (focused === initialFocus || focused === document.body)) {
+                await focusPin(added[0]._id, request)
+            } else if (focusedId && !seen.has(focusedId)) {
+                await focusPin(nearestPin(focusedId), request)
             }
         } catch {
             if (!request.signal.aborted) failed = true
@@ -45,12 +84,34 @@
         }
     }
 
+    async function focusPin(id: string | undefined, request: AbortController) {
+        const previous = document.activeElement
+        await tick()
+        if (request.signal.aborted || (document.activeElement !== document.body && document.activeElement !== previous)) return
+        const row = id && list?.querySelector<HTMLElement>(`[data-messageid="${CSS.escape(id)}"] ${messageKeyboardItem}`)
+        if (row) row.focus()
+        else closeButton?.focus({preventScroll: true})
+    }
+
     function keyboard(event: KeyboardEvent) {
         if (event.defaultPrevented) return
-        if (event.key !== 'Escape' && !((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'p')) return
-        event.preventDefault()
-        event.stopPropagation()
-        onClose()
+        if (event.key === 'Escape' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'p')) {
+            event.preventDefault()
+            event.stopPropagation()
+            onClose()
+            return
+        }
+        const arrow = messageArrow(event, list)
+        if (!arrow) return
+        const adjacent = arrow.step < 0 ? arrow.row.previousElementSibling : arrow.row.nextElementSibling
+        const target = adjacent?.querySelector<HTMLElement>(messageKeyboardItem)
+        if (target) {
+            event.preventDefault()
+            target.focus()
+        } else if (arrow.step > 0 && older && !loading) {
+            event.preventDefault()
+            void load({before: older})
+        }
     }
 
     onMount(() => {
@@ -58,12 +119,9 @@
     })
 
     $effect(() => {
-        pinOverrides(channelId)
+        overridesKey
         untrack(() => {
-            if (list?.contains(document.activeElement)) closeButton.focus({preventScroll: true})
-            messages = []
-            older = null
-            void load()
+            void load({through: loadedThrough})
         })
         return () => activeRequest?.abort()
     })
@@ -79,16 +137,16 @@
     </header>
     <div class="pins" bind:this={list} aria-busy={loading}>
         {#each messages as message (message._id)}
-            <article class="pin">
+            <article class="pin" data-messageid={message._id}>
                 <Message {message} previousMessage={null} showJump={true} mergeMessages={false} />
             </article>
         {/each}
         {#if failed}
-            <button type="button" class="load" onclick={() => load(older || undefined)}>Could not load pins. Retry</button>
+            <button type="button" class="load" onclick={() => load(retryOptions)}>Could not load pins. Retry</button>
         {:else if loading}
             <p class="state" role="status">Loading pins…</p>
         {:else if older}
-            <button type="button" class="load" onclick={() => load(older!)}>Load older pins</button>
+            <button type="button" class="load" onclick={() => load({before: older!})}>Load older pins</button>
         {:else if !messages.length}
             <div class="empty">
                 <Icon name="placeholder/no-pins" width={76} height={96} />
