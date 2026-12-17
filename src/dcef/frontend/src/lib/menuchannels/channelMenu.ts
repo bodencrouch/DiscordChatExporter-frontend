@@ -1,5 +1,5 @@
 import { muteMenuItem } from '../../js/stores/mutedConversations.svelte'
-import { archiveLink, originalDiscordChannelLink } from '../../js/helpers'
+import { archiveLink, archiveMessageLink, originalDiscordChannelLink, originalDiscordMessageLink } from '../../js/helpers'
 import type { Channel } from '../../js/interfaces'
 import { archive, markRead, openChannelDetails, openSharedItems, openThreads, toggleFavorite, toggleFollowedThread } from '../../js/stores/archive.svelte'
 import { findChannel } from '../../js/stores/guildState.svelte'
@@ -11,6 +11,7 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
     afterRemove?: () => void
     afterUnfollow?: () => void
     order?: MenuItem[]
+    matchingMessageId?: string
 } = {}) {
     const kind = thread ? 'Thread' : 'Channel'
     if (!/^\d+$/.test(channel._id) || /^0+$/.test(channel._id)) {
@@ -45,6 +46,15 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
     }
     if (original) items.push(copyItem('Copy Original Discord Link', original))
     items.push(openInNewTabItem('Open ' + kind + ' in New Tab', href))
+    const matchId = options.matchingMessageId
+    if (thread && matchId && /^[0-9]{17,24}$/.test(matchId) && !/^0+$/.test(matchId)) {
+        const message = {guildId: channel.guildId, channelId: channel._id, _id: matchId.padStart(24, '0')}
+        const matchHref = archiveMessageLink(message)
+        const matchOriginal = originalDiscordMessageLink(message)
+        items.push(copyItem('Copy Matching Message Link', matchHref, true))
+        if (matchOriginal) items.push(copyItem('Copy Matching Message Discord Link', matchOriginal))
+        items.push(openInNewTabItem('Open Matching Message in New Tab', matchHref))
+    }
     if (channel.topic) items.push(copyItem('Copy Topic', channel.topic))
     items.push(copyItem('Copy ' + kind + ' Name', channel.name), copyItem('Copy ' + kind + ' ID', id, true))
     if (options.order?.length) {

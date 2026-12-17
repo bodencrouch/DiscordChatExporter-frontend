@@ -55,6 +55,7 @@
 <script lang="ts">
     import { onMount, tick, untrack } from 'svelte'
     import ForumPostTags from './ForumPostTags.svelte'
+    import ArchiveIcon from './ArchiveIcon.svelte'
     import { conversationMuted, unreadIndicator } from '../js/stores/mutedConversations.svelte'
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
     import { channelMenu } from './menuchannels/channelMenu'
@@ -73,6 +74,7 @@
         forum?: boolean
         onOpen?: (post: Channel, messageId?: string) => void
     } = $props()
+    const cardIdPrefix = $props.id()
     const itemName = $derived(forum ? 'posts' : 'threads')
     let section = $state<HTMLElement>()
     let searchInput: HTMLInputElement
@@ -309,38 +311,47 @@
         {#each cards as { post, author, avatar, content, image, lastActivity, matchId } (post._id)}
             {@const unread = unreadIndicator(post.guildId, post._id)}
             {@const muted = conversationMuted(post.guildId, post._id)}
-            <button type="button" data-context data-keyboard-item data-thread-post={post._id}
-                oncontextmenu={(event) => channelMenu(event, post, true)} onkeydown={navigate}
-                class="post" class:unread class:muted
-                aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined}
-                class:selected={guild.threadId === post._id}
-                onclick={() => openPost(post, matchId)}>
-                {#if image}
-                    <img class="thumbnail" src={image} alt="" loading="lazy" decoding="async"
-                        onerror={(event) => { if (event.currentTarget instanceof HTMLImageElement) event.currentTarget.hidden = true }} />
-                {/if}
-                <span class="body">
-                    <strong>{post.name}</strong>
-                    {#if tags.length && post.appliedForumTagIds?.length}
-                        <ForumPostTags {tags} applied={post.appliedForumTagIds} />
+            {@const titleId = `${cardIdPrefix}-${post._id}`}
+            {@const openActions = (event: MouseEvent) => channelMenu(event, post, true, {matchingMessageId: matchId})}
+            <div class="post-card">
+                <button type="button" data-context data-keyboard-item data-thread-post={post._id}
+                    oncontextmenu={openActions} onkeydown={navigate}
+                    class="post" class:unread class:muted
+                    aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined}
+                    class:selected={guild.threadId === post._id}
+                    onclick={() => openPost(post, matchId)}>
+                    {#if image}
+                        <img class="thumbnail" src={image} alt="" loading="lazy" decoding="async"
+                            onerror={(event) => { if (event.currentTarget instanceof HTMLImageElement) event.currentTarget.hidden = true }} />
                     {/if}
-                    {#if author}
-                        <span class="author">
-                            {#if avatar}
-                                <img src={avatar} alt="" loading="lazy" decoding="async"
-                                    onerror={event => { if (event.currentTarget instanceof HTMLImageElement) event.currentTarget.hidden = true }} />
-                            {/if}
-                            {author}
-                        </span>
-                    {/if}
-                    {#if content}<span class="excerpt">{content}</span>{/if}
-                    <small>
-                        {#if matchId}<span class="match">Matching message</span>{/if}
-                        <span>{post.msg_count.toLocaleString()} {post.msg_count === 1 ? 'message' : 'messages'}</span>
-                        {#if lastActivity}<time datetime={lastActivity}>{renderDate(lastActivity)}</time>{/if}
-                    </small>
-                </span>
-            </button>
+                    <span class="body">
+                        <strong id={titleId}>{post.name}</strong>
+                        {#if tags.length && post.appliedForumTagIds?.length}
+                            <ForumPostTags {tags} applied={post.appliedForumTagIds} />
+                        {/if}
+                        {#if author}
+                            <span class="author">
+                                {#if avatar}
+                                    <img src={avatar} alt="" loading="lazy" decoding="async"
+                                        onerror={event => { if (event.currentTarget instanceof HTMLImageElement) event.currentTarget.hidden = true }} />
+                                {/if}
+                                {author}
+                            </span>
+                        {/if}
+                        {#if content}<span class="excerpt">{content}</span>{/if}
+                        <small>
+                            {#if matchId}<span class="match">Matching message</span>{/if}
+                            <span>{post.msg_count.toLocaleString()} {post.msg_count === 1 ? 'message' : 'messages'}</span>
+                            {#if lastActivity}<time datetime={lastActivity}>{renderDate(lastActivity)}</time>{/if}
+                        </small>
+                    </span>
+                </button>
+                <button type="button" class="post-actions" data-context aria-haspopup="menu"
+                    aria-label={forum ? 'Post actions' : 'Thread actions'} aria-describedby={titleId}
+                    onclick={openActions} oncontextmenu={openActions}>
+                    <ArchiveIcon name="more" size={18} />
+                </button>
+            </div>
         {/each}
     </div>
 
@@ -383,8 +394,12 @@
     .tag-filters .clear-tags { background: transparent; color: var(--link); }
     .posts { display: grid; gap: 8px; }
     .posts.grid { grid-template-columns: repeat(auto-fill, minmax(min(205px, 100%), 1fr)); }
-    .post { display: flex; flex-direction: row-reverse; align-items: start; justify-content: space-between; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px; background: var(--surface-raised); border-radius: 9px; border: 1px solid var(--edge); text-align: left; }
-    .grid .post { flex-direction: column; justify-content: start; }
+    .post-card { min-width: 0; position: relative; }
+    .post { display: flex; flex-direction: row-reverse; align-items: start; justify-content: space-between; gap: 12px; width: 100%; height: 100%; box-sizing: border-box; padding: 12px 46px 12px 12px; background: var(--surface-raised); border-radius: 9px; border: 1px solid var(--edge); text-align: left; }
+    .grid .post { flex-direction: column; justify-content: start; padding-right: 12px; }
+    .grid .post:not(:has(> .thumbnail:not([hidden]))) .body { padding-right: 34px; }
+    .post-actions { position: absolute; top: 7px; right: 7px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 6px; background: var(--surface-raised); color: var(--text-normal); }
+    .post-actions:hover, .post-actions:focus-visible { background: var(--hover); color: var(--text); }
     .post:hover, .post.selected { border-color: #8993ff; }
     .body { display: grid; gap: 6px; min-width: 0; }
     strong { font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
