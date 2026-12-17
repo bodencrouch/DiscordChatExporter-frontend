@@ -1,22 +1,43 @@
 <script lang="ts">
     import { archiveMessageLink, checkUrl, originalDiscordMessageLink, referencedArchiveMessage, referencedMessageLocation } from "../../js/helpers";
-    import { componentText } from '../../js/messageComponents'
-    import { voicePlayback } from '../../js/attachment'
+    import { componentAssets, componentText, remainingAttachments } from '../../js/messageComponents'
+    import { attachmentKind, voicePlayback } from '../../js/attachment'
     import type { Message } from "../../js/interfaces";
     import { getViewUserState } from "../viewuser/viewUserState.svelte";
     import MessageAuthorName from "./MessageAuthorName.svelte";
     import MessageMarkdown from "./MessageMarkdown.svelte";
     import { messageKind } from "./messageEnums"
+    import { buildPoll } from './messagePollData'
     import Icon from "../icons/Icon.svelte";
 
     let { message }: { message: Message } = $props();
     const viewUserState = getViewUserState();
+    const excerptId = $props.id();
     let original = $derived(referencedArchiveMessage(message));
     let unquotedLocation = $derived(original === undefined ? referencedMessageLocation(message) : null);
-    let preview = $derived(original?.content?.[0]?.content || componentText(original?.components));
+    let preview = $derived(original?.content?.[0]?.content?.trim() || componentText(original?.components).trim());
+    let poll = $derived(!preview && original ? buildPoll(original) : null);
+    let media = $derived(!preview && !poll && original ? mediaLabel(original) : '');
+    let embed = $derived(original?.embeds?.find(item => item.title?.trim() || item.description?.trim()));
     let location = $derived(original?.channelName && original.channelId !== message.channelId
         ? (original.guildId && !/^0+$/.test(original.guildId) ? '#' : '') + original.channelName : '');
 
+    function mediaLabel(source: Message) {
+        const attachments = source.attachments ?? [];
+        const assets = [
+            ...remainingAttachments(source.components, attachments),
+            ...Array.from(componentAssets(source.components, attachments), entry => entry.asset)
+        ];
+        if (!assets.length) return '';
+        if (assets.some(asset => voicePlayback(asset, source.flags))) return 'Voice message';
+        const kinds = new Set(assets.map(attachmentKind));
+        if (kinds.size === 1) {
+            if (kinds.has('image')) return assets.length === 1 ? 'Image' : 'Images';
+            if (kinds.has('video')) return assets.length === 1 ? 'Video' : 'Videos';
+            if (kinds.has('audio')) return 'Audio attachment';
+        }
+        return assets.length === 1 ? 'Attachment' : 'Attachments';
+    }
 </script>
 
 {#if original?._id && original.channelId}
@@ -32,20 +53,29 @@
         {/if}
         <a class="referenced-content jump-to-original" href={archiveMessageLink(original)}
             data-original-discord-link={originalDiscordMessageLink(original) ?? undefined}
+            aria-describedby={excerptId}
             aria-label={`Jump to original message${original.author ? ' from ' + (original.author.nickname || original.author.name) : ''}${location ? ' in ' + location : ''}`}>
             {#if location}<span class="referenced-location">{location}</span>{/if}
-            <span class="referenced-excerpt">
-                {#if preview.trim()}
+            <span id={excerptId} class="referenced-excerpt">
+                {#if preview}
                     <MessageMarkdown content={preview} emotes={original.emotes ?? []} mentions={original.mentions ?? []}
                         roles={original.roles ?? []} channels={original.channels ?? []} plainPreview />
-                {:else if original.attachments?.length}
-                    <span class="attachment-preview"><Icon name="reply/attachment" width={15} /> {original.attachments.some(asset => voicePlayback(asset, original?.flags)) ? 'Voice message' : 'Attachment'}</span>
+                {:else if poll}
+                    Poll · {poll.question}
+                {:else if media}
+                    <span class="attachment-preview"><Icon name="reply/attachment" width={15} /> {media}</span>
                 {:else if original.stickers?.length}
                     Sticker
                 {:else if original.forwardedMessage}
                     Forwarded message
-                {:else if original.embeds?.some(embed => embed.title)}
-                    {original.embeds.find(embed => embed.title)?.title}
+                {:else if embed}
+                    {#if embed.title?.trim()}
+                        {embed.title}
+                    {:else}
+                        <MessageMarkdown content={embed.description} emotes={embed.emotes ?? []} plainPreview />
+                    {/if}
+                {:else if original.embeds?.length}
+                    Embed
                 {:else}
                     Original message
                 {/if}
