@@ -98,12 +98,14 @@
         closeButton?.focus({preventScroll: true});
     }
 
-    function previewLoaded(event: Event & {currentTarget: HTMLImageElement}) {
+    function previewLoaded(event: Event) {
+        if (!(event.currentTarget instanceof HTMLImageElement)) return;
         loadedUrl = event.currentTarget.getAttribute('src') ?? '';
         if (retryingUrl === loadedUrl) retryingUrl = '';
     }
 
-    function previewFailed(event: Event & {currentTarget: HTMLImageElement}) {
+    function previewFailed(event: Event) {
+        if (!(event.currentTarget instanceof HTMLImageElement)) return;
         failedUrl = event.currentTarget.getAttribute('src') ?? '';
         if (retryingUrl === failedUrl) retryingUrl = '';
     }

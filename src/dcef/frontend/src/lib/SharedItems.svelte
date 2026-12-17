@@ -3,8 +3,8 @@
     import { archive, restoreSharedItemsFocus } from '../js/stores/archive.svelte'
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
     import { hideSpoilers } from '../js/stores/settingsStore.svelte'
-    import { contextMenu, showMenu } from '../js/stores/menuStore'
-    import { humanFileSize, isSpoilerAttachment } from '../js/helpers'
+    import { contextMenu, copyItem, showMenu, type MenuItem } from '../js/stores/menuStore'
+    import { archiveMessageLink, humanFileSize, isSpoilerAttachment, originalDiscordMessageLink } from '../js/helpers'
     import { attachmentKind, isTextAttachment } from '../js/attachment'
     import { sharedAssetUrl, sharedItems, type SharedKind, type SharedMessage } from './sharedItems'
     import { linkMenuItems } from './linkActions'
@@ -29,10 +29,9 @@
     let older = $state<string | null>(null)
     let loading = $state(true)
     let failed = $state(false)
-    let unavailable = $state<string[]>([])
     let request: AbortController | undefined
     let items = $derived(messages.flatMap(message => sharedItems(message, kind, $hideSpoilers)))
-    let images = $derived(items.flatMap(item => item.kind === 'image' && !unavailable.includes(item.key) && sharedAssetUrl(item.asset) ? [item.asset] : []))
+    let images = $derived(items.flatMap(item => item.kind === 'image' && sharedAssetUrl(item.asset) ? [item.asset] : []))
 
     function close() { archive.panel = '' }
 
@@ -82,6 +81,16 @@
         void openArchiveDestination({guild: channel.guild, channel: message.channelId, id: message._id})
     }
 
+    function sharedItemMenu(event: MouseEvent, message: SharedMessage, trigger: HTMLElement) {
+        const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
+        const items: MenuItem[] = anchor ? linkMenuItems(anchor) : []
+        items.push({name: 'Jump to Message', action: () => jump(message)})
+        items.push(copyItem('Copy Message Link', archiveMessageLink(message), true))
+        const original = originalDiscordMessageLink(message)
+        if (original) items.push(copyItem('Copy Original Discord Link', original))
+        showMenu(event, items, anchor ?? trigger)
+    }
+
     onMount(() => {
         const element = dialog
         if (!element) return
@@ -111,29 +120,30 @@
         <div class="list" bind:this={list} aria-busy={loading}>
             <div class="items" class:media={kind === 'media'}>
                 {#each items as item (item.key)}
-                    <article>
+                    <article data-context oncontextmenu={event => {
+                        const control = event.currentTarget.querySelector<HTMLElement>('.source-actions')
+                        if (control) sharedItemMenu(event, item.message, control)
+                    }}>
                         {#if item.kind === 'link'}
                             <a href={item.href} data-original-discord-link={item.original} data-context
-                                oncontextmenu={event => showMenu(event, linkMenuItems(event.currentTarget))}
                                 target={item.original && new URL(item.href).origin === window.location.origin ? undefined : '_blank'}
                                 rel="noopener noreferrer" class="link">
                                 <ArchiveIcon name="link" size={17} /><span>{item.label}<small>{new URL(item.href).hostname}</small></span>
                             </a>
                         {:else}
                             {@const url = sharedAssetUrl(item.asset)}
-                            {@const missing = !url || unavailable.includes(item.key)}
-                            {#if !missing && item.kind === 'image'}
-                                <Image asset={item.asset} assets={images} alt={item.label} class="preview" onerror={() => unavailable.push(item.key)} />
+                            {#if url && item.kind === 'image'}
+                                <Image asset={item.asset} assets={images} alt={item.label} class="preview" />
                             {:else}
                                 <MediaSpoiler spoiler={isSpoilerAttachment(item.asset)} label="Reveal spoiler attachment">
-                                    {#if missing}
+                                    {#if !url}
                                         <p class="unavailable">File unavailable in this archive</p>
                                     {:else if item.kind === 'video'}
                                         <MessageVideo attachment={item.asset} />
                                     {:else if isTextAttachment(item.asset)}
                                         <MessageAttachmentTxt attachment={item.asset} />
                                     {:else}
-                                        <a href={url} download={item.asset.filenameWithoutHash || item.label} class="link">
+                                        <a href={url} data-context data-archive-file download={item.asset.filenameWithoutHash || item.label} class="link">
                                             <ArchiveIcon name="media" size={17} />
                                             <span>{item.label}{#if Number.isFinite(item.asset.sizeBytes)}<small>{humanFileSize(item.asset.sizeBytes, 1)}</small>{/if}</span>
                                         </a>
@@ -147,6 +157,10 @@
                         <div class="source">
                             <span title={item.message.author?.nickname || item.message.author?.name}>{item.message.author?.nickname || item.message.author?.name || 'Unknown author'}</span>
                             <button type="button" onclick={() => jump(item.message)}>Jump to message</button>
+                            <button type="button" class="source-actions" data-touch-context aria-haspopup="menu" aria-label="Source message actions"
+                                onclick={event => sharedItemMenu(event, item.message, event.currentTarget)}>
+                                <ArchiveIcon name="more" size={18} />
+                            </button>
                         </div>
                     </article>
                 {/each}

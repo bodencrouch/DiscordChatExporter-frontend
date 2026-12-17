@@ -11,7 +11,7 @@
 </script>
 
 {#if url}
-    <a href={url} download={local ? attachment.filenameWithoutHash : undefined}
+    <a href={url} data-archive-file download={local ? attachment.filenameWithoutHash : undefined}
         target={local ? undefined : '_blank'} rel="noopener noreferrer" aria-label={label} title={label}>
         <Icon name="other/download" width={18} />
     </a>

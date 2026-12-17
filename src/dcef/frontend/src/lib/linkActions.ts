@@ -5,6 +5,21 @@ import { archiveDestinationFromHref, openArchiveLink } from '../js/stores/archiv
 export function linkMenuItems(anchor: HTMLAnchorElement): MenuItem[] {
     if (!/^https?:$/.test(anchor.protocol) || isDiscordUrl(anchor.href)) return []
     const href = anchor.href
+    if (anchor.hasAttribute('data-archive-file')) {
+        const items = [copyItem('Copy File Link', href)]
+        const filename = anchor.download || anchor.dataset.archiveFile
+        if (filename && anchor.origin === window.location.origin) {
+            items.push({name: 'Download File', icon: 'media', action: () => {
+                const download = document.createElement('a')
+                download.href = href
+                download.download = filename
+                download.click()
+            }})
+        } else {
+            items.push({name: 'Open File', icon: 'link', action: () => window.open(href, '_blank', 'noopener,noreferrer')})
+        }
+        return items
+    }
     const items = [copyItem('Copy Link', href)]
     const source = anchor.dataset.originalDiscordLink
     if (source && importedConversationLink(source) === href) {
