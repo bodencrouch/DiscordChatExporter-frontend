@@ -6,6 +6,9 @@
     import { fetchConversations } from '../js/stores/api'
     import { archiveDestinationFromHref, openArchiveDestination, type ArchiveDestination } from '../js/stores/archiveNavigation'
     import { getGuildState } from '../js/stores/guildState.svelte'
+    import { contextMenu, copyItem, showMenu } from '../js/stores/menuStore'
+    import { messageLinkMenuItems, openInNewTabItem } from './linkActions'
+    import Menu from './components/menu/Menu.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
 
     const guild = getGuildState()
@@ -18,7 +21,7 @@
     }
     const resultLimit = 75
     let dialog: HTMLDialogElement
-    let input: HTMLInputElement
+    let input = $state<HTMLInputElement>()
     let list: HTMLDivElement
     let directory = $state<ConversationDestination[] | null>(null)
     let loading = $state(false)
@@ -29,6 +32,7 @@
     const permalink = $derived.by(() => {
         const text = query.trim()
         if (!text) return null
+        if (text === archiveLink(null)) return {guild: null}
         return archiveDestinationFromHref(importedConversationLink(text) ?? text)
     })
 
@@ -105,11 +109,13 @@
     }
 
     onMount(() => {
+        const filterInput = input
         dialog.showModal()
-        input.focus()
+        filterInput?.focus()
         loadDirectory()
         return () => {
             request?.abort()
+            if ($contextMenu?.trigger === filterInput) contextMenu.set(null)
             dialog.close()
         }
     })
@@ -125,11 +131,15 @@
 
     function navigate(event: KeyboardEvent) {
         if (event.isComposing) return
-        if (event.key === 'Enter') {
-            const item = permalink ?? rows[active]
-            if (!item) return
+        const item: ArchiveDestination | undefined = permalink ?? rows[active]
+        if (!item) return
+        if (event.key === 'Enter' && !event.altKey && !event.shiftKey) {
             event.preventDefault()
-            open(item)
+            if (event.ctrlKey || event.metaKey) window.open(archiveLink(item.guild, item.channel, item.id), '_blank', 'noopener,noreferrer')
+            else open(item)
+        } else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+            event.preventDefault()
+            input?.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true}))
         } else if (!permalink && rows.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
             event.preventDefault()
             const direction = event.key === 'ArrowDown' ? 1 : -1
@@ -139,31 +149,46 @@
         }
     }
 
+    function destinationMenu(event: MouseEvent, item: ArchiveDestination | undefined) {
+        if (!item) return
+        if (item.id && item.channel) {
+            showMenu(event, messageLinkMenuItems({guildId: item.guild, channelId: item.channel, _id: item.id}), input)
+            return
+        }
+        const href = archiveLink(item.guild, item.channel)
+        const kind = item.channel ? 'Conversation' : item.guild ? 'Server' : 'Direct Messages'
+        showMenu(event, [copyItem(`Copy ${kind} Link`, href), openInNewTabItem(`Open ${kind} in New Tab`, href)], input)
+    }
+
     const marks = { server: '●', home: '@', channel: '#', forum: '▤', thread: '↳', post: '▤', dm: '@' }
 </script>
 
-<dialog bind:this={dialog} aria-label="Quick switcher" oncancel={close} onclick={event => { if (event.target === dialog) close() }}>
+<dialog bind:this={dialog} data-context-host aria-label="Quick switcher" oncancel={close} onclick={event => { if (event.target === dialog) close() }}>
     <section>
         <header>
             <h2>Quick switcher</h2>
             <button type="button" aria-label="Close dialog" onclick={close}><ArchiveIcon name="close" /></button>
         </header>
         <input bind:this={input} bind:value={query} oninput={() => { selectedKey = null; list.scrollTop = 0 }}
-            onkeydown={navigate} role="combobox" aria-label="Filter destinations" aria-autocomplete="list"
+            onkeydown={navigate} oncontextmenu={event => {
+                if (!event.clientX && !event.clientY) destinationMenu(event, permalink ?? rows[active])
+            }} role="combobox" aria-label="Filter destinations" aria-autocomplete="list"
             aria-controls={listId} aria-expanded="true"
             aria-activedescendant={permalink ? `${listId}-permalink` : rows.length ? `${listId}-${active}` : undefined}
             placeholder="Search the archive or paste a link" />
         <div id={listId} class="results" bind:this={list} role="listbox" aria-label="Archive destinations" aria-busy={loading && !permalink}>
             {#if permalink}
                 {@const item = permalink}
-                <a class="destination" href={archiveLink(item.guild, item.channel, item.id)} role="option" tabindex="-1"
+                <a class="destination" href={archiveLink(item.guild, item.channel, item.id)} role="option" tabindex="-1" data-context
+                    oncontextmenu={event => destinationMenu(event, item)}
                     id={`${listId}-permalink`} aria-selected="true" onclick={event => open(item, event)}>
                     <ArchiveIcon name="link" size={20} />
-                    <span>{item.id ? 'Jump to message' : item.channel ? 'Open conversation' : 'Open server'}</span>
+                    <span>{item.id ? 'Jump to message' : item.channel ? 'Open conversation' : item.guild ? 'Open server' : 'Open Direct Messages'}</span>
                 </a>
             {:else}
                 {#each rows as item, index (key(item))}
-                    <a class="destination" href={archiveLink(item.guild, item.channel)} role="option" tabindex="-1"
+                    <a class="destination" href={archiveLink(item.guild, item.channel)} role="option" tabindex="-1" data-context
+                        oncontextmenu={event => destinationMenu(event, item)}
                         id={`${listId}-${index}`} aria-selected={active === index} onclick={event => open(item, event)}>
                         <b aria-hidden="true">{marks[item.kind]}</b>
                         <span>{item.name}{#if item.detail}<small>{item.detail}</small>{/if}</span>
@@ -180,8 +205,13 @@
         {:else if !permalink && ranked.length > resultLimit}
             <p role="status">Showing {resultLimit} of {ranked.length}. Type to narrow results.</p>
         {/if}
-        <footer><kbd>#</kbd> Channels <kbd>@</kbd> Direct messages <kbd>*</kbd> Servers</footer>
+        <footer><kbd>#</kbd> Channels <kbd>@</kbd> Direct messages <kbd>*</kbd> Servers <kbd>Ctrl/⌘ + Enter</kbd> Open in new tab</footer>
     </section>
+    {#key $contextMenu}
+        {#if $contextMenu && $contextMenu.trigger === input}
+            <Menu menu={$contextMenu} />
+        {/if}
+    {/key}
 </dialog>
 
 <style>
