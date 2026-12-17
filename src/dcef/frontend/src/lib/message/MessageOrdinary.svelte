@@ -71,7 +71,7 @@
 			{#each invites as [inviteId, spoiler] (inviteId)}
 				<MediaSpoiler {spoiler} label="Reveal spoiler invitation"><MessageInvite {inviteId} /></MediaSpoiler>
 			{/each}
-			{#if poll}<div><MessagePoll {poll} /></div>{/if}
+			{#if poll}<div><MessagePoll {poll} emotes={message.emotes ?? []} /></div>{/if}
 			{#each message.embeds ?? [] as embed}
 				{#if embed !== poll?.summaryEmbed}<div><MessageEmbed {embed} spoiler={embedSpoiler(embed.url)} /></div>{/if}
 			{/each}

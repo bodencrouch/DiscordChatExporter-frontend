@@ -4,6 +4,7 @@ export interface PollOption {
     key: string;
     text: string;
     emojiName?: string;
+    emojiId?: string;
     votes: number | null;
     percent: number | null;
     winner: boolean;
@@ -15,6 +16,7 @@ interface ArchivedPoll {
     total: number | null;
     multiple: boolean;
     finalized: boolean;
+    expiry?: string;
     summaryEmbed?: Embed;
 }
 
@@ -26,22 +28,24 @@ function count(value: unknown): number | null {
 export function buildPoll({ poll, embeds }: { poll?: Poll | null; embeds?: Embed[] | null }): ArchivedPoll | null {
     if (poll && Array.isArray(poll.answers) && poll.answers.length) {
         const results = poll.results;
-        const counts = new Map<string, number>();
+        const counts = new Map<string, number | null>();
         const entries = Array.isArray(results?.answer_counts) ? results.answer_counts : null;
         for (const entry of entries ?? []) {
             const id = entry.answer_id ?? entry.id;
-            const votes = count(entry.count ?? entry.votes);
-            if (id != null && votes !== null) counts.set(String(id), votes);
+            if (id != null) counts.set(String(id), count(entry.count ?? entry.votes));
         }
         // Finalized Discord results omit options with no votes.
         const finalized = results?.is_finalized === true;
         const options = poll.answers.map((option, index) => {
             const id = String(option.answer_id ?? option.id ?? index + 1);
+            const emoji = option.poll_media?.emoji ?? option.emoji;
+            const votes = counts.get(id);
             return {
                 key: id,
                 text: option.poll_media?.text ?? option.text ?? "",
-                emojiName: option.poll_media?.emoji?.name ?? option.emoji?.name,
-                votes: counts.get(id) ?? (finalized && entries ? 0 : null),
+                emojiName: emoji?.name,
+                emojiId: emoji?.id == null ? undefined : String(emoji.id),
+                votes: votes === undefined ? (finalized && entries ? 0 : null) : votes,
                 percent: null,
                 winner: false,
             };
@@ -60,6 +64,8 @@ export function buildPoll({ poll, embeds }: { poll?: Poll | null; embeds?: Embed
             total,
             finalized,
             multiple: poll.allow_multiselect === true,
+            expiry: typeof poll.expiry === "string" && /^\d{4}-\d{2}-\d{2}T/.test(poll.expiry)
+                && Number.isFinite(Date.parse(poll.expiry)) ? poll.expiry : undefined,
         };
     }
 
@@ -81,6 +87,7 @@ export function buildPoll({ poll, embeds }: { poll?: Poll | null; embeds?: Embed
                 key,
                 text: fields.get("victor_answer_text") ?? "",
                 emojiName: fields.get("victor_answer_emoji_name"),
+                emojiId: fields.get("victor_answer_emoji_id"),
                 votes,
                 percent: total > 0 && votes <= total ? votes / total * 100 : null,
                 winner: votes > 0,

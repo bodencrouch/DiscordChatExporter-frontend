@@ -184,6 +184,7 @@ export interface PollResultsAnswerCount {
 
 export interface Poll {
 	allow_multiselect?: boolean;
+	expiry?: string | null;
 	question?: {
 		text?: string;
 	};

@@ -39,7 +39,7 @@
     <figcaption>Forwarded</figcaption>
     {#if forward}
         {#if forward.content}<MessageMarkdown content={forward.content} emotes={forward.emotes ?? []} />{/if}
-        {#if poll}<MessagePoll {poll} />{/if}
+        {#if poll}<MessagePoll {poll} emotes={forward.emotes ?? []} />{/if}
         {#each media.embeds as embed}
             {#if embed !== poll?.summaryEmbed}<MessageEmbed {embed} spoiler={embedSpoiler(embed.url)} />{/if}
         {/each}
