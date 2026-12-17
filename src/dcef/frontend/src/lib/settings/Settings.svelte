@@ -4,6 +4,7 @@
     import RadioButton from './RadioButton.svelte';
     import RadioGroup from './RadioGroup.svelte';
     import MenuOpenOverlay from './MenuOpenOverlay.svelte';
+    import MessageAppearancePreview from './MessageAppearancePreview.svelte'
     import { getLayoutState } from '../../js/stores/layoutState.svelte';
     import Icon from '../icons/Icon.svelte';
     let testDate = '2020-01-16T11:04:47.215+00:00';
@@ -74,6 +75,7 @@
                     <span>Space between message groups <output>{$messageGroupSpacing}px</output></span>
                     <input aria-label="Space between message groups" type="range" min="0" max="24" step="1" bind:value={$messageGroupSpacing} />
                 </label>
+                <MessageAppearancePreview />
                 <hr>
 
                 <RadioGroup
