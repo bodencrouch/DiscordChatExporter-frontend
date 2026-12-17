@@ -8,15 +8,16 @@ export function contextLink(target: Element | null) {
         null
 }
 
+export function openInNewTabItem(name: string, href: string): MenuItem {
+    return {name, icon: 'link', action: () => window.open(href, '_blank', 'noopener,noreferrer')}
+}
+
 export function messageLinkMenuItems(message: MessageLocation, divider = false): MenuItem[] {
     const href = archiveMessageLink(message)
     const items = [copyItem('Copy Message Link', href, divider)]
     const original = originalDiscordMessageLink(message)
     if (original) items.push(copyItem('Copy Original Discord Link', original))
-    items.push({
-        name: 'Open Message in New Tab', icon: 'link',
-        action: () => window.open(href, '_blank', 'noopener,noreferrer')
-    })
+    items.push(openInNewTabItem('Open Message in New Tab', href))
     return items
 }
 

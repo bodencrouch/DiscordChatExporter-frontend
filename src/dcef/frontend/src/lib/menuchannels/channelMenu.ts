@@ -4,6 +4,7 @@ import type { Channel } from '../../js/interfaces'
 import { archive, markRead, openChannelDetails, openSharedItems, toggleFavorite, toggleFollowedThread } from '../../js/stores/archive.svelte'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { searchArchive } from '../message/messageRightClick'
+import { openInNewTabItem } from '../linkActions'
 
 export function channelMenu(e: MouseEvent, channel: Channel, thread = false, options: {
     afterRemove?: () => void
@@ -17,6 +18,7 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
     }
     const id = BigInt(channel._id).toString()
     const original = originalDiscordChannelLink(channel.guildId, channel._id)
+    const href = archiveLink(channel.guildId, channel._id)
     const favorite = archive.favorites.includes(channel._id)
     const items: MenuItem[] = [
         {name: 'View ' + kind + ' Details', icon: 'info', action: () => openChannelDetails(channel)},
@@ -26,7 +28,7 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
         {name: favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: 'saved', action: () => {
             if (toggleFavorite(channel._id) && favorite) options.afterRemove?.()
         }},
-        copyItem('Copy ' + kind + ' Link', archiveLink(channel.guildId, channel._id), true)
+        copyItem('Copy ' + kind + ' Link', href, true)
     ]
     if (thread) {
         const following = archive.followedThreads.includes(channel._id)
@@ -38,6 +40,7 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
         items.unshift({name: 'Mark as Read', action: () => markRead(channel._id)})
     }
     if (original) items.push(copyItem('Copy Original Discord Link', original))
+    items.push(openInNewTabItem('Open ' + kind + ' in New Tab', href))
     if (channel.topic) items.push(copyItem('Copy Topic', channel.topic))
     items.push(copyItem('Copy ' + kind + ' Name', channel.name), copyItem('Copy ' + kind + ' ID', id, true))
     if (options.order?.length) {

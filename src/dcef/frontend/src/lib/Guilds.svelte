@@ -13,6 +13,7 @@
     import { showMenu, copyItem, type MenuItem } from "../js/stores/menuStore";
     import Icon from "./icons/Icon.svelte";
     import ArchiveIcon from './ArchiveIcon.svelte'
+    import { openInNewTabItem } from './linkActions'
 
     const guildState = getGuildState()
     const rail = $derived(guildState.serverRail)
@@ -80,6 +81,7 @@
     }
 
     function onRightClick(e: MouseEvent, id: string, name: string, folder: ServerFolder | null) {
+        const href = archiveLink(id)
         const siblings = folder ? rail.find(entry => entry.id === folder.id)?.servers.map(server => server._id) ?? []
             : rail.map(entry => entry.id)
         const destinations = rail.filter(entry => entry.folder && entry.id !== folder?.id)
@@ -102,12 +104,22 @@
                 legacyReset?.action?.()
                 resetServerRailOrder(guildState.guilds)
             }},
-            copyItem('Copy Server Link', archiveLink(id)),
+            copyItem('Copy Server Link', href),
+            openInNewTabItem('Open Server in New Tab', href),
             copyItem('Copy Server Name', name),
             copyItem('Copy Server ID', BigInt(id).toString(), true)
         ]
         if (Object.values(archive.unread).some(marker => marker.guild === id)) items.unshift({name: 'Mark as Read', action: () => markGuildRead(id)})
         showMenu(e, items)
+    }
+
+    function directMessagesMenu(event: MouseEvent) {
+        const href = archiveLink(null)
+        showMenu(event, [
+            hideMutedMenuItem(null),
+            copyItem('Copy Direct Messages Link', href, true),
+            openInNewTabItem('Open Direct Messages in New Tab', href)
+        ])
     }
 
     let unreadGuilds = $derived(new Set(Object.entries(archive.unread).flatMap(([id, marker]) =>
@@ -135,7 +147,7 @@
 {/snippet}
 
 <div class="guilds" data-sidebar-scroll>
-	<button type="button" title="Direct Messages" aria-label="Direct Messages" data-context data-keyboard-item class="guild" class:selected={!guildState.guildId} class:unread={unreadGuilds.has(null)} aria-describedby={unreadGuilds.has(null) ? 'archive-unread-status' : undefined} onclick={() => changeGuildId(null)} oncontextmenu={event => showMenu(event, [hideMutedMenuItem(null)])}>
+	<button type="button" title="Direct Messages" aria-label="Direct Messages" data-context data-keyboard-item class="guild" class:selected={!guildState.guildId} class:unread={unreadGuilds.has(null)} aria-describedby={unreadGuilds.has(null) ? 'archive-unread-status' : undefined} onclick={() => changeGuildId(null)} oncontextmenu={directMessagesMenu}>
 		<span class="guild-selected-indicator"></span>
 		<span class="home-guild"><Icon name="dcef/filled" width={30} /></span>
 	</button>
