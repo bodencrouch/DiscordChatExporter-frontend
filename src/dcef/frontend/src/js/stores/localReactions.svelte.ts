@@ -51,6 +51,15 @@ export function localEmoji(messageId: string) {
     return local[messageId]?.emojis ?? []
 }
 
+export function reactionSearchName(emoji: Emoji) {
+    return plainName(aliases[emoji.name] ?? emoji.name)
+}
+
+export function guildLocalEmoji(guildId: string) {
+    const id = guildId.padStart(24, '0')
+    return Object.values(local).flatMap(record => record.guild === id ? record.emojis : [])
+}
+
 export function recordReactionLocation(message: Message) {
     const record = local[message._id]
     if (!record || record.channel || !validId(message.channelId) || !validId(message.guildId)) return

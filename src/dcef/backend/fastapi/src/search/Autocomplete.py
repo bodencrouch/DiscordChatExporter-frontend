@@ -1,3 +1,5 @@
+import re
+
 import pymongo
 
 from ..common.Database import Database
@@ -96,13 +98,14 @@ def autocomplete_reactions(guild_id: str, partial_reaction: str, limit: int):
 
 	query = {
 		"name": {
-			"$regex": partial_reaction,
+			"$regex": re.escape(partial_reaction),
 			"$options": "i"
 		}
 	}
 	cursor = collection_emojis.find(query, {
 		"name": 1,
 		"image": 1,
+		"source": 1,
 		"usage_count": 1
 	}).limit(limit).sort([
 		("usage_count", -1),
@@ -114,7 +117,8 @@ def autocomplete_reactions(guild_id: str, partial_reaction: str, limit: int):
 			"key": reaction['name'],
 			"description": "",
 			"description2": str(reaction['usage_count']) + "x",
-			"icon": reaction['image']
+			"icon": reaction.get("image"),
+			"id": reaction["_id"] if reaction.get("source") != "default" and re.fullmatch(r"[0-9]{17,24}", reaction["_id"]) else None,
 
 		})
 

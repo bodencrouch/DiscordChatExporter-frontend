@@ -2,9 +2,11 @@
     import { online } from "../../js/stores/settingsStore.svelte"
     import { tick } from "svelte";
     import { replaceSearchToken } from "./searchQuery";
-    import type { Asset, Channel } from "../../js/interfaces";
+    import type { Asset, Channel, Emoji } from "../../js/interfaces";
     import { checkUrl } from "../../js/helpers";
     import { fetchAutocomplete } from "../../js/stores/api";
+    import { guildLocalEmoji, reactionSearchName } from '../../js/stores/localReactions.svelte'
+    import ReactionEmoji from '../message/ReactionEmoji.svelte'
     import { findChannelsByName, findThreadsByName, getGuildState } from "../../js/stores/guildState.svelte";
     import Icon from "../icons/Icon.svelte";
     import ChannelIcon from "../menuchannels/ChannelIcon.svelte";
@@ -35,7 +37,28 @@
     let channelAutoComplete = $state<Channel[]>([])
     let threadAutoComplete = $state<Channel[]>([])
     let filenameAutoComplete = $state([])
-    let emojisAutoComplete = $state<Pick<UserSuggestion, 'key' | 'description2' | 'icon'>[]>([])
+    type EmojiSuggestion = {id?: string; key: string; description2: string; icon?: Asset | null; localEmoji?: Emoji}
+    let archivedEmojis = $state<{guildId: string | null; value: string; suggestions: EmojiSuggestion[]} | null>(null)
+    const emojiTerm = $derived((isKey ? lastKey : lastValue).replace(/^:|:$/g, '').toLowerCase())
+    const emojisAutoComplete = $derived.by(() => {
+        if (!lastWord || (!isKey && lastKey.toLowerCase() !== 'reaction')) return []
+        const found = new Map<string, EmojiSuggestion>()
+        for (const emoji of guildLocalEmoji(guildState.guildId ?? '0')) {
+            const name = reactionSearchName(emoji)
+            if (!name.toLowerCase().includes(emojiTerm) && !emoji.name.toLowerCase().includes(emojiTerm)) continue
+            const suggestion = {id: emoji.source === 'custom' ? emoji._id : undefined,
+                key: name, description2: 'Added in this browser', localEmoji: emoji}
+            found.set(emojiSuggestionToken(suggestion), suggestion)
+        }
+        if (archivedEmojis && archivedEmojis.guildId === guildState.guildId && archivedEmojis.value === emojiTerm) {
+            for (const suggestion of archivedEmojis.suggestions) {
+                if (typeof suggestion?.key !== 'string') continue
+                const token = emojiSuggestionToken(suggestion)
+                if (!found.has(token)) found.set(token, suggestion)
+            }
+        }
+        return [...found.values()].slice(0, isKey ? 3 : 10)
+    })
     let selectBoolean = $state(false)
 
     let showCalendar = $state(false)
@@ -235,12 +258,13 @@
         channelAutoComplete = []
         threadAutoComplete = []
         filenameAutoComplete = []
-        emojisAutoComplete = []
+        archivedEmojis = null
         selectBoolean = false
         showCalendar = false
         if (!lastWord) return
 
         if (isKey) {
+            const term = emojiTerm
             dateOptions = allDateOptions.filter(filter => filter.display.startsWith(key))
             hasOptions = allHasOptions.filter(filter => filter.startsWith(key))
             channelAutoComplete = findChannelsByName(lastKey).slice(0, 3)
@@ -248,13 +272,13 @@
             const [users, files, emojis] = await Promise.all([
                 fetchAutocomplete(guildId, "users", lastKey, 3),
                 fetchAutocomplete(guildId, "filenames", lastKey, 3),
-                fetchAutocomplete(guildId, "reactions", lastKey, 3)
+                fetchAutocomplete(guildId, "reactions", term, 3)
             ])
             if (request !== suggestionRequest) return
             fromAutoComplete = users
             mentionAutoComplete = users
             filenameAutoComplete = files
-            emojisAutoComplete = emojis
+            if (Array.isArray(emojis)) archivedEmojis = {guildId, value: term, suggestions: emojis}
             return
         }
 
@@ -277,8 +301,9 @@
             const files = await fetchAutocomplete(guildId, "filenames", value, 10)
             if (request === suggestionRequest) filenameAutoComplete = files
         } else if (key === 'reaction') {
-            const emojis = await fetchAutocomplete(guildId, "reactions", value, 10)
-            if (request === suggestionRequest) emojisAutoComplete = emojis
+            const term = emojiTerm
+            const emojis = await fetchAutocomplete(guildId, "reactions", term, 10)
+            if (request === suggestionRequest && Array.isArray(emojis)) archivedEmojis = {guildId, value: term, suggestions: emojis}
         }
     }
 
@@ -295,6 +320,18 @@
         return /^\d+$/.test(channel._id) && !/^0+$/.test(channel._id)
             ? `in_id:${BigInt(channel._id)} `
             : `in:${escapeValue(channel.name)} `
+    }
+
+    function emojiSuggestionToken(emoji: EmojiSuggestion) {
+        return emoji.id && /^[0-9]{1,24}$/.test(emoji.id) && !/^0+$/.test(emoji.id)
+            ? `reaction_id:${BigInt(emoji.id)}`
+            : `reaction:${escapeValue(emoji.key.toLowerCase())}`
+    }
+
+    function selectEmoji(emoji: EmojiSuggestion) {
+        const token = emojiSuggestionToken(emoji)
+        searchState.rememberFilterLabel(token, emoji.key)
+        selectFullSuggestion(token)
     }
 
     function escapeValue(value: string) {
@@ -391,13 +428,14 @@
                 <div class="category">
                     <div>Reaction</div>
                 </div>
-                {#each emojisAutoComplete as emoji, i}
+                {#each emojisAutoComplete as emoji (emojiSuggestionToken(emoji))}
                     {@const icon = checkUrl(emoji.icon, $online)}
-                    <div class="item item-emoji" onclick={()=>selectFullSuggestion(`reaction:${escapeValue(emoji.key)} `)} title={emoji.description2}>
+                    <div class="item item-emoji" onclick={() => selectEmoji(emoji)} title={emoji.description2}>
                         {#if isKey}
                             <span class="key">reaction:</span>
                         {/if}
-                        {#if icon}<img src={icon} alt="">{/if}
+                        {#if emoji.localEmoji}<ReactionEmoji emoji={emoji.localEmoji} />
+                        {:else if icon}<img src={icon} alt="">{/if}
                         <span class="displayname">{emoji.key}</span>
                         <div class="gradient">
                             <div class="icon"><Icon name="other/plus" width={18} /></div>
