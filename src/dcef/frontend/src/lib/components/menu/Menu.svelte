@@ -14,6 +14,9 @@
     let hoverTimer: ReturnType<typeof setTimeout> | undefined
     let typed = ''
     let typedAt = 0
+    let sheetDrag: { id: number; y: number } | undefined
+    let sheetOffset = $state(0)
+    let sheetDragged = false
     const back: MenuItem = {name: 'Back', action: () => closeBranch(true)}
     const children = $derived(menu.items[branch]?.children ?? [])
     const childItems = $derived(compact ? [back, ...children] : children)
@@ -35,6 +38,33 @@
         cancelHover()
         contextMenu.set(null)
         if (restore && trigger?.isConnected) trigger.focus({preventScroll: true})
+    }
+
+    function startSheetDrag(event: PointerEvent) {
+        if (!event.isPrimary || event.button !== 0 || !(event.currentTarget instanceof HTMLElement)) return
+        sheetDrag = { id: event.pointerId, y: event.clientY }
+        sheetDragged = false
+        event.currentTarget.setPointerCapture(event.pointerId)
+    }
+
+    function moveSheet(event: PointerEvent) {
+        if (sheetDrag?.id !== event.pointerId) return
+        const distance = event.clientY - sheetDrag.y
+        sheetDragged ||= Math.abs(distance) > 8
+        sheetOffset = Math.max(0, distance)
+    }
+
+    function endSheetDrag(event: PointerEvent) {
+        if (sheetDrag?.id !== event.pointerId) return
+        const dismiss = event.type === 'pointerup' && event.clientY - sheetDrag.y >= 48
+        sheetDrag = undefined
+        sheetOffset = 0
+        if (dismiss) {
+            // Keep the capture target alive through the end of the gesture.
+            requestAnimationFrame(() => {
+                if (root?.isConnected) close(true)
+            })
+        }
     }
 
     function move(index: number, child = false, scroll = true) {
@@ -206,15 +236,28 @@
     </button>
 {/snippet}
 
+{#snippet sheetHandle()}
+    {#if compact}
+        <button type="button" class="sheet-handle" tabindex="-1" aria-label="Close actions"
+            onpointerdown={startSheetDrag} onpointermove={moveSheet} onpointerup={endSheetDrag}
+            onpointercancel={endSheetDrag} onlostpointercapture={endSheetDrag}
+            onclick={event => { if (!sheetDragged || event.detail === 0) close(true) }}><span aria-hidden="true"></span></button>
+    {/if}
+{/snippet}
+
 <button class="scrim" tabindex="-1" aria-label="Dismiss actions"
     onclick={event => { event.stopPropagation(); close(true) }}></button>
 <div class="context" tabindex="-1" role="menu" aria-label="Actions" bind:this={root}
+    style:--sheet-offset={sheetOffset + 'px'}
     hidden={compact && branch >= 0} onscroll={positionBranch} oncontextmenu={event => event.preventDefault()}>
+    {@render sheetHandle()}
     {#each menu.items as item, i}{@render row(item, i, false)}{/each}
 </div>
 {#if branch >= 0}
     <div class="context submenu" tabindex="-1" role="menu" aria-label={menu.items[branch].name}
+        style:--sheet-offset={sheetOffset + 'px'}
         bind:this={submenu} oncontextmenu={event => event.preventDefault()}>
+        {@render sheetHandle()}
         {#each childItems as item, i}{@render row(item, i, true)}{/each}
     </div>
 {/if}
@@ -227,7 +270,9 @@
     hr { height: 1px; border: 0; background: #ffffff18; margin: 5px 4px; }
     @media (hover:none), (max-width: 490px) {
         .scrim { display: block; position: fixed; inset: 0; z-index: 99999; background: #0007; }
-        .context { inset: auto 6px 6px 6px !important; width: auto; max-height: 80dvh; padding: 8px 8px max(8px, env(safe-area-inset-bottom)); border-radius: 16px; box-shadow: 0 4px 24px #0008; }
+        .context { inset: auto 6px 6px 6px !important; width: auto; max-height: 80dvh; padding: 0 8px max(8px, env(safe-area-inset-bottom)); border-radius: 16px; box-shadow: 0 4px 24px #0008; scroll-padding-top: 32px; transform: translateY(var(--sheet-offset)); }
+        .sheet-handle { position: sticky; top: 0; z-index: 1; display: grid; place-items: center; min-height: 32px; background: var(--sidebar); touch-action: none; }
+        .sheet-handle span { width: 34px; height: 4px; border-radius: 4px; background: var(--muted); }
         button { min-height: 46px; padding-inline: 14px; font-size: 16px; }
         button.active:not(:focus-visible) { background: transparent; }
     }
