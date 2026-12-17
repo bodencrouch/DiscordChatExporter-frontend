@@ -51,5 +51,6 @@ export function linkMenuItems(anchor: HTMLAnchorElement): MenuItem[] {
             window.open(href, '_blank', 'noopener,noreferrer')
         }
     })
+    if (destination) items.push(openInNewTabItem('Open Link in New Tab', href))
     return items
 }
