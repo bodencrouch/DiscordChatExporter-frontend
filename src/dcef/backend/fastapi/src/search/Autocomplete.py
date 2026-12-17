@@ -202,7 +202,7 @@ def autocomplete_extensions(guild_id: str, partial_extension: str, limit: int):
 	return extensions
 
 
-def autocomplete_users(guild_id: str, partial_user_name: str, limit: int, include_profile: bool = False):
+def autocomplete_users(guild_id: str, partial_user_name: str, limit: int, include_profile: bool = False, author_sort: str = "activity"):
 	"""
 	Searches for users by name.
 	limited to {limit} results
@@ -233,11 +233,26 @@ def autocomplete_users(guild_id: str, partial_user_name: str, limit: int, includ
 	projection = {"names": 1, "nicknames": 1, "msg_count": 1, "avatar": 1}
 	if include_profile:
 		projection.update({"color": 1, "isBot": 1, "roles": 1})
-	cursor = collection_authors.find(query, projection).limit(limit).sort([
-		("msg_count", -1),
-		("names", 1),
-		("_id", 1),
-	])
+	if author_sort == "name":
+		display_nicknames = {"$filter": {
+			"input": "$nicknames", "as": "nickname", "cond": {"$ne": ["$$nickname", ""]},
+		}}
+		pipeline = [
+			{"$match": query},
+			{"$project": {
+				**projection, "display_name": {"$ifNull": [{"$first": display_nicknames}, {"$first": "$names"}]},
+			}},
+			{"$sort": {"display_name": 1, "_id": 1}},
+		]
+		if limit:
+			pipeline.append({"$limit": abs(limit)})
+		cursor = collection_authors.aggregate(pipeline, collation={"locale": "en", "strength": 2, "numericOrdering": True})
+	else:
+		cursor = collection_authors.find(query, projection).limit(limit).sort([
+			("msg_count", -1),
+			("names", 1),
+			("_id", 1),
+		])
 
 	authors= []
 	for author in cursor:

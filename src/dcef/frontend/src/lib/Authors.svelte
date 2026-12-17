@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { onMount } from 'svelte'
+    import { onMount, tick, untrack } from 'svelte'
     import { online } from "../js/stores/settingsStore.svelte"
     import { checkUrl } from '../js/helpers'
     import { getGuildState } from '../js/stores/guildState.svelte'
@@ -45,6 +45,13 @@
     let panel = $state<HTMLElement>()
     let input = $state<HTMLInputElement>()
     let close = $state<HTMLButtonElement>()
+    const sortKey = 'dcef.authorSort.v1'
+    let sort = $state(readSort())
+    let restoreAfterLimit = 0
+    function readSort(): 'name' | 'activity' {
+        try { return localStorage.getItem(sortKey) === 'activity' ? 'activity' : 'name' }
+        catch { return 'name' }
+    }
     const groups = $derived.by(() => {
         const byRole = new Map<string | null, {role: Role | null; members: AuthorResult[]}>()
         for (const author of authors.slice(0, displayedLimit)) {
@@ -70,9 +77,11 @@
     $effect(() => {
         revision
         const requestedLimit = limit
+        const previouslyShown = untrack(() => authors.slice(0, displayedLimit))
         const params = new URLSearchParams({
             guild_id: guild.guildId || '000000000000000000000000',
-            key: 'users', include_profile: 'true', value: filter.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), limit: String(limit + 1)
+            key: 'users', include_profile: 'true', author_sort: sort,
+            value: filter.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), limit: String(limit + 1)
         })
         const controller = new AbortController()
         loading = true
@@ -86,6 +95,16 @@
                 if (!Array.isArray(data)) throw new Error('Invalid author list')
                 authors = data
                 displayedLimit = requestedLimit
+                if (restoreAfterLimit === requestedLimit) {
+                    restoreAfterLimit = 0
+                    await tick()
+                    if (controller.signal.aborted || document.activeElement !== document.body) return
+                    const earlier = new Set(previouslyShown.map(author => author.id))
+                    const added = Array.from(panel?.querySelectorAll<HTMLButtonElement>('button[data-author-id]') ?? [])
+                        .find(button => !earlier.has(button.dataset.authorId ?? ''))
+                    const destination = added ?? input
+                    destination?.focus()
+                }
             } catch {
                 if (!controller.signal.aborted) failed = true
             } finally {
@@ -101,10 +120,21 @@
     })
 
     function filterChanged() {
+        restoreAfterLimit = 0
         authors = []
         limit = 100
         displayedLimit = 100
         if (panel) panel.scrollTop = 0
+    }
+
+    function sortChanged() {
+        try { localStorage.setItem(sortKey, sort) } catch { /* keep the current selection */ }
+        filterChanged()
+    }
+
+    function showMore(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+        limit += 100
+        restoreAfterLimit = document.activeElement === event.currentTarget ? limit : 0
     }
 
     function focusAuthors(event: KeyboardEvent) {
@@ -125,6 +155,10 @@
         </header>
         <input aria-label="Find an author" placeholder="Find an author" bind:this={input} bind:value={filter}
             oninput={filterChanged} onkeydown={focusAuthors} />
+        <select aria-label="Sort archived authors" bind:value={sort} onchange={sortChanged}>
+            <option value="name">Name (A–Z)</option>
+            <option value="activity">Most messages</option>
+        </select>
     </div>
     <div aria-busy={loading}>
         {#each groups as group (group.role?._id ?? null)}
@@ -134,7 +168,7 @@
           {#each group.members as author (author.id)}
             {@const person = profileOf(author)}
             {@const avatar = checkUrl(person.avatar, $online)}
-            <button class="author" data-context data-keyboard-item
+            <button class="author" data-context data-keyboard-item data-author-id={author.id}
                 aria-haspopup="dialog"
                 oncontextmenu={event => onUserRightClick(event, person)}
                 title={person.nickname === person.name ? person.name : `${person.nickname} · ${person.name}`}
@@ -161,19 +195,20 @@
         {:else if !authors.length}
             <p role="status">No matching authors</p>
         {:else if authors.length > displayedLimit}
-            <button type="button" class="author" onclick={() => limit += 100}>Show more</button>
+            <button type="button" class="author" onclick={showMore}>Show more</button>
         {/if}
     </div>
 </aside>
 
 <style>
     aside { box-sizing: border-box; width: min(248px, 100%); height: 100%; padding: 12px 8px; overflow: auto; background: var(--sidebar); border-left: 1px solid var(--edge); scrollbar-width: thin; }
-    aside { scroll-padding-top: 82px; }
+    aside { scroll-padding-top: 123px; }
     .author-controls { position: sticky; top: -12px; z-index: 1; padding-top: 4px; background: var(--sidebar); }
     header, button { display: flex; align-items: center; }
     header { justify-content: space-between; font-size: 13px; font-weight: 600; padding: 0 8px; }
     h3 { margin: 12px 8px 4px; color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; }
     input { box-sizing: border-box; width: 100%; padding: 8px; margin: 10px 0; border-radius: 6px; background: var(--rail); font-size: 14px; }
+    select { width: 100%; padding: 6px 8px; margin-bottom: 5px; border: 1px solid var(--edge); border-radius: 6px; background: var(--rail); color: inherit; font: inherit; font-size: 13px; }
     button { cursor: pointer; color: var(--text-normal); }
     .author { box-sizing: border-box; width: 100%; gap: 10px; padding: 7px 8px; border-radius: 7px; font-weight: 500; }
     button:hover { background: var(--hover); color: var(--text); }
