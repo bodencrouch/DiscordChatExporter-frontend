@@ -6,6 +6,7 @@
     import { fetchConversations } from '../js/stores/api'
     import { archiveDestinationFromHref, openArchiveDestination, type ArchiveDestination } from '../js/stores/archiveNavigation'
     import { getGuildState } from '../js/stores/guildState.svelte'
+    import { unreadIndicator } from '../js/stores/mutedConversations.svelte'
     import { conversationKey, readRecentConversations } from '../js/stores/recentConversations'
     import { contextMenu, copyItem, showMenu } from '../js/stores/menuStore'
     import { messageLinkMenuItems, openInNewTabItem } from './linkActions'
@@ -29,6 +30,7 @@
     let loading = $state(false)
     let failed = $state(false)
     let query = $state('')
+    let unreadOnly = $state(false)
     let selectedKey = $state<string | null>(null)
     let request: AbortController | undefined
     const permalink = $derived.by(() => {
@@ -40,6 +42,15 @@
 
     function key(item: ConversationDestination) {
         return conversationKey(item.guild, item.channel)
+    }
+
+    function isUnread(item: ArchiveDestination) {
+        return !!item.channel && unreadIndicator(item.guild, item.channel)
+    }
+
+    function navigationHref(item: ArchiveDestination) {
+        const unread = item.channel ? archive.unread[item.channel]?.message : undefined
+        return archiveLink(item.guild, item.channel, item.id ?? unread)
     }
 
     let currentDestinations = $derived.by(() => {
@@ -78,6 +89,7 @@
 
         return Array.from(items.values()).flatMap(item => {
             if (scope && !scope.includes(item.kind)) return []
+            if (unreadOnly && !isUnread(item)) return []
             const name = item.name.toLowerCase()
             const detail = item.detail.toLowerCase()
             const identifier = (item.channel ?? item.guild ?? '').replace(/^0+/, '')
@@ -140,7 +152,7 @@
         if (!item) return
         if (event.key === 'Enter' && !event.altKey && !event.shiftKey) {
             event.preventDefault()
-            if (event.ctrlKey || event.metaKey) window.open(archiveLink(item.guild, item.channel, item.id), '_blank', 'noopener,noreferrer')
+            if (event.ctrlKey || event.metaKey) window.open(navigationHref(item), '_blank', 'noopener,noreferrer')
             else open(item)
         } else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
             event.preventDefault()
@@ -162,7 +174,7 @@
         }
         const href = archiveLink(item.guild, item.channel)
         const kind = item.channel ? 'Conversation' : item.guild ? 'Server' : 'Direct Messages'
-        showMenu(event, [copyItem(`Copy ${kind} Link`, href), openInNewTabItem(`Open ${kind} in New Tab`, href)], input)
+        showMenu(event, [copyItem(`Copy ${kind} Link`, href), openInNewTabItem(`Open ${kind} in New Tab`, navigationHref(item))], input)
     }
 
     const marks = { server: '●', home: '@', channel: '#', forum: '▤', thread: '↳', post: '▤', dm: '@' }
@@ -174,13 +186,22 @@
             <h2>Quick switcher</h2>
             <button type="button" aria-label="Close dialog" onclick={close}><ArchiveIcon name="close" /></button>
         </header>
-        <input bind:this={input} bind:value={query} oninput={() => { selectedKey = null; list.scrollTop = 0 }}
-            onkeydown={navigate} oncontextmenu={event => {
-                if (!event.clientX && !event.clientY) destinationMenu(event, permalink ?? rows[active])
-            }} role="combobox" aria-label="Filter destinations" aria-autocomplete="list"
-            aria-controls={listId} aria-expanded="true"
-            aria-activedescendant={permalink ? `${listId}-permalink` : rows.length ? `${listId}-${active}` : undefined}
-            placeholder="Search the archive or paste a link" />
+        <div class="switcher-filter">
+            <input bind:this={input} bind:value={query} oninput={() => { selectedKey = null; list.scrollTop = 0 }}
+                onkeydown={navigate} oncontextmenu={event => {
+                    if (!event.clientX && !event.clientY) destinationMenu(event, permalink ?? rows[active])
+                }} role="combobox" aria-label="Filter destinations" aria-autocomplete="list"
+                aria-controls={listId} aria-expanded="true"
+                aria-activedescendant={permalink ? `${listId}-permalink` : rows.length ? `${listId}-${active}` : undefined}
+                placeholder="Search the archive or paste a link" />
+            {#if !permalink}
+                <button type="button" class="unread-filter" aria-pressed={unreadOnly} onclick={() => {
+                    unreadOnly = !unreadOnly
+                    selectedKey = null
+                    list.scrollTop = 0
+                }}>Unread</button>
+            {/if}
+        </div>
         <div id={listId} class="results" bind:this={list} role="listbox" aria-label="Archive destinations" aria-busy={loading && !permalink}>
             {#if permalink}
                 {@const item = permalink}
@@ -192,11 +213,14 @@
                 </a>
             {:else}
                 {#each rows as item, index (key(item))}
-                    <a class="destination" href={archiveLink(item.guild, item.channel)} role="option" tabindex="-1" data-context
+                    {@const unread = isUnread(item)}
+                    <a class="destination" href={navigationHref(item)} role="option" tabindex="-1" data-context
                         oncontextmenu={event => destinationMenu(event, item)}
+                        aria-describedby={unread ? 'archive-unread-status' : undefined}
                         id={`${listId}-${index}`} aria-selected={active === index} onclick={event => open(item, event)}>
                         <b aria-hidden="true">{marks[item.kind]}</b>
                         <span>{item.name}{#if item.detail}<small>{item.detail}</small>{/if}</span>
+                        {#if unread}<i class="unread-dot" aria-hidden="true"></i>{/if}
                     </a>
                 {/each}
             {/if}
@@ -206,7 +230,7 @@
         {:else if failed && !permalink}
             <p role="status">Only local suggestions are available. <button type="button" onclick={loadDirectory}>Retry archive search</button></p>
         {:else if !permalink && !rows.length}
-            <p role="status">No matches</p>
+            <p role="status">{unreadOnly && !query.trim() ? 'No unread conversations' : 'No matches'}</p>
         {:else if !permalink && ranked.length > resultLimit}
             <p role="status">Showing {resultLimit} of {ranked.length}. Type to narrow results.</p>
         {/if}
@@ -226,11 +250,16 @@
     header { display: flex; align-items: center; justify-content: space-between; }
     h2 { margin: 0; font-size: 1.15rem; }
     header button { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 7px; cursor: pointer; }
-    input { box-sizing: border-box; padding: 12px; width: 100%; background: var(--rail); border-radius: 8px; margin: 4px 0 8px; }
+    .switcher-filter { display: flex; gap: 6px; margin: 4px 0 8px; }
+    input { box-sizing: border-box; padding: 12px; min-width: 0; width: 100%; background: var(--rail); border-radius: 8px; }
+    .unread-filter { padding: 0 10px; border: 1px solid var(--edge); border-radius: 7px; cursor: pointer; }
+    .unread-filter[aria-pressed=true], .unread-filter:hover { background: var(--hover); }
+    .unread-filter[aria-pressed=true] { border-color: var(--link); }
     .results { overflow: auto; max-height: 46dvh; scrollbar-width: thin; }
     .destination { display: flex; align-items: center; min-height: 44px; min-width: 0; padding: 4px 10px; box-sizing: border-box; gap: 10px; color: inherit; border-radius: 7px; text-decoration: none; cursor: pointer; }
     .destination[aria-selected=true], .destination:hover, header button:hover { background: var(--hover); }
     .destination b { width: 20px; flex: none; text-align: center; color: var(--muted); }
+    .unread-dot { margin-inline-start: auto; width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--text); }
     .destination span, small { display: block; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
     small, footer, p { color: var(--muted); font-size: 0.8rem; }
     footer { margin-top: 10px; display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
