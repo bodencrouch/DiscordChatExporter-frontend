@@ -93,7 +93,8 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     }
     const code = target?.closest('.message-code')?.querySelector('code')?.textContent
     if (code !== null && code !== undefined) items.push(copyItem('Copy Code', code))
-    const text = target?.closest('[data-forwarded]')
+    const forward = target?.closest('[data-forwarded]')
+    const text = forward
         ? forwardedCopyText(message.forwardedMessage)
         : messageCopyText(message)
     if (text) items.push(copyItem('Copy Text', text, true))
@@ -109,8 +110,11 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     }
     items.push(...messageLinkMenuItems(message, true))
     const kind = messageKind(message.type)
-    if ((kind === 'Reply' || kind === 'ThreadStarterMessage') &&
-        !referencedArchiveMessage(message)) {
+    if (forward && !anchor?.hasAttribute('data-forward-source')) {
+        const source = referencedArchiveMessage(message) ?? referencedMessageLocation(message)
+        const link = source && originalDiscordMessageLink(source)
+        if (link) items.push(copyItem('Copy Forwarded Source Discord Link', link))
+    } else if (!forward && (kind === 'Reply' || kind === 'ThreadStarterMessage') && !referencedArchiveMessage(message)) {
         const reference = referencedMessageLocation(message)
         const source = reference && originalDiscordMessageLink(reference)
         if (source) items.push(copyItem('Copy Referenced Discord Link', source))
