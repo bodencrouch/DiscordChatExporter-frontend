@@ -7,6 +7,7 @@
     import { onMount, tick, type Snippet } from 'svelte'
     import type { Message } from '../js/interfaces'
     import { changeMessageId } from '../js/stores/guildState.svelte'
+    import { messageArrow, messageKeyboardItem } from './message/messageKeyboard'
 
     type Edge = 'before' | 'after'
     type Direction = Edge | 'around' | 'first' | 'last'
@@ -100,7 +101,7 @@
 
         // A restored thread URL can also carry a parent-message cursor.
         if (row.closest('main.threadshown > .channel, [inert]')) return
-        row.querySelector<HTMLElement>('.message[data-id][data-keyboard-item]')?.focus({preventScroll: true})
+        row.querySelector<HTMLElement>(messageKeyboardItem)?.focus({preventScroll: true})
     }
 
     function rememberPosition() {
@@ -183,16 +184,14 @@
 
     function adjacentMessage(row: Element, edge: Edge) {
         const adjacent = edge === 'before' ? row.previousElementSibling : row.nextElementSibling
-        return adjacent?.querySelector<HTMLElement>('.message[data-id][data-keyboard-item]')
+        return adjacent?.querySelector<HTMLElement>(messageKeyboardItem)
     }
 
     async function moveMessage(event: KeyboardEvent) {
-        const target = event.target
-        if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
-            !(target instanceof HTMLElement) || !target.matches('.message[data-id][data-keyboard-item]')) return
-        const edge = event.key === 'ArrowUp' ? 'before' : event.key === 'ArrowDown' ? 'after' : null
-        const row = target.closest('.scroll-container > [data-messageid]')
-        if (!edge || !row) return
+        const arrow = messageArrow(event, scrollContainer)
+        if (!arrow) return
+        const { target, row, step } = arrow
+        const edge = step < 0 ? 'before' : 'after'
 
         const adjacent = adjacentMessage(row, edge)
         if (adjacent) {

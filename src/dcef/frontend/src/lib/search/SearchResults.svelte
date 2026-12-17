@@ -5,6 +5,7 @@
     import { channelMenu } from '../menuchannels/channelMenu'
     import { isDateDifferent } from '../../js/helpers';
     import { fetchSearch, fetchSearchCount } from '../../js/stores/api';
+    import { openArchiveDestination } from '../../js/stores/archiveNavigation'
     import { pinOverridesFor } from '../../js/stores/pins.svelte'
     import { reactionsForSearch } from '../../js/stores/localReactions.svelte'
     import { findChannel, findThread, getGuildState } from '../../js/stores/guildState.svelte';
@@ -13,6 +14,7 @@
     import Icon from '../icons/Icon.svelte';
     import ChannelIcon from '../menuchannels/ChannelIcon.svelte';
     import Message from '../message/Message.svelte';
+    import { messageArrow, messageKeyboardItem } from '../message/messageKeyboard'
     import { getSearchState } from './searchState.svelte';
     import { searchFilters, searchHighlightContext, searchHighlightPattern, type SearchFilter } from './searchQuery'
 
@@ -34,6 +36,7 @@
     let pageRequest: AbortController | undefined
     let requestedStep = 0
     const messages = $derived(sort === 'newest' ? page?.messages.slice().reverse() : page?.messages)
+    const hasNextPage = $derived(!!(sort === 'newest' ? page?.prevPage : page?.nextPage))
 
     const filterNames: Record<string, string> = {
         from: 'From', from_id: 'From', mentions: 'Mentions', mentions_id: 'Mentions',
@@ -96,11 +99,34 @@
             page = result
             pageNumber = step === 0 ? 1 : pageNumber + step
             if (scrollContainer) scrollContainer.scrollTop = 0
+            return request
         } catch {
             if (!request.signal.aborted) failed = true
         } finally {
             if (!request.signal.aborted) loading = false
         }
+    }
+
+    async function moveResult(event: KeyboardEvent) {
+        const arrow = messageArrow(event, scrollContainer)
+        if (!arrow) return
+        const { row, step, target } = arrow
+        const sibling = step < 0 ? row.previousElementSibling : row.nextElementSibling
+        const adjacent = sibling?.querySelector<HTMLElement>(messageKeyboardItem)
+        if (adjacent) {
+            event.preventDefault()
+            adjacent.focus()
+            return
+        }
+        if (loading || (step < 0 ? pageNumber === 1 : !hasNextPage)) return
+        event.preventDefault()
+        const request = await loadPage(step)
+        if (!request) return
+        await tick()
+        if (pageRequest !== request || request.signal.aborted || !layoutState.searchshown ||
+            (document.activeElement !== document.body && document.activeElement !== target)) return
+        const next = step < 0 ? scrollContainer.lastElementChild : scrollContainer.firstElementChild
+        next?.querySelector<HTMLElement>(messageKeyboardItem)?.focus()
     }
 
     $effect(() => {
@@ -136,12 +162,8 @@
         return () => countRequest?.abort()
     })
 
-    async function openResult(channelId: string, threadId: string | null = null) {
-        await guildState.changeThreadId(null, null)
-        await guildState.changeChannelId(channelId, null)
-        if (threadId) await guildState.changeThreadId(threadId, null)
-        if (layoutState.mobile) searchState.hideSearch()
-        await guildState.pushState()
+    function openResult(channelId: string) {
+        return openArchiveDestination({guild: guildState.guildId, channel: channelId}, true)
     }
 
 </script>
@@ -154,7 +176,7 @@
             {#if threadObj}
                 {@const parentChannelObj = findChannel(threadObj.categoryId)}
                 <div class="channelthread-name-wrapper">
-                    <button class="thread-name" data-context oncontextmenu={e => channelMenu(e, threadObj, true)} onclick={() => openResult(parentChannelObj?._id || "0", threadObj._id)}>
+                    <button class="thread-name" data-context oncontextmenu={e => channelMenu(e, threadObj, true)} onclick={() => openResult(threadObj._id)}>
                         <ChannelIcon channel={threadObj} width={16} />{threadObj.name}
                     </button>
                     {#if parentChannelObj}
@@ -218,7 +240,8 @@
             {/each}
         </div>
     {/if}
-    <div class="scrollwrapper scroll-container" bind:this={scrollContainer} aria-busy={loading}>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="scrollwrapper scroll-container" bind:this={scrollContainer} aria-busy={loading} onkeydown={moveResult}>
         {#if loading && !page}
             <div class="search-status" role="status">Searching…</div>
         {:else if messages?.length}
@@ -236,7 +259,7 @@
         <nav class="pagination" aria-label="Search result pages">
             <button disabled={loading || pageNumber === 1} onclick={() => loadPage(-1)}>Previous</button>
             <span aria-live="polite">Page {pageNumber}</span>
-            <button disabled={loading || !(sort === 'newest' ? page.prevPage : page.nextPage)} onclick={() => loadPage(1)}>Next</button>
+            <button disabled={loading || !hasNextPage} onclick={() => loadPage(1)}>Next</button>
         </nav>
     {/if}
 </div>
