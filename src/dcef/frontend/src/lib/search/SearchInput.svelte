@@ -47,6 +47,10 @@
             event.preventDefault()
             return
         }
+        if (event.key === 'Delete' && focused && autocomplete.removeHighlightedHistory()) {
+            event.preventDefault()
+            return
+        }
         if (event.key === 'Tab') {
             if (!autocomplete.calendarIsOpen()) focused = false
             return

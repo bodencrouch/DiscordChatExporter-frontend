@@ -213,9 +213,9 @@
         void insertSuggestion(key + ':', false)
     }
 
-    async function selectAndSearch(searchTerm: string): Promise<any> {
-        console.log("searching for", searchTerm);
-        await guildState.changeThreadId(null)
+    async function selectAndSearch(searchTerm: string) {
+        blurInput()
+        if (!layoutState.mobile) await guildState.changeThreadId(null, null)
         searchState.setSearchPrompt(searchTerm)
         searchState.search()
         searchState.addToSearchHistory(searchTerm)
@@ -251,6 +251,17 @@
         clearHighlight()
         option.click()
         return true
+    }
+    export function removeHighlightedHistory() {
+        const search = highlighted?.dataset.historySearch
+        if (!search || !list.contains(highlighted ?? null)) return false
+        removeHistory(search)
+        return true
+    }
+    function removeHistory(search: string) {
+        clearHighlight()
+        focusInput()
+        searchState.removeFromSearchHistory(search)
     }
     let suggestionRequest = 0
     export async function promptChanged() {
@@ -580,16 +591,20 @@
             <div class="list-group">
                 <div class="category">
                     <div>History</div>
-                    <button class="help-btn" onclick={clearHistory}>
+                    <button class="help-btn" type="button" aria-label="Clear search history" onclick={clearHistory}>
                         <Icon name="other/bin" width={16} />
                     </button>
                 </div>
-                {#each history as searchPrompt}
-                    <div class="item item-txt" onclick={()=>selectAndSearch(searchPrompt)} title={searchPrompt}>
-                        <span class="value">{searchPrompt}</span>
-                        <div class="gradient">
-                            <div class="icon"><Icon name="other/plus" width={18} /></div>
-                        </div>
+                {#each history as searchPrompt (searchPrompt)}
+                    <div class="history-row">
+                        <button type="button" class="item item-txt history-search" data-history-search={searchPrompt}
+                            onclick={event => { event.stopPropagation(); void selectAndSearch(searchPrompt) }} title={searchPrompt}>
+                            <span class="value">{searchPrompt}</span>
+                        </button>
+                        <button type="button" class="help-btn" aria-label={'Remove recent search ' + searchPrompt}
+                            onclick={() => removeHistory(searchPrompt)}>
+                            <Icon name="modal/x" width={15} />
+                        </button>
                     </div>
                 {/each}
             </div>
@@ -600,6 +615,9 @@
 
 
 <style>
+    .history-row { display: flex; align-items: center; }
+    .history-search { flex: 1; min-width: 0; text-align: start; }
+    .history-row > button:last-child { flex: none; }
     .autocomplete::-webkit-scrollbar-track {
         background-color: var(--surface-overlay);
     }

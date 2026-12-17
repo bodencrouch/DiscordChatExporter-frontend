@@ -2,18 +2,41 @@ import { activeSearchToken, removeSearchFilter, type SearchFilter } from "./sear
 import { getGuildState } from "../../js/stores/guildState.svelte";
 
 const guildState = getGuildState();
+const historyKey = 'searchHistory'
+
+function readSearchHistory(fallback: string[] = []): string[] {
+    try {
+        const value: unknown = JSON.parse(localStorage.getItem(historyKey) ?? '[]')
+        return Array.isArray(value)
+            ? [...new Set(value.filter((entry): entry is string => typeof entry === 'string' && !!entry.trim()))]
+            : []
+    } catch {
+        return fallback
+    }
+}
 
 let searchPrompt = $state("");
 let selectionStart = $state(0);
 let selectionEnd = $state(0);
 let submittedSearchPrompt = $state("");
-let searchHistory: string[] = $state([]);
+let searchHistory = $state(readSearchHistory());
 let searchManuallyHidden = $state(true);
 let filterLabels = $state<Record<string, string>>({});
 
-if (localStorage.searchHistory) {
-    searchHistory = JSON.parse(localStorage.searchHistory);
+function saveSearchHistory(history: string[]) {
+    searchHistory = history
+    try {
+        localStorage.setItem(historyKey, JSON.stringify(history))
+    } catch {
+        // Keep search usable when the browser denies persistent storage.
+    }
 }
+
+window.addEventListener('storage', event => {
+    if (event.storageArea === localStorage && (event.key === historyKey || event.key === null)) {
+        searchHistory = readSearchHistory()
+    }
+})
 
 export function getSearchState() {
 
@@ -55,16 +78,15 @@ export function getSearchState() {
     }
 
     function addToSearchHistory(newSearch: string) {
-        if (searchHistory.includes(newSearch)) {
-            searchHistory = searchHistory.filter((search) => search !== newSearch);
-        }
-        searchHistory = [newSearch, ...searchHistory]
-        localStorage.searchHistory = JSON.stringify(searchHistory);
+        if (newSearch.trim()) saveSearchHistory([newSearch, ...readSearchHistory(searchHistory).filter(search => search !== newSearch)])
+    }
+
+    function removeFromSearchHistory(search: string) {
+        saveSearchHistory(readSearchHistory(searchHistory).filter(entry => entry !== search))
     }
 
     function clearSearchHistory() {
-        searchHistory = [];
-        localStorage.searchHistory = JSON.stringify(searchHistory);
+        saveSearchHistory([])
     }
 
     function hideSearch(updateUrl = false) {
@@ -110,6 +132,7 @@ export function getSearchState() {
             return searchManuallyHidden;
         },
         addToSearchHistory,
+        removeFromSearchHistory,
         clearSearchHistory,
         setSearchPrompt,
         search,
