@@ -99,7 +99,7 @@
 
     function choose(emoji: Emoji) {
         if (!target) return
-        toggleLocalReaction(target.message._id, emoji)
+        toggleLocalReaction(target.message, emoji)
         dialog.close()
     }
 

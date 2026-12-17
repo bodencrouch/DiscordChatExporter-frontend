@@ -3,6 +3,7 @@ import json
 import traceback
 import re
 from dateutil.relativedelta import relativedelta
+from typing import Annotated
 
 from ..channels.get_channels import CATEGORY_TYPES, THREAD_TYPES
 from ..common.cursor_pagination import cursor_pagination
@@ -316,10 +317,21 @@ async def search_messages(guild_id: str, prompt: str = None, prev_page_cursor: s
 async def count_messages(guild_id: str, prompt: str = None):
 	return await search_messages_(guild_id, prompt, prev_page_cursor=None, around_page_cursor=None, next_page_cursor=None, limit=0, return_count=True)
 
-class PinAwareSearchRequest(BaseModel):
+SearchSnowflake = Annotated[str, Field(pattern=r"^[0-9]{1,24}$")]
+
+
+class LocalSearchReaction(BaseModel):
+	channel_id: SearchSnowflake
+	message_id: SearchSnowflake
+	ids: list[SearchSnowflake]
+	names: list[str]
+
+
+class ArchiveSearchRequest(BaseModel):
 	guild_id: str = Field(pattern=r"^[0-9]{1,24}$")
 	prompt: str
-	overrides: dict[str, dict[str, bool]]
+	overrides: dict[str, dict[str, bool]] = Field(default_factory=dict)
+	local_reactions: list[LocalSearchReaction] = Field(default_factory=list)
 	prev_page_cursor: str | None = None
 	next_page_cursor: str | None = None
 	limit: int = Field(default=25, ge=1, le=100)
@@ -327,20 +339,31 @@ class PinAwareSearchRequest(BaseModel):
 
 
 @router.post("/guild/search")
-async def search_messages_with_pins(request: PinAwareSearchRequest):
+async def search_messages_with_local_state(request: ArchiveSearchRequest):
 	return await search_messages_(
 		request.guild_id, request.prompt, prev_page_cursor=request.prev_page_cursor,
 		next_page_cursor=request.next_page_cursor, limit=request.limit, relevance=request.relevance,
-		pin_overrides=request.overrides,
+		pin_overrides=request.overrides, local_reactions=request.local_reactions,
 	)
 
 
 @router.post("/guild/search/count")
-async def count_messages_with_pins(request: PinAwareSearchRequest):
-	return await search_messages_(request.guild_id, request.prompt, return_count=True, pin_overrides=request.overrides)
+async def count_messages_with_local_state(request: ArchiveSearchRequest):
+	return await search_messages_(request.guild_id, request.prompt, return_count=True,
+		pin_overrides=request.overrides, local_reactions=request.local_reactions)
 
 
-async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100, return_count: bool = False, relevance: bool = False, pin_overrides: dict | None = None):
+def local_reaction_conditions(local_reactions, reaction_ids, reaction_names):
+	names = {name.strip(":").casefold() for name in reaction_names}
+	ids = set(reaction_ids)
+	message_ids_by_channel = {}
+	for row in local_reactions:
+		if ids.intersection(pad_id(value) for value in row.ids) or names.intersection(name.casefold() for name in row.names):
+			message_ids_by_channel.setdefault(pad_id(row.channel_id), set()).add(pad_id(row.message_id))
+	return [{"channelId": channel, "_id": {"$in": sorted(message_ids)}} for channel, message_ids in message_ids_by_channel.items()]
+
+
+async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100, return_count: bool = False, relevance: bool = False, pin_overrides: dict | None = None, local_reactions: list[LocalSearchReaction] | None = None):
 	"""
 	Searches for messages that contain the prompt.
 	"""
@@ -450,7 +473,9 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		if filter_reaction_emoji:
 			reaction_query["emoji._id"] = {"$in": reaction_ids}
 		if reaction_query:
-			query["reactions"] = {"$elemMatch": reaction_query}
+			archived = {"reactions": {"$elemMatch": reaction_query}}
+			local = local_reaction_conditions(local_reactions, reaction_ids, reactions) if local_reactions and not filter_reaction_users else []
+			query["$and"].append({"$or": [archived, *local]} if local else archived)
 
 		if filter_mentions:
 			query["mentions._id"] = {"$in": mentions_user_ids}

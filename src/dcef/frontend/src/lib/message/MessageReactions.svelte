@@ -1,13 +1,14 @@
 <script lang="ts">
     import type { Message, Reaction } from '../../js/interfaces';
     import { currentUserId } from '../../js/stores/settingsStore.svelte';
-    import { toggleLocalReaction, visibleReactions } from '../../js/stores/localReactions.svelte'
+    import { recordReactionLocation, toggleLocalReaction, visibleReactions } from '../../js/stores/localReactions.svelte'
     import { showMenu } from '../../js/stores/menuStore'
     import ReactionEmoji from './ReactionEmoji.svelte';
     import ReactionsModal from './ReactionsModal.svelte';
 
     let { message }: { message: Message } = $props();
     const reactions = $derived(visibleReactions(message))
+    $effect(() => recordReactionLocation(message))
     let modal = $state<ReactionsModal>();
 
     function reactionMenu(event: MouseEvent, reaction: Reaction, index: number) {
@@ -16,7 +17,7 @@
         showMenu(event, [
             {name: 'View Reactions', action: () => modal?.viewReactions(index, trigger)},
             {name: reaction.local ? 'Remove Local Reaction' : 'Add Local Reaction',
-                action: () => toggleLocalReaction(message._id, reaction.emoji)},
+                action: () => toggleLocalReaction(message, reaction.emoji)},
         ], trigger)
     }
 </script>

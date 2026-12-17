@@ -7,6 +7,9 @@ const key = 'dcef.localReactions.v1'
 const aliases: Record<string, string> = dceToTwemoji
 const images: Record<string, string> = twemojiToFilename
 const plainName = (name: string) => name.replace(/^:|:$/g, '')
+const validId = (id: unknown): id is string => typeof id === 'string' && /^[0-9]{1,24}$/.test(id)
+type LocalReactions = {emojis: Emoji[]; guild?: string; channel?: string}
+export type SearchReaction = {channel_id: string; message_id: string; ids: string[]; names: string[]}
 
 export function reactionKey(emoji: Emoji) {
     if (emoji.source === 'custom') return 'custom:' + emoji._id.replace(/^0+/, '')
@@ -14,13 +17,23 @@ export function reactionKey(emoji: Emoji) {
     return 'default:' + (images[name] ?? name)
 }
 
-function read(): Record<string, Emoji[]> {
+function read(): Record<string, LocalReactions> {
     try {
         const value = JSON.parse(localStorage.getItem(key) ?? '{}')
-        return Object.fromEntries(Object.entries(value ?? {}).flatMap(([id, entries]) =>
-            /^[0-9]{1,24}$/.test(id) && Array.isArray(entries) ? [[id, entries.filter(emoji =>
-                emoji && typeof emoji._id === 'string' && typeof emoji.name === 'string' &&
-                (emoji.source === 'custom' || emoji.source === 'default'))]] : []))
+        const result: Record<string, LocalReactions> = {}
+        for (const [id, stored] of Object.entries(value ?? {})) {
+            if (!validId(id) || !stored || typeof stored !== 'object') continue
+            const record = stored as Partial<LocalReactions>
+            const entries = Array.isArray(stored) ? stored : record.emojis
+            if (!Array.isArray(entries)) continue
+            const emojis = entries.filter(emoji => emoji && typeof emoji._id === 'string' && typeof emoji.name === 'string' &&
+                (emoji.source === 'custom' || emoji.source === 'default'))
+            if (!emojis.length) continue
+            result[id] = validId(record.guild) && validId(record.channel)
+                ? {emojis, guild: record.guild, channel: record.channel}
+                : {emojis}
+        }
+        return result
     } catch {
         return {}
     }
@@ -35,17 +48,43 @@ export function openReactionPicker(message: Message, opener: HTMLElement | null)
 }
 
 export function localEmoji(messageId: string) {
-    return local[messageId] ?? []
+    return local[messageId]?.emojis ?? []
 }
 
-export function toggleLocalReaction(messageId: string, emoji: Emoji) {
-    if (!/^[0-9]{1,24}$/.test(messageId)) return
+export function recordReactionLocation(message: Message) {
+    const record = local[message._id]
+    if (!record || record.channel || !validId(message.channelId) || !validId(message.guildId)) return
+    const next = {...local, [message._id]: {...record, channel: message.channelId.padStart(24, '0'), guild: message.guildId.padStart(24, '0')}}
+    local = next
+    try {
+        localStorage.setItem(key, JSON.stringify(next))
+    } catch {
+        // Search can still use the location for this session.
+    }
+}
+
+export function reactionsForSearch(guildId: string): SearchReaction[] {
+    const rows: SearchReaction[] = []
+    for (const [message_id, record] of Object.entries(local)) {
+        if (record.guild !== guildId.padStart(24, '0') || !record.channel) continue
+        const names = record.emojis.flatMap(emoji => [plainName(emoji.name), plainName(aliases[emoji.name] ?? '')]).filter(Boolean)
+        const ids = record.emojis.filter(emoji => emoji.source === 'custom' && validId(emoji._id)).map(emoji => emoji._id)
+        rows.push({channel_id: record.channel, message_id, names: [...new Set(names)], ids: [...new Set(ids)]})
+    }
+    return rows
+}
+
+export function toggleLocalReaction(message: Message, emoji: Emoji) {
+    const messageId = message._id
+    if (!validId(messageId)) return
     const existing = localEmoji(messageId)
     const id = reactionKey(emoji)
     const adding = !existing.some(item => reactionKey(item) === id)
     const updated = adding ? [...existing, emoji] : existing.filter(item => reactionKey(item) !== id)
     const next = {...local}
-    if (updated.length) next[messageId] = updated
+    if (updated.length) next[messageId] = validId(message.guildId) && validId(message.channelId)
+        ? {emojis: updated, guild: message.guildId.padStart(24, '0'), channel: message.channelId.padStart(24, '0')}
+        : {emojis: updated}
     else delete next[messageId]
     try {
         localStorage.setItem(key, JSON.stringify(next))
