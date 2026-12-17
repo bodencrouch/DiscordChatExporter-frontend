@@ -6,7 +6,7 @@
     import { contextMenu, showMenu, type MenuItem } from '../js/stores/menuStore'
     import { humanFileSize, isSpoilerAttachment } from '../js/helpers'
     import { attachmentKind, isTextAttachment } from '../js/attachment'
-    import { sharedAssetUrl, sharedItems, type SharedKind, type SharedMessage } from './sharedItems'
+    import { sharedAssetUrl, sharedItems, type SharedItem, type SharedKind, type SharedMessage } from './sharedItems'
     import { contextLink, linkMenuItems, messageLinkMenuItems } from './linkActions'
     import { videoMenuItems } from './videoActions'
     import { textPreviewMenuItem } from './textAttachmentActions'
@@ -33,8 +33,14 @@
     let loading = $state(true)
     let failed = $state(false)
     let imageStatus = $state('')
+    let filter = $state('')
+    let term = $derived(filter.trim().toLowerCase())
+    let searchingOlder = $state(false)
+    let retryOlderSearch = false
+    let filterInput = $state<HTMLInputElement>()
     let request: AbortController | undefined
-    let items = $derived(messages.flatMap(message => sharedItems(message, kind, $hideSpoilers)))
+    let items = $derived(messages.flatMap(message => sharedItems(message, kind, $hideSpoilers))
+        .filter(item => matches(item, term, $hideSpoilers)))
     let images = $derived(items.flatMap(item => item.kind === 'image' && sharedAssetUrl(item.asset) ? [item.asset] : []))
 
     function close() { archive.panel = '' }
@@ -46,29 +52,65 @@
         restoreSharedItemsFocus()
     }
 
-    async function load(cursor?: string) {
+    function matches(item: SharedItem, query: string, hide: boolean) {
+        if (!query) return true
+        const author = item.message.author
+        if ([author?.name, author?.nickname].some(name => name?.toLowerCase().includes(query))) return true
+        if (item.kind === 'link') return [item.label, item.href, item.original].some(value => value?.toLowerCase().includes(query))
+        if (hide && isSpoilerAttachment(item.asset)) return false
+        return [item.label, item.asset.filenameWithoutHash].some(value => value?.toLowerCase().includes(query))
+    }
+
+    async function load(cursor?: string, findOlder = false) {
         request?.abort()
         const controller = new AbortController()
         request = controller
         const selectedKind = kind
+        const query = term
         loading = true
         failed = false
+        searchingOlder = findOlder
+        retryOlderSearch = findOlder
+        if (findOlder) filterInput?.focus({preventScroll: true})
         try {
-            const params = new URLSearchParams({guild_id: channel.guild ?? '0', channel_id: channel.id, kind: selectedKind})
-            if (cursor) params.set('before', cursor)
-            const response = await fetch('/api/guild/shared?' + params, {signal: controller.signal})
-            if (!response.ok) throw new Error('Could not load shared items')
-            const page = await response.json()
-            if (!Array.isArray(page.messages)) throw new Error('Invalid shared items response')
-            if (controller.signal.aborted) return
-            const seen = new Set(messages.map(message => message._id))
-            messages = cursor ? [...messages, ...page.messages.filter((message: SharedMessage) => !seen.has(message._id))] : page.messages
-            older = page.older && page.older !== cursor ? page.older : null
+            const seen = new Set(cursor ? messages.map(message => message._id) : [])
+            do {
+                const params = new URLSearchParams({guild_id: channel.guild ?? '0', channel_id: channel.id, kind: selectedKind})
+                if (cursor) params.set('before', cursor)
+                const response = await fetch('/api/guild/shared?' + params, {signal: controller.signal})
+                if (!response.ok) throw new Error('Could not load shared items')
+                const page = await response.json()
+                if (!Array.isArray(page.messages)) throw new Error('Invalid shared items response')
+                if (controller.signal.aborted) return
+                const added = page.messages.filter((message: SharedMessage) => {
+                    if (seen.has(message._id)) return false
+                    seen.add(message._id)
+                    return true
+                })
+                messages = cursor ? [...messages, ...added] : added
+                older = page.older && (!cursor || page.older < cursor) ? page.older : null
+                if (!findOlder || added.some((message: SharedMessage) => sharedItems(message, selectedKind, $hideSpoilers)
+                    .some(item => matches(item, query, $hideSpoilers)))) break
+                cursor = older ?? undefined
+            } while (cursor)
         } catch {
             if (!controller.signal.aborted) failed = true
         } finally {
-            if (!controller.signal.aborted) loading = false
+            if (!controller.signal.aborted) {
+                loading = false
+                searchingOlder = false
+            }
         }
+    }
+
+    function filterChanged() {
+        if (searchingOlder) {
+            request?.abort()
+            searchingOlder = false
+            loading = false
+        }
+        retryOlderSearch = false
+        list.scrollTop = 0
     }
 
     function select(next: SharedKind) {
@@ -130,6 +172,8 @@
                 <button type="button" aria-pressed={kind === value} onclick={() => select(value)}>{label}</button>
             {/each}
         </div>
+        <input class="item-filter" type="search" aria-label="Filter shared items" placeholder="Filter by name, link, or author"
+            bind:this={filterInput} bind:value={filter} oninput={filterChanged} />
         <p class="image-status" role="status">{imageStatus}</p>
         <div class="list" bind:this={list} aria-busy={loading}>
             <div class="items" class:media={kind === 'media'}>
@@ -182,12 +226,16 @@
                 {/each}
             </div>
             {#if failed}
-                <button type="button" class="load" onclick={() => load(older || undefined)}>Could not load shared items. Retry</button>
+                <button type="button" class="load" onclick={() => load(older || undefined, retryOlderSearch)}>Could not load shared items. Retry</button>
             {:else if loading}
-                <p class="state" role="status">Loading shared items…</p>
+                <p class="state" role="status">{searchingOlder ? 'Searching older items…' : 'Loading shared items…'}</p>
             {:else}
-                {#if !items.length}<p class="state">{older ? 'No visible items on this page.' : 'No shared items found.'}</p>{/if}
-                {#if older}<button type="button" class="load" onclick={() => load(older!)}>Load older items</button>{/if}
+                {#if !items.length}
+                    <p class="state" role="status">{term
+                        ? older ? 'No matches in loaded items.' : 'No matching shared items.'
+                        : older ? 'No visible items on this page.' : 'No shared items found.'}</p>
+                {/if}
+                {#if older}<button type="button" class="load" onclick={() => load(older!, !!term)}>{term ? 'Search older items' : 'Load older items'}</button>{/if}
             {/if}
         </div>
     </section>
@@ -210,6 +258,7 @@
     .filters { display: flex; gap: 4px; padding: 0 18px 12px; border-bottom: 1px solid var(--edge); }
     .filters button { padding: 7px 12px; font-weight: 600; color: var(--muted); }
     .filters button[aria-pressed=true] { background: var(--surface-selected); color: white; }
+    .item-filter { margin: 8px 18px 0; min-width: 0; padding: 7px 9px; border-radius: 6px; background: var(--sidebar); color: var(--text); }
     .list { overflow: auto; padding: 12px 18px 18px; min-height: 72px; }
     .items { display: grid; gap: 8px; }
     .items.media { grid-template-columns: repeat(auto-fill, minmax(min(175px, 100%), 1fr)); }
