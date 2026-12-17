@@ -123,8 +123,8 @@
                 <span class="time">{formatTime(currentTime)} / {canSeek ? formatTime(duration) : '–:––'}</span>
             {/if}
         </div>
-        <button type="button" class="speed" data-context title="Change playback speed" aria-label={`Playback speed ${speed}×`}
-            aria-description="Activate to cycle speeds, or open the context menu to choose a speed."
+        <button type="button" class="speed" data-context title="Change playback speed. Right-click to choose a speed."
+            aria-label={`Playback speed ${speed}×`}
             onclick={cycleSpeed} oncontextmenu={speedMenu}>
             {speed}×
         </button>
