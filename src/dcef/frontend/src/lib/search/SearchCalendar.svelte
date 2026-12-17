@@ -1,345 +1,127 @@
 <script lang="ts">
-    import Icon from "../icons/Icon.svelte";
-    import {startingDayOfTheWeek} from "../../js/stores/settingsStore.svelte";
+    import { tick, untrack } from 'svelte'
+    import { startingDayOfTheWeek } from '../../js/stores/settingsStore.svelte'
+    import { localDay } from '../../js/time'
+    import Icon from '../icons/Icon.svelte'
 
-    interface MyProps {
-        chooseDate: (dateSring: string) => void;
-    }
-    let { chooseDate }: MyProps = $props();
+    let { value, chooseDate, exit }: {
+        value: string
+        chooseDate: (date: string) => void
+        exit: () => void
+    } = $props()
 
-    const currentYear = new Date().getFullYear();
-    const currentMonth = new Date().getMonth() + 1;
-
-    const SUNDAY = 0;
-    const MONDAY = 1;
-
-    startingDayOfTheWeek
-
-    const daysAbbreviations = $derived.by(() => {
-        if ($startingDayOfTheWeek === SUNDAY) return ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
-        if ($startingDayOfTheWeek === MONDAY) return ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
-    });
-
-
-    function getDaysCount(year, month) {
-        return new Date(year, month, 0).getDate();
-    }
-
-    let selectedMonth = $state(currentMonth);
-    let selectedMonthName = $derived.by(() => {
-        let date = new Date(selectedYear, selectedMonth - 1, 1);
-        return date.toLocaleString('default', { month: 'long' });
-    });
-    let selectedYear = $state(currentYear);
-
-    let prevMonthMonth = $derived(selectedMonth === 1 ? 12 : selectedMonth - 1);
-    let prevMonthYear = $derived(selectedMonth === 1 ? selectedYear - 1 : selectedYear);
-
-    let nextMonthMonth = $derived(selectedMonth === 12 ? 1 : selectedMonth + 1);
-    let nextMonthYear = $derived(selectedMonth === 12 ? selectedYear + 1 : selectedYear);
-
-    let prevMonthDaysCount = $derived(getDaysCount(selectedYear, selectedMonth - 1));
-    let thisMonthDaysCount = $derived(getDaysCount(selectedYear, selectedMonth));
-    let dayOfTheWeek = $derived(new Date(selectedYear, selectedMonth - 1, 1).getDay());  // 0 is Sunday, for first day of the week
-
-    function pad2(n) { return n < 10 ? '0' + n : n; }
-
-    function isInFuture(dateString) {
-        return new Date(dateString) > new Date() && dateString !== `${currentYear}-${pad2(currentMonth)}-${pad2(new Date().getDate())}`;
-    }
-
-    function isToday(dateString) {
-        return dateString === `${currentYear}-${pad2(currentMonth)}-${pad2(new Date().getDate())}`;
-    }
-
-    let calendarRows = $derived.by(() => {
-        let rows = [];
-        let row = [];
-
-        // push days from previous month if day of the week is not 0
-        for (let i = dayOfTheWeek - $startingDayOfTheWeek; i > 0; i--) {
-            const dateString = `${prevMonthYear}-${prevMonthMonth}-${prevMonthDaysCount - i}`
-            row.push({
-                date: dateString,
-                day: prevMonthDaysCount - i,
-                isThisMonth: false,
-                isToday: isToday(dateString),
-                isInFuture: isInFuture(dateString)
-            });
-        }
-        row.reverse();
-
-        // fill the rest
-        for (let i = dayOfTheWeek; i < 7 + $startingDayOfTheWeek; i++) {
-            const dateString = `${selectedYear}-${pad2(selectedMonth)}-${pad2(i - dayOfTheWeek + 1)}`
-            row.push({
-                date: dateString,
-                day: i - dayOfTheWeek + 1,
-                isThisMonth: true,
-                isToday: isToday(dateString),
-                isInFuture: isInFuture(dateString)
-            });
-        }
-
-        rows.push(row);
-        console.log("rows", rows);
-
-        let currentDay = row[row.length - 1].day + 1;
-
-        for (let j = 0; j < 5; j++) {
-            row = [];
-            for (let i = 0; i < 7; i++) {
-                if (currentDay <= thisMonthDaysCount) {
-                    const dateString = `${selectedYear}-${pad2(selectedMonth)}-${pad2(currentDay)}`;
-                    row.push({
-                        date: dateString,
-                        day: currentDay,
-                        isThisMonth: true,
-                        isToday: isToday(dateString),
-                        isInFuture: isInFuture(dateString)
-                    });
-                    currentDay++;
-                } else {
-                    const dateString = `${nextMonthYear}-${pad2(nextMonthMonth)}-${pad2(currentDay - thisMonthDaysCount)}`
-                    row.push({
-                        date: dateString,
-                        day: currentDay - thisMonthDaysCount,
-                        isThisMonth: false,
-                        isToday: isToday(dateString),
-                        isInFuture: isInFuture(dateString)
-                    });
-                    currentDay++;
-                }
-            }
-            rows.push(row);
-        }
-
-        return rows;
+    const now = new Date()
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    const todayKey = localDay(today)
+    const monthFormat = new Intl.DateTimeFormat(undefined, {month: 'long', year: 'numeric'})
+    const dayFormat = new Intl.DateTimeFormat(undefined, {dateStyle: 'full'})
+    const weekdayFormat = new Intl.DateTimeFormat(undefined, {weekday: 'short'})
+    let activeDay = $state(untrack(() => initialDay(value)))
+    let calendar = $state<HTMLDivElement>()
+    const weekStart = $derived($startingDayOfTheWeek === 1 ? 1 : 0)
+    const month = $derived(new Date(activeDay.getFullYear(), activeDay.getMonth(), 1))
+    const days = $derived.by(() => {
+        const first = month.getDate() - ((month.getDay() - weekStart + 7) % 7)
+        return Array.from({length: 42}, (_, index) => new Date(month.getFullYear(), month.getMonth(), first + index))
     })
+    const weekdays = $derived(Array.from({length: 7}, (_, index) =>
+        weekdayFormat.format(new Date(2024, 0, 7 + weekStart + index))))
+    const currentMonth = $derived(month.getFullYear() === today.getFullYear() && month.getMonth() === today.getMonth())
 
+    function initialDay(input: string) {
+        const match = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(input)
+        if (!match) return today
+        const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3] ?? 1))
+        if (localDay(date) !== (match[3] ? input : input + '-01')) return today
+        return date > today ? today : date
+    }
 
-    function selectNextMonth() {
-        if (selectedMonth === 12) {
-            selectedMonth = 1;
-            selectedYear++;
-        } else {
-            selectedMonth++;
+    async function focusDay() {
+        await tick()
+        calendar?.querySelector<HTMLButtonElement>('button[data-calendar-day][tabindex="0"]')?.focus()
+    }
+
+    export function focusDate() { void focusDay() }
+
+    function moveMonth(step: number, moveFocus = false) {
+        const year = activeDay.getFullYear()
+        const month = activeDay.getMonth() + step
+        const maxDay = new Date(year, month + 1, 0).getDate()
+        const date = new Date(year, month, Math.min(activeDay.getDate(), maxDay))
+        activeDay = date > today ? today : date
+        if (moveFocus || (step > 0 && activeDay.getFullYear() === today.getFullYear() && activeDay.getMonth() === today.getMonth())) {
+            void focusDay()
         }
     }
 
-    function selectPrevMonth() {
-        if (selectedMonth === 1) {
-            selectedMonth = 12;
-            selectedYear--;
-        } else {
-            selectedMonth--;
+    function handleKeys(event: KeyboardEvent) {
+        if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
+        if (event.key === 'Escape') {
+            event.preventDefault()
+            event.stopPropagation()
+            exit()
+            return
         }
+        if (!(event.target instanceof HTMLElement) || !event.target.matches('[data-calendar-day]')) return
+        if (event.key === 'PageUp' || event.key === 'PageDown') {
+            event.preventDefault()
+            moveMonth((event.key === 'PageUp' ? -1 : 1) * (event.shiftKey ? 12 : 1), true)
+            return
+        }
+
+        const weekday = (activeDay.getDay() - weekStart + 7) % 7
+        const offsets: Record<string, number> = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -weekday, End: 6 - weekday}
+        if (!Object.hasOwn(offsets, event.key)) return
+        event.preventDefault()
+        const date = new Date(activeDay)
+        date.setDate(date.getDate() + offsets[event.key])
+        activeDay = date > today ? today : date
+        void focusDay()
     }
 </script>
 
-<div class="calendar">
-    <div class="calendar-top">
-        <div class="calendar-header">
-            <button onclick={selectPrevMonth} class="arrow left">
-                <Icon name="other/dropdown" width={13} />
-            </button>
-            <div class="header-month">{selectedMonthName} {selectedYear}</div>
-            {#if selectedMonth === currentMonth && selectedYear === currentYear}
-                <!-- placeholder for the arrow if can't go more in the future -->
-                <div style="width: 13px"></div>
-            {:else}
-                <button onclick={selectNextMonth} class="arrow right">
-                    <Icon name="other/dropdown" width={13} />
-                </button>
-            {/if}
-        </div>
-        <hr>
-        <div class="calendar-body">
-            <div class="calendar-day-names">
-                {#each daysAbbreviations as day}
-                    <div>{day}</div>
-                {/each}
-            </div>
-            <div class="calendar-grid">
-                {#each calendarRows as row}
-                    <div class="calendar-row">
-                        {#each row as dayObj}
-                            <div class="calendar-day" class:thismonth={dayObj.isThisMonth} class:infuture={dayObj.isInFuture} class:today={dayObj.isToday} onclick={() => {
-                                if (!dayObj.isInFuture) {
-                                    chooseDate(dayObj.date)
-                                }
-                            }}>
-                                {dayObj.day}
-                            </div>
-                        {/each}
-                    </div>
-                {/each}
-            </div>
-        </div>
+<div class="calendar" role="group" aria-label="Search calendar" data-search-calendar bind:this={calendar}>
+    <div class="calendar-header">
+        <button type="button" class="arrow left" aria-label="Previous month" onkeydown={handleKeys} onclick={() => moveMonth(-1)}>
+            <Icon name="other/dropdown" width={13} />
+        </button>
+        <span class="header-month" aria-live="polite">{monthFormat.format(month)}</span>
+        <button type="button" class="arrow right" aria-label="Next month" disabled={currentMonth} onkeydown={handleKeys} onclick={() => moveMonth(1)}>
+            <Icon name="other/dropdown" width={13} />
+        </button>
     </div>
-    <div class="calendar-footer">
-        You can also do <button class="hint" onclick={()=>chooseDate(String(currentYear - 1))}>{currentYear - 1}</button>
+    <div class="calendar-grid">
+        {#each weekdays as day, index (index)}
+            <span class="weekday" aria-hidden="true">{day}</span>
+        {/each}
+        {#each days as day (localDay(day))}
+            {@const key = localDay(day)}
+            <button type="button" class="calendar-day" class:thismonth={day.getMonth() === month.getMonth()}
+                data-calendar-day={key} aria-label={dayFormat.format(day)} aria-current={key === todayKey ? 'date' : undefined}
+                tabindex={day.getTime() === activeDay.getTime() ? 0 : -1} disabled={day > today}
+                onkeydown={handleKeys} onclick={() => chooseDate(key)}>{day.getDate()}</button>
+        {/each}
     </div>
+    <button type="button" class="hint" onkeydown={handleKeys} onclick={() => chooseDate(String(today.getFullYear() - 1))}>
+        {today.getFullYear() - 1}
+    </button>
 </div>
 
 <style>
-
-
-    /* calendar body */
-    .calendar {
-        width: 100%;
-        display: flex;
-        flex-direction: column;
-        background-color: var(--surface-overlay);
-        border-radius: 5px;
-
-        .calendar-top {
-            background-color: var(--surface-raised);
-            border-radius: 4px;
-            border: 1px solid var(--edge);
-            padding: 20px 20px;
-
-            .calendar-header {
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-                color: var(--text-normal);
-                padding: 8px 0 20px 0;
-
-                    /* navigation arrows */
-                    button.arrow {
-                        width: 17px;
-                        height: 17px;
-                        background-color: var(--surface-raised);
-                        color: var(--text-normal);
-                        border-radius: 2px;
-
-                        border: 1px solid var(--edge);
-
-                        display: grid;
-                        place-items: center;
-                        cursor: pointer;
-                    }
-
-                    button.arrow.left {
-                        transform: rotate(90deg);
-                    }
-                    button.arrow.right {
-                        transform: rotate(-90deg);
-                    }
-
-                .header-month {
-                    font-size: 13px;
-                    font-weight: 600;
-                    text-transform: uppercase;
-                    color: var(--text);
-                }
-            }
-
-            hr {
-                border: 0;
-                border-top: 1px solid #27292d;
-                margin: 0 0 8px 0;
-            }
-
-            .calendar-body {
-                flex: 1;
-
-                display: flex;
-                flex-direction: column;
-                gap: 4px;
-                padding: 0;
-
-                .calendar-day-names {
-                    display: flex;
-                    justify-content: space-between;
-                    font-weight: 500;
-                    font-size: 13px;
-                    color: #a9a9ab;
-                    margin: 0 11px 10px 11px;
-                }
-
-                .calendar-grid {
-
-                    border-radius: 4px;
-                    border: 1px solid var(--edge);
-                    overflow: hidden;
-                    user-select: none;
-
-
-                    .calendar-row {
-                        display: flex;
-
-                        .calendar-day {
-                            width: 100%;
-                            height: 42px;
-                            display: grid;
-                            place-items: center;
-
-                            border: 1px solid var(--edge);
-
-                            background-color: var(--surface-raised);
-                            color: #66676a;
-
-                            font-size: 13px;
-                            font-weight: 500;
-                            cursor: pointer;
-                            margin: -1px;
-                            &.thismonth {
-                                background-color: var(--surface-raised);
-                                color: var(--text);
-                                font-weight: 400;
-                            }
-                            &.thismonth:hover {
-                                background-color: #5865f2;
-                            }
-
-                            &.infuture {
-                                background-color: var(--surface-raised);
-                                color: #66676a;
-                                cursor: auto;
-                            }
-                            &.infuture:hover {
-                                background-color: var(--surface-raised);
-                            }
-
-                            &.today {
-                                padding-top: 5px;
-                                border-bottom: 6px solid #5865f2;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        .calendar-footer {
-            padding: 20px 20px;
-            font-size: 16px;
-            font-weight: 400;
-            color: #caccce;
-
-            display: flex;
-            gap: 4px;
-
-            align-items: center;
-
-            .hint {
-                background-color: #5865f2;
-                padding: 0 3px;
-                font-weight: 500;
-                font-size: 14px;
-                color: #ffffff;
-                border-radius: 3px;
-                cursor: pointer;
-            }
-
-            .hint:hover {
-                background-color: #707bf4;
-            }
-        }
-    }
-
-
-
+    .calendar { padding: 12px; background: var(--surface-raised); border: 1px solid var(--edge); border-radius: 6px; }
+    .calendar-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+    .header-month { color: var(--text); font-size: 13px; font-weight: 600; }
+    .arrow { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--edge); border-radius: 4px; }
+    .arrow.left { transform: rotate(90deg); }
+    .arrow.right { transform: rotate(-90deg); }
+    .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+    .weekday { padding: 5px 0; color: var(--muted); font-size: 12px; text-align: center; }
+    .calendar-day { height: 34px; border: 1px solid var(--edge); color: var(--muted); font-size: 13px; }
+    .calendar-day.thismonth { color: var(--text); }
+    .calendar-day[aria-current="date"] { box-shadow: inset 0 -2px var(--link); }
+    .hint { margin-top: 8px; padding: 4px 7px; border-radius: 4px; color: var(--link); font-size: 13px; }
+    button:not(:disabled):hover { background: var(--hover); }
+    button:not(:disabled) { cursor: pointer; }
+    button:disabled { opacity: 0.4; }
+    button:focus-visible { outline-offset: -2px; }
 </style>

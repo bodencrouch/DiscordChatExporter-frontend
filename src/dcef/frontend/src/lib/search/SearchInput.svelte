@@ -47,7 +47,10 @@
             event.preventDefault()
             return
         }
-        if (event.key === 'Tab') { focused = false; return }
+        if (event.key === 'Tab') {
+            if (!autocomplete.calendarIsOpen()) focused = false
+            return
+        }
         if (event.key === 'Enter') {
             let searchTerm = event.currentTarget.value;
             if (domInput) {
@@ -105,12 +108,21 @@
     let domInput: HTMLInputElement | undefined = $state()
     let autocomplete: SearchAutoComplete;
 
+    function dismissCalendar() {
+        domInput?.focus()
+        focused = false
+    }
+
+    function focusLeftSearch(event: FocusEvent) {
+        if (event.relatedTarget instanceof Node && !(event.currentTarget as HTMLElement).contains(event.relatedTarget)) focused = false
+    }
 
     function onPageClick(event: MouseEvent) {
         if (!event.target) {
             return;
         }
         if (event.target instanceof Element) {
+            if (event.target.closest('[data-search-calendar]')) return
             const siw = event.target.closest(".searchinput-wrapper")
             if (!siw) {
                 focused = false;
@@ -128,7 +140,7 @@
 
 <svelte:body onclick={onPageClick} />
 
-<div class="searchinput-wrapper" class:focused={focused} class:ismobile={layoutState.mobile}>
+<div class="searchinput-wrapper" class:focused={focused} class:ismobile={layoutState.mobile} onfocusout={focusLeftSearch}>
     <!-- {searchState.selection.start} {searchState.selection.end} {searchState.selection.textBefore} {searchState.selection.textSelected} {searchState.selection.textAfter} -->
     <input
         onfocus={inputOnFocus}
@@ -151,7 +163,7 @@
         </button>
     {/if}
     <div class="autocomplete">
-        <SearchAutoComplete domInput={domInput} visible={focused} bind:this={autocomplete} focusInput={focusInput} blurInput={blurInput} />
+        <SearchAutoComplete domInput={domInput} visible={focused} bind:this={autocomplete} {focusInput} {blurInput} {dismissCalendar} />
     </div>
 </div>
 

@@ -19,8 +19,9 @@
         visible: boolean;
         focusInput: () => void;
         blurInput: () => void;
+        dismissCalendar: () => void;
     }
-    let { domInput, visible, focusInput, blurInput}: MyProps = $props();
+    let { domInput, visible, focusInput, blurInput, dismissCalendar }: MyProps = $props();
 
     const searchState = getSearchState()
     const guildState = getGuildState();
@@ -62,6 +63,9 @@
     let selectBoolean = $state(false)
 
     let showCalendar = $state(false)
+    let calendar = $state<{focusDate: () => void}>()
+
+    export function calendarIsOpen() { return visible && showCalendar }
 
 
 
@@ -228,6 +232,10 @@
         highlighted = undefined
     }
     export function moveSuggestion(direction: number) {
+        if (calendarIsOpen()) {
+            calendar?.focusDate()
+            return
+        }
         const options = Array.from(list.querySelectorAll<HTMLElement>('.item'))
         if (!options.length) return
         const current = highlighted ? options.indexOf(highlighted) : -1
@@ -350,9 +358,10 @@
     <div>lastValue: {lastValue}</div>
     <div>selectedSuggestionIndex: {selectedSuggestionIndex}</div> -->
     {#if showCalendar}
-        <SearchCalendar chooseDate={(dateString)=>{
-            selectFullSuggestion(`${lastKey}:${dateString} `)
-        }}/>
+        {#key lastKey + ':' + lastValue}
+            <SearchCalendar bind:this={calendar} value={lastValue} exit={dismissCalendar}
+                chooseDate={date => selectFullSuggestion(`${lastKey}:${date}`)} />
+        {/key}
     {:else}
         {#if searchState.searchPrompt.length > 0 && isKey}
             <div class="searchfor">
