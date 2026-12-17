@@ -7,6 +7,7 @@
     import { onMount, tick, type Snippet } from 'svelte'
     import type { Message } from '../js/interfaces'
     import { changeMessageId } from '../js/stores/guildState.svelte'
+    import { archiveDayFromCursor, localDay, renderDate, snowflakeToDate } from '../js/time'
     import { messageArrow, messageKeyboardItem } from './message/messageKeyboard'
 
     type Edge = 'before' | 'after'
@@ -30,6 +31,8 @@
     let loading = $state(true)
     let initialized = $state(false)
     let unavailableMessage = $state(false)
+    let dateGap = $state('')
+    let highlightedDateMessage = $state<string>()
     let failed = $state(false)
     let failedEdge = $state<Edge | null>(null)
     let awayFromLatest = $state(false)
@@ -46,12 +49,14 @@
     async function initialize() {
         loading = true
         failed = false
+        dateGap = ''
+        highlightedDateMessage = undefined
         const initialFocus = document.activeElement
         const remembered = scrollToMessageId ? undefined : readingPositions.get(conversationId)
         const anchor = typeof remembered === 'object' ? remembered : undefined
-        const dateCursor = /^date:(\d{1,24})$/.exec(scrollToMessageId ?? '')?.[1]
-        const exact = scrollToMessageId !== null && !dateCursor && !['first', 'last'].includes(scrollToMessageId)
-        const explicit = dateCursor ?? scrollToMessageId
+        const date = archiveDayFromCursor(scrollToMessageId)
+        const exact = scrollToMessageId !== null && !date && !['first', 'last'].includes(scrollToMessageId)
+        const explicit = date?.id ?? scrollToMessageId
         const position = explicit && (/^\d{1,24}$/.test(explicit) || ['first', 'last'].includes(explicit))
             ? explicit : undefined
         const requestedMessage = exact && position ? position.padStart(24, '0') : null
@@ -64,19 +69,25 @@
             unavailableMessage = exact && !page.messages.some(message => message._id === requestedMessage)
             prevPage = page.prevPage
             nextPage = page.nextPage
+            const nextId = messages.find(message => message._id >= target)?._id
+            const id = nextId ?? messages.at(-1)?._id
+            if (date) {
+                if (id && localDay(snowflakeToDate(id)) === date.day) highlightedDateMessage = id
+                else dateGap = `No messages on ${renderDate(date.date)}.` +
+                    (id ? ` Showing the ${nextId ? 'next' : 'previous'} archived messages.` : '')
+            }
             initialized = true
             await tick()
             if (!mounted || !scrollContainer) return
             if (target === 'last') {
                 scrollContainer.scrollTop = scrollContainer.scrollHeight
             } else if (target !== 'first') {
-                const id = messages.find(message => message._id >= target)?._id ?? messages.at(-1)?._id
                 const row = id ? scrollContainer.querySelector<HTMLElement>(`:scope > [data-messageid="${CSS.escape(id)}"]`) : null
                 if (row) {
                     const top = row.getBoundingClientRect().top - scrollContainer.getBoundingClientRect().top
                     const offset = anchor && anchor.id === id ? anchor.offset : (scrollContainer.clientHeight - row.offsetHeight) / 2
                     scrollContainer.scrollTop += top - offset
-                    if (id === requestedMessage) focusLinkedMessage(row, initialFocus)
+                    if (date || id === requestedMessage) focusLinkedMessage(row, initialFocus, !!date)
                 }
             }
         } catch (error) {
@@ -92,12 +103,13 @@
         }
     }
 
-    function focusLinkedMessage(row: HTMLElement, initialFocus: Element | null) {
+    function focusLinkedMessage(row: HTMLElement, initialFocus: Element | null, fromDate = false) {
         const active = document.activeElement
         const focusInMessage = initialFocus?.closest('.message[data-id]')
         const sourceHidden = !initialFocus?.getClientRects().length || initialFocus.closest('[inert]')
         const focusStillAtStart = active === initialFocus || (active === document.body && sourceHidden)
-        if (!focusStillAtStart || (initialFocus !== document.body && !focusInMessage)) return
+        const focusInDate = fromDate && initialFocus?.closest('[data-history-date]')
+        if (!focusStillAtStart || (initialFocus !== document.body && !focusInMessage && !focusInDate)) return
 
         // A restored thread URL can also carry a parent-message cursor.
         if (row.closest('main.threadshown > .channel, [inert]')) return
@@ -226,6 +238,7 @@
             : 'This message is unavailable in this archive.'}
     </div>
 {/if}
+{#if dateGap}<div class="unavailable-message" role="status">{dateGap}</div>{/if}
 {#if initialized && !loading && !failed && messages.length === 0 && emptySnippet}
     {@render emptySnippet()}
 {:else}
@@ -236,7 +249,7 @@
                 {@render channelStartSnippet(messages[0])}
             {/if}
             {#each messages as message, i (message._id)}
-                <div class="message" class:target={message._id === scrollToMessageId} data-messageid={message._id}>
+                <div class="message" class:target={message._id === scrollToMessageId || message._id === highlightedDateMessage} data-messageid={message._id}>
                     {@render snippetMessage(message, messages[i - 1] ?? null)}
                 </div>
             {/each}

@@ -87,7 +87,7 @@
         {/if}
     </div>
     {#if apiChannelId && guildState.channel && guildState.channel.type !== 'GuildForum'}
-        {#key apiChannelId}<HistoryBar channelId={apiChannelId} />{/key}
+        {#key apiChannelId}<HistoryBar channelId={apiChannelId} cursor={guildState.channelMessageId} />{/key}
     {/if}
 </div>
 

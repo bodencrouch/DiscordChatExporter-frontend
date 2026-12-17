@@ -150,7 +150,7 @@
         {/if}
     </div>
     {#if apiThreadId && guildState.thread}
-        {#key apiThreadId}<HistoryBar channelId={apiThreadId} />{/key}
+        {#key apiThreadId}<HistoryBar channelId={apiThreadId} cursor={guildState.threadMessageId} />{/key}
     {/if}
 </div>
 

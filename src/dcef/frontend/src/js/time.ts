@@ -68,6 +68,26 @@ export function snowflakeToDate(snowflake: string) {
 	return new Date(Number(milliseconds) + DISCORD_EPOCH)
 }
 
+export function archiveDayCursor(value: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+    const date = new Date(value + 'T00:00:00')
+    if (!Number.isFinite(date.getTime()) || localDay(date) !== value) return null
+    const cursor = BigInt(Math.max(0, date.getTime() - DISCORD_EPOCH)) << 22n
+    return 'date:' + cursor.toString().padStart(24, '0')
+}
+
+export function archiveDayFromCursor(cursor: string | null) {
+    const id = /^date:(\d{1,24})$/.exec(cursor ?? '')?.[1]
+    if (!id) return null
+    const date = snowflakeToDate(id)
+    return Number.isFinite(date.getTime()) ? { id: id.padStart(24, '0'), date, day: localDay(date) } : null
+}
+
+export function localDay(date: Date) {
+    return [String(date.getFullYear()).padStart(4, '0'), String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0')].join('-')
+}
+
 export function darkenColor(color: string, amount: number) {
     let red = parseInt(color.substring(1, 3), 16);
     let green = parseInt(color.substring(3, 5), 16);
