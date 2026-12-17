@@ -8,17 +8,20 @@
     export let messageId: string;
     export let channelOrThreadId: string;
     export let compact = false;
+    export let gutter = false;
 
+    $: shortTime = compact || gutter;
 
 </script>
 
-<a class="timestamp" class:compact href={archiveLink(guildId, channelOrThreadId, messageId)}
-    title={compact ? renderTimestamp(timestamp) : undefined} on:click={(event) => {
+<a class="timestamp" class:compact class:gutter href={archiveLink(guildId, channelOrThreadId, messageId)}
+    aria-label={gutter ? renderTimestamp(timestamp) : undefined}
+    title={shortTime ? renderTimestamp(timestamp) : undefined} on:click={(event) => {
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     event.preventDefault();
     void jumpToMessage({guildId, channelId: channelOrThreadId, _id: messageId});
 }}>
-    <time datetime={timestamp}>{compact ? renderTime(timestamp) : renderTimestamp(timestamp)}</time>
+    <time datetime={timestamp}>{shortTime ? renderTime(timestamp) : renderTimestamp(timestamp)}</time>
 </a>
 
 <style>
@@ -39,4 +42,19 @@
         overflow: hidden;
         text-overflow: ellipsis;
     }
+    .timestamp.gutter {
+        align-self: start;
+        margin: 0;
+        font-size: 11px;
+        line-height: calc(var(--chat-font-size) * 1.375);
+        text-align: center;
+        white-space: nowrap;
+        opacity: 0;
+        pointer-events: none;
+    }
+    :global(.message:focus-within) .timestamp.gutter { opacity: 1; pointer-events: auto; }
+    @media (hover: hover) {
+        :global(.message:hover) .timestamp.gutter { opacity: 1; pointer-events: auto; }
+    }
+    .timestamp:hover, .timestamp:focus-visible { text-decoration: underline; }
 </style>

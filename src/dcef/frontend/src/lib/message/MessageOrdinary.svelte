@@ -50,7 +50,7 @@
 	{:else if !messageState.shouldMerge}
 		<MessageAvatar author={message.author} />
 	{:else}
-        <time datetime={message.timestamp} title={message.timestamp}>{new Date(message.timestamp).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false})}</time>
+		<MessageTimestamp guildId={message.guildId} channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} gutter />
 	{/if}
 	<div on:click style="width: 100%;">
 		{#if $messageDisplay !== 'compact' && !messageState.shouldMerge}
@@ -94,8 +94,6 @@
 
 <style>
 
-    time { opacity: 0; font-size: 11px; color: var(--muted); text-align: center; line-height: 22px; }
-    :global(.message:hover) time { opacity: 1; }
 	.authorline {
 		margin-bottom: 2px;
 	}
