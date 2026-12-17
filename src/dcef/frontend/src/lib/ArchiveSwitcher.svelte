@@ -1,10 +1,10 @@
 <script lang="ts">
     import { onMount } from 'svelte'
     import { archive } from '../js/stores/archive.svelte'
-    import { archiveLink } from '../js/helpers'
+    import { archiveLink, importedConversationLink } from '../js/helpers'
     import type { ConversationDestination } from '../js/interfaces'
     import { fetchConversations } from '../js/stores/api'
-    import { openArchiveDestination } from '../js/stores/archiveNavigation'
+    import { archiveDestinationFromHref, openArchiveDestination, type ArchiveDestination } from '../js/stores/archiveNavigation'
     import { getGuildState } from '../js/stores/guildState.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
 
@@ -26,6 +26,11 @@
     let query = $state('')
     let selectedKey = $state<string | null>(null)
     let request: AbortController | undefined
+    const permalink = $derived.by(() => {
+        const text = query.trim()
+        if (!text) return null
+        return archiveDestinationFromHref(importedConversationLink(text) ?? text)
+    })
 
     function key(item: ConversationDestination) {
         return `${item.guild ?? ''}:${item.channel ?? ''}`
@@ -111,7 +116,7 @@
 
     function close() { archive.panel = '' }
 
-    function open(item: ConversationDestination, event?: MouseEvent) {
+    function open(item: ArchiveDestination, event?: MouseEvent) {
         if (event && (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return
         event?.preventDefault()
         close()
@@ -119,11 +124,13 @@
     }
 
     function navigate(event: KeyboardEvent) {
-        if (event.isComposing || !rows.length) return
+        if (event.isComposing) return
         if (event.key === 'Enter') {
+            const item = permalink ?? rows[active]
+            if (!item) return
             event.preventDefault()
-            open(rows[active])
-        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            open(item)
+        } else if (!permalink && rows.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
             event.preventDefault()
             const direction = event.key === 'ArrowDown' ? 1 : -1
             const index = (active + direction + rows.length) % rows.length
@@ -144,24 +151,33 @@
         <input bind:this={input} bind:value={query} oninput={() => { selectedKey = null; list.scrollTop = 0 }}
             onkeydown={navigate} role="combobox" aria-label="Filter destinations" aria-autocomplete="list"
             aria-controls={listId} aria-expanded="true"
-            aria-activedescendant={rows.length ? `${listId}-${active}` : undefined}
-            placeholder="Search the archive" />
-        <div id={listId} class="results" bind:this={list} role="listbox" aria-label="Archive destinations" aria-busy={loading}>
-            {#each rows as item, index (key(item))}
-                <a class="destination" href={archiveLink(item.guild, item.channel)} role="option" tabindex="-1"
-                    id={`${listId}-${index}`} aria-selected={active === index} onclick={event => open(item, event)}>
-                    <b aria-hidden="true">{marks[item.kind]}</b>
-                    <span>{item.name}{#if item.detail}<small>{item.detail}</small>{/if}</span>
+            aria-activedescendant={permalink ? `${listId}-permalink` : rows.length ? `${listId}-${active}` : undefined}
+            placeholder="Search the archive or paste a link" />
+        <div id={listId} class="results" bind:this={list} role="listbox" aria-label="Archive destinations" aria-busy={loading && !permalink}>
+            {#if permalink}
+                {@const item = permalink}
+                <a class="destination" href={archiveLink(item.guild, item.channel, item.id)} role="option" tabindex="-1"
+                    id={`${listId}-permalink`} aria-selected="true" onclick={event => open(item, event)}>
+                    <ArchiveIcon name="link" size={20} />
+                    <span>{item.id ? 'Jump to message' : item.channel ? 'Open channel' : 'Open server'}</span>
                 </a>
-            {/each}
+            {:else}
+                {#each rows as item, index (key(item))}
+                    <a class="destination" href={archiveLink(item.guild, item.channel)} role="option" tabindex="-1"
+                        id={`${listId}-${index}`} aria-selected={active === index} onclick={event => open(item, event)}>
+                        <b aria-hidden="true">{marks[item.kind]}</b>
+                        <span>{item.name}{#if item.detail}<small>{item.detail}</small>{/if}</span>
+                    </a>
+                {/each}
+            {/if}
         </div>
-        {#if loading}
+        {#if loading && !permalink}
             <p role="status">Loading conversations from the archive…</p>
-        {:else if failed}
+        {:else if failed && !permalink}
             <p role="status">Only local suggestions are available. <button type="button" onclick={loadDirectory}>Retry archive search</button></p>
-        {:else if !rows.length}
+        {:else if !permalink && !rows.length}
             <p role="status">No matches</p>
-        {:else if ranked.length > resultLimit}
+        {:else if !permalink && ranked.length > resultLimit}
             <p role="status">Showing {resultLimit} of {ranked.length}. Type to narrow results.</p>
         {/if}
         <footer><kbd>#</kbd> Channels <kbd>@</kbd> Direct messages <kbd>*</kbd> Servers</footer>

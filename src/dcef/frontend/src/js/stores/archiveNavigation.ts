@@ -3,7 +3,7 @@ import { getGuildState } from './guildState.svelte'
 import { getLayoutState } from './layoutState.svelte'
 import { getSearchState } from '../../lib/search/searchState.svelte'
 
-type ArchiveDestination = { guild: string | null; channel?: string; id?: string }
+export type ArchiveDestination = { guild: string | null; channel?: string; id?: string }
 
 export function archiveDestinationFromHref(href: string): ArchiveDestination | null {
     let url: URL
