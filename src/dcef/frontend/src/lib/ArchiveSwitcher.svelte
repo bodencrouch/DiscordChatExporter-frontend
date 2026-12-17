@@ -53,6 +53,25 @@
         return archiveLink(item.guild, item.channel, item.id ?? unread)
     }
 
+    function normalizeName(value: string) {
+        return value.normalize('NFKC').toLowerCase().replace(/[\s_\p{Pd}]+/gu, ' ').trim()
+    }
+
+    function abbreviationScore(name: string, needle: string) {
+        if (!/^[\p{L}\p{N}]{2,}$/u.test(needle) || /^\d+$/.test(needle)) return null
+        const parts = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+        if (parts.map(part => Array.from(part)[0]).join('').startsWith(needle)) return 12
+        const compact = parts.join('')
+        let end = -1
+        let start = -1
+        for (const character of needle) {
+            end = compact.indexOf(character, end + 1)
+            if (end < 0) return null
+            if (start < 0) start = end
+        }
+        return 4 + 1 / (end - start + 1)
+    }
+
     let currentDestinations = $derived.by(() => {
         const items: ConversationDestination[] = []
         const current = guild.guild?.name ?? 'Direct Messages'
@@ -81,8 +100,10 @@
     let ranked = $derived.by(() => {
         const term = query.trim().toLowerCase()
         const scope = scopes[term[0] as keyof typeof scopes]
-        const needle = (scope ? term.slice(1) : term).trim()
-        const words = needle.split(/\s+/).filter(Boolean)
+        const raw = (scope ? term.slice(1) : term).trim()
+        const needle = normalizeName(raw) || raw
+        const words = needle.split(' ').filter(Boolean)
+        const snowflake = /^\d{1,24}$/.test(needle) ? needle.replace(/^0+/, '') : undefined
         const items = new Map(currentDestinations.map(item => [key(item), item]))
         for (const item of directory ?? []) items.set(key(item), item)
         const current = conversationKey(guild.guildId, guild.threadId ?? guild.channelId ?? undefined)
@@ -90,17 +111,23 @@
         return Array.from(items.values()).flatMap(item => {
             if (scope && !scope.includes(item.kind)) return []
             if (unreadOnly && !isUnread(item)) return []
-            const name = item.name.toLowerCase()
-            const detail = item.detail.toLowerCase()
+            const name = normalizeName(item.name) || item.name.toLowerCase()
+            const detail = normalizeName(item.detail)
             const identifier = (item.channel ?? item.guild ?? '').replace(/^0+/, '')
-            const sameId = !!identifier && identifier === needle
-            if (!sameId && !words.every(word => name.includes(word) || detail.includes(word))) return []
-            let score = item.guild === guild.guildId ? 1 : 0
+            let score = 0
             if (needle) {
-                if (sameId || name === needle) score += 50
-                else if (name.startsWith(needle)) score += 30
-                else if (words.every(word => name.includes(word))) score += 15
+                if (snowflake && identifier === snowflake) score = 60
+                else if (name === needle) score = 50
+                else if (name.startsWith(needle)) score = 30
+                else if (words.every(word => name.includes(word))) score = 20
+                else if (words.every(word => name.includes(word) || detail.includes(word))) score = 10
+                else {
+                    const match = abbreviationScore(name, needle)
+                    if (match === null) return []
+                    score = match
+                }
             }
+            if (item.guild === guild.guildId) score += 1
             const recentIndex = !needle && key(item) !== current ? recent.indexOf(key(item)) : -1
             const recency = recentIndex < 0 ? 0 : recent.length - recentIndex
             return [{ item, score, recency }]
