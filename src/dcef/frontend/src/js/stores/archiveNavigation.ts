@@ -82,9 +82,13 @@ export async function openArchiveDestination(item: ArchiveDestination, preserveD
     if (!preserveDesktopSearch || layout.mobile) getSearchState().hideSearch()
     if (!item.channel) return guild.selectServer(server)
 
-    const isCurrent = guild.beginNavigation()
-    await guild.changeGuildId(server)
+    const isCurrent = guild.beginNavigation(() => openArchiveDestination(item, preserveDesktopSearch))
+    const loaded = await guild.changeGuildId(server)
     if (!isCurrent() || guild.guildId !== server) return
+    if (!loaded) {
+        layout.hideSidePanel()
+        return
+    }
     const parent = guild.categories.flatMap(category => category.channels).find(channel =>
         channel._id === item.channel || channel.threads.some(thread => thread._id === item.channel))
     if (!parent) {

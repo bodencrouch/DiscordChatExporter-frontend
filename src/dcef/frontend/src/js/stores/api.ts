@@ -129,7 +129,7 @@ export async function fetchGuilds(): Promise<Guild[]> {
 }
 
 
-export async function fetchCategoriesChannelsThreads(guildId: string | null): Promise<Category[]> {
+export async function fetchCategoriesChannelsThreads(guildId: string | null): Promise<Category[] | null> {
     const id = guildId ?? directMessagesId
     try {
         const response = await fetch('/api/guild/channels?' + new URLSearchParams({guild_id: id}))
@@ -139,6 +139,6 @@ export async function fetchCategoriesChannelsThreads(guildId: string | null): Pr
         return buildChannelGroups(channels, id)
     } catch (error) {
         console.error('Could not load channels', error)
-        return []
+        return null
     }
 }

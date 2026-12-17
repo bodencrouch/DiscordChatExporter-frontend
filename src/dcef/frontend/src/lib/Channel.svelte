@@ -52,7 +52,12 @@
 <div class="channel-wrapper" class:threadshown={layoutState.threadshown}>
     {#if apiChannelId && guildState.channel}<UnreadBar channelId={apiChannelId} />{/if}
     <div class="channel" >
-        {#if (guildState.guildId && !guildState.guild) || (apiChannelId && !guildState.channel)}
+        {#if guildState.channelDirectoryFailed}
+            <div class="empty">
+                <h2>Could not load channels</h2>
+                <button onclick={guildState.retryChannelDirectory}>Retry loading channels</button>
+            </div>
+        {:else if (guildState.guildId && !guildState.guild) || (apiChannelId && !guildState.channel)}
             <div class="empty">
                 <h2>{guildState.guildId && !guildState.guild ? 'Server unavailable' : 'Channel unavailable'}</h2>
                 <p>This conversation is unavailable in this archive.</p>
