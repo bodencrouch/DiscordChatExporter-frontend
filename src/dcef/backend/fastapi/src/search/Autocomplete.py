@@ -3,6 +3,7 @@ import re
 import pymongo
 
 from ..common.Database import Database
+from ..common.helpers import pad_id
 
 
 def autocomplete_categories(guild_id: str, partial_category: str, limit: int):
@@ -202,7 +203,8 @@ def autocomplete_extensions(guild_id: str, partial_extension: str, limit: int):
 	return extensions
 
 
-def autocomplete_users(guild_id: str, partial_user_name: str, limit: int, include_profile: bool = False, author_sort: str = "activity"):
+def autocomplete_users(guild_id: str, partial_user_name: str, limit: int, include_profile: bool = False,
+	author_sort: str = "activity", role_id: str | None = None):
 	"""
 	Searches for users by name.
 	limited to {limit} results
@@ -230,6 +232,15 @@ def autocomplete_users(guild_id: str, partial_user_name: str, limit: int, includ
 			"$nin": denylisted_user_ids
 		}
 	}
+	if role_id is not None:
+		number = int(role_id)
+		if not number:
+			return []
+		if pad_id(role_id) != guild_id:
+			role_ids = [str(number), pad_id(role_id)]
+			if number < 2 ** 63:
+				role_ids.append(number)
+			query["roles._id"] = {"$in": role_ids}
 	projection = {"names": 1, "nicknames": 1, "msg_count": 1, "avatar": 1}
 	if include_profile:
 		projection.update({"color": 1, "isBot": 1, "roles": 1})

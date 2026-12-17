@@ -9,12 +9,14 @@
     import { formatDiscordTimestamp, formatTimestampTitle, timestampClock, type DiscordTimestampStyle } from "../../js/discordTimestamp";
     import { parseMarkdown } from "../../js/markdownParser";
     import { copyTextToClipboard } from "../../js/helpers";
-    import { notify } from "../../js/stores/archive.svelte";
+    import { archive, notify } from "../../js/stores/archive.svelte";
+    import { copyItem, showMenu } from "../../js/stores/menuStore";
 
     export let content: string
     export let emotes: Emoji[] = []
     export let mentions: Mention[] = []
     export let roles: Role[] = []
+    export let roleGuildId: string | null = null
     export let channels: Channel[] = []
     export let plainPreview = false
 
@@ -57,6 +59,23 @@
 
     function handleMention(event: MouseEvent) {
         if (!(event.target instanceof Element)) return false
+        const roleButton = event.target.closest<HTMLButtonElement>('button[data-role-mention-id]')
+        if (roleButton && roleGuildId) {
+            const role = roles.find(role => String(role._id).padStart(24, '0') === roleButton.dataset.roleMentionId)
+            if (!role) return false
+            const scope = {guildId: roleGuildId, role, opener: roleButton}
+            if (event.type === 'contextmenu') {
+                showMenu(event, [
+                    {name: 'View Role Members', icon: 'members', action: () => { archive.roleMembers = scope }},
+                    copyItem('Copy Role Name', role.name),
+                    copyItem('Copy Role ID', BigInt(role._id).toString())
+                ], roleButton)
+            } else {
+                event.stopPropagation()
+                archive.roleMembers = scope
+            }
+            return true
+        }
         const button = event.target.closest<HTMLButtonElement>('button[data-mention-id]')
         const id = button?.dataset.mentionId
         if (!button || !id) return false
@@ -158,6 +177,7 @@
         mentions,
         emotes,
         roles,
+        interactiveRoles: !plainPreview && !!roleGuildId && /^\d{17,24}$/.test(roleGuildId) && !/^0+$/.test(roleGuildId),
         channels,
         onlyOffline: !$online,
         hideSpoilers: $hideSpoilers,

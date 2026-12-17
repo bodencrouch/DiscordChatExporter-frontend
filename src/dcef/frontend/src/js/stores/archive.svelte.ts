@@ -1,4 +1,4 @@
-import type { Channel, Message } from '../interfaces'
+import type { Channel, Message, Role } from '../interfaces'
 
 export type Bookmark = {
     id: string
@@ -60,6 +60,7 @@ export const archive = $state({
     detailsChannel: null as (Channel & { threads?: Channel[] }) | null,
     threadsChannel: null as (Channel & { threads: Channel[] }) | null,
     members: false,
+    roleMembers: null as { guildId: string; role: Role; opener: HTMLElement } | null,
     bookmarks: readBookmarks(),
     favorites: readConversationIds(favoritesKey),
     followedThreads: readConversationIds(followedThreadsKey),

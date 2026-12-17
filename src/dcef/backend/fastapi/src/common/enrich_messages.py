@@ -177,32 +177,17 @@ def enrich_messages(list_of_messages: list, guild_id: str) -> list:
 
 	add_archived_emotes(list_of_messages, guild_id)
 
-	# add roles mentioned in message content to messages
+	# Resolve roles in both ordinary message content and archived text components.
 	regex = re.compile(r'<@&(\d{17,24})>')
-	role_ids = []
+	role_ids_by_message = []
 	for message in list_of_messages:
-		for content in message["content"]:
-			message_content = content["content"]
-			search = regex.findall(message_content)
-			for role_id in search:
-				role_ids.append(pad_id(role_id))
-
-	role_ids = list(set(role_ids))
-	roles = get_roles_from_db(role_ids=role_ids, guild_id=guild_id)
-	for message in list_of_messages:
-		message["roles"] = []
-		message_role_ids = []
-		for content in message["content"]:
-			message_content = content["content"]
-			search = regex.findall(message_content)
-			for role_id in search:
-				message_role_ids.append(pad_id(role_id))
-
-		for role_id in message_role_ids:
-			for role in roles:
-				if role["_id"] == role_id:
-					message["roles"].append(role)
-	# END add roles
+		text = [row["content"] for row in message["content"]]
+		text.append(message.get("componentText") or "")
+		role_ids_by_message.append(dict.fromkeys(pad_id(id_) for part in text for id_ in regex.findall(part)))
+	role_ids = {id_ for ids in role_ids_by_message for id_ in ids}
+	roles = {role["_id"]: role for role in get_roles_from_db(list(role_ids), guild_id)}
+	for message, ids in zip(list_of_messages, role_ids_by_message):
+		message["roles"] = [roles[id_] for id_ in ids if id_ in roles]
 
 	# add channels
 	# <#123>

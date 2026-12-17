@@ -14,7 +14,7 @@
     let { components, attachments = [], context = {} }: {
         components: unknown
         attachments?: Asset[]
-        context?: Partial<Pick<Message, 'mentions' | 'emotes' | 'roles' | 'channels'>>
+        context?: Partial<Pick<Message, 'guildId' | 'mentions' | 'emotes' | 'roles' | 'channels'>>
     } = $props()
 
     function accent(value: unknown) {
@@ -50,7 +50,7 @@
         {#if kind === 10 && typeof component.content === 'string'}
             <div class="text">
                 <MessageMarkdown content={component.content} mentions={context.mentions ?? []}
-                    emotes={context.emotes ?? []} roles={context.roles ?? []} channels={context.channels ?? []} />
+                    emotes={context.emotes ?? []} roles={context.roles ?? []} roleGuildId={context.guildId} channels={context.channels ?? []} />
             </div>
         {:else if kind === 1}
             <div class="action-row">

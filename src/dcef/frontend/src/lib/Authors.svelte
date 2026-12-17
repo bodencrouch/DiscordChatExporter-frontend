@@ -19,6 +19,10 @@
         profile?: Pick<Author, 'nickname' | 'color' | 'isBot' | 'roles'>
     }
     const guild = getGuildState()
+    let { roleScope, onClose = closeAuthors }: {
+        roleScope?: { guildId: string; role: Role }
+        onClose?: () => void
+    } = $props()
     const layout = getLayoutState()
     const profileView = getViewUserState()
     let failedAvatars = $state<Record<string, string>>({})
@@ -56,10 +60,10 @@
         const byRole = new Map<string | null, {role: Role | null; members: AuthorResult[]}>()
         for (const author of authors.slice(0, displayedLimit)) {
             // Legacy exports can omit hoist metadata. Only split out explicitly hoisted roles.
-            const role = author.profile?.roles?.reduce<Role | null>((highest, candidate) => {
+            const role = !roleScope ? author.profile?.roles?.reduce<Role | null>((highest, candidate) => {
                 if (!(candidate.hoist === true || candidate.isHoisted === true) || !candidate._id || !candidate.name) return highest
                 return !highest || candidate.position > highest.position ? candidate : highest
-            }, null) ?? null
+            }, null) ?? null : null
             const key = role?._id ?? null
             let group = byRole.get(key)
             if (!group) {
@@ -79,10 +83,11 @@
         const requestedLimit = limit
         const previouslyShown = untrack(() => authors.slice(0, displayedLimit))
         const params = new URLSearchParams({
-            guild_id: guild.guildId || '000000000000000000000000',
+            guild_id: roleScope?.guildId || guild.guildId || '000000000000000000000000',
             key: 'users', include_profile: 'true', author_sort: sort,
             value: filter.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), limit: String(limit + 1)
         })
+        if (roleScope) params.set('role_id', roleScope.role._id)
         const controller = new AbortController()
         loading = true
         failed = false
@@ -116,7 +121,7 @@
 
     onMount(() => {
         if (layout.mobile) close?.focus({preventScroll: true})
-        else input?.focus({preventScroll: true})
+        else if (!roleScope) input?.focus({preventScroll: true})
     })
 
     function filterChanged() {
@@ -148,10 +153,12 @@
     }
 </script>
 
-<aside id="archived-authors" data-keyboard-section aria-label="Archived authors" bind:this={panel}>
+<aside id={roleScope ? undefined : 'archived-authors'} data-keyboard-section aria-label="Archived authors"
+    class:role-members={!!roleScope} bind:this={panel}>
     <div class="author-controls">
-        <header>Archived authors
-            <button type="button" bind:this={close} aria-label="Close author list" onclick={closeAuthors}><ArchiveIcon name="close" /></button>
+        <header>{roleScope ? '@' + roleScope.role.name : 'Archived authors'}
+            <button type="button" bind:this={close} aria-label={roleScope ? 'Close role members' : 'Close author list'}
+                onclick={onClose}><ArchiveIcon name="close" /></button>
         </header>
         <input aria-label="Find an author" placeholder="Find an author" bind:this={input} bind:value={filter}
             oninput={filterChanged} onkeydown={focusAuthors} />
@@ -193,7 +200,7 @@
         {:else if loading}
             <p role="status">Loading authors…</p>
         {:else if !authors.length}
-            <p role="status">No matching authors</p>
+            <p role="status">{roleScope && !filter.trim() ? 'No archived authors with this role' : 'No matching authors'}</p>
         {:else if authors.length > displayedLimit}
             <button type="button" class="author" onclick={showMore}>Show more</button>
         {/if}
@@ -203,6 +210,7 @@
 <style>
     aside { box-sizing: border-box; width: min(248px, 100%); height: 100%; padding: 12px 8px; overflow: auto; background: var(--sidebar); border-left: 1px solid var(--edge); scrollbar-width: thin; }
     aside { scroll-padding-top: 123px; }
+    aside.role-members { width: 100%; border-left: 0; }
     .author-controls { position: sticky; top: -12px; z-index: 1; padding-top: 4px; background: var(--sidebar); }
     header, button { display: flex; align-items: center; }
     header { justify-content: space-between; font-size: 13px; font-weight: 600; padding: 0 8px; }

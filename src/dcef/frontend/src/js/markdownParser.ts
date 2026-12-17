@@ -5,7 +5,7 @@ import { formatDiscordTimestamp, formatTimestampTitle, type DiscordTimestampStyl
 import { allowedMediaUrl, archiveLink, checkUrl, importedConversationLink, isDiscordUrl, originalDiscordChannelLink } from './helpers';
 import hljs from 'highlight.js';
 import { twemojiToFilename } from './emojis/twemojiToFilename';
-import type { Asset, Emoji, Mention } from './interfaces';
+import type { Asset, Emoji, Mention, Role } from './interfaces';
 
 export function escapeRegExp(string: string) {
     // https://stackoverflow.com/a/6969486
@@ -55,29 +55,28 @@ const newRole = {
         return /^<@&(\d{17,24})>/.exec(source);
     },
     parse: function(capture, recurseParse, state) {
-        let roleId = capture[1].toString().padStart(24, '0')
-        let roleName = "role"
-        let roleColor = "#D4E0FC"
-        let backgroundColor = "#414675"
-        for (const role of state.roles) {
-            if (role._id == roleId) {
-                roleName = role.name
-                if (typeof role.color === 'string' && /^#[0-9a-f]{6}$/i.test(role.color)) {
-                    roleColor = role.color
-                    backgroundColor = role.color + "15"
-                }
-            }
-        }
+        const roleId = capture[1].padStart(24, '0')
+        const role = (state.roles as Role[] | undefined)?.find(role => String(role._id).padStart(24, '0') === roleId)
+        const color = typeof role?.color === 'string' && /^#[0-9a-f]{6}$/i.test(role.color) ? role.color : null
         return {
             type: 'newRole',
-            roleId: roleId,
-            roleName: roleName,
-            roleColor: roleColor,
-            backgroundColor: backgroundColor,
+            roleId,
+            roleName: role?.name || 'role',
+            archived: Boolean(role?.name) && !/^0+$/.test(roleId),
+            roleColor: color ?? '#D4E0FC',
+            backgroundColor: color ? color + '15' : '#414675',
         };
     },
     html: function(node, recurseOutput, state) {
-        return `<span class="message-mention" style="color: ${node.roleColor};background-color: ${node.backgroundColor}">@${SimpleMarkdown.sanitizeText(node.roleName)}</span>`;
+        const text = SimpleMarkdown.sanitizeText('@' + node.roleName)
+        const style = `color:${node.roleColor};background-color:${node.backgroundColor}`
+        if (node.archived && state.interactiveRoles && !state.inLink) {
+            return SimpleMarkdown.htmlTag('button', text, {
+                type: 'button', class: 'message-mention', style, 'data-context': 'role-mention',
+                'data-role-mention-id': node.roleId, 'aria-haspopup': 'dialog'
+            })
+        }
+        return SimpleMarkdown.htmlTag('span', text, {class: 'message-mention', style})
     }
 }
 

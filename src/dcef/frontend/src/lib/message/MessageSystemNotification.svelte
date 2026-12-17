@@ -98,7 +98,7 @@
         {#if kind === 'ThreadStarterMessage'}<MessageReferenced {message} />{/if}
         {#if content && (event.showContent || kind === 'ThreadStarterMessage')}
             <MessageMarkdown {content} emotes={message.emotes ?? []} mentions={message.mentions ?? []}
-                roles={message.roles ?? []} channels={message.channels ?? []} />
+                roles={message.roles ?? []} roleGuildId={message.guildId} channels={message.channels ?? []} />
         {/if}
         {#each message.embeds ?? [] as embed}<MessageEmbed {embed} spoiler={embedSpoiler(embed.url)} />{/each}
         {#if components.length}<MessageComponents {components} attachments={message.attachments ?? []} context={message} />{/if}

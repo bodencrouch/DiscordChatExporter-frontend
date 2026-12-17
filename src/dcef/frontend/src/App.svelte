@@ -7,6 +7,7 @@
     import Inbox from './lib/Inbox.svelte'
     import ArchiveSwitcher from './lib/ArchiveSwitcher.svelte'
     import Authors from './lib/Authors.svelte'
+    import RoleMembers from './lib/RoleMembers.svelte'
     import { archive, closeAuthors, markGuildRead, markRead } from './js/stores/archive.svelte'
     import { closeArchiveThread, followArchiveLink, openArchiveDestination } from './js/stores/archiveNavigation'
 
@@ -179,7 +180,7 @@
     }
 
     async function shortcut(event: KeyboardEvent) {
-        if (event.defaultPrevented || event.isComposing || $contextMenu || archive.panel) return
+        if (event.defaultPrevented || event.isComposing || $contextMenu || archive.panel || archive.roleMembers) return
         const key = event.key.toLowerCase()
         const mod = event.ctrlKey || event.metaKey
         if (gallery.isGalleryShown) return
@@ -334,6 +335,7 @@
 <span id="archive-unread-status" hidden>Unread messages</span>
 <span id="archive-muted-status" hidden>Muted</span>
 <ViewUser />
+{#if archive.roleMembers}<RoleMembers scope={archive.roleMembers} />{/if}
 <ImageGallery />
 <ReactionPicker />
 
