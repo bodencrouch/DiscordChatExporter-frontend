@@ -165,12 +165,19 @@ def get_inbox_mentions(
 	user_id: str = Query(pattern=r"^\d{1,24}$"),
 	before: str | None = Query(default=None, pattern=r"^\d{1,24}$"),
 	limit: int = Query(default=24, ge=1, le=60),
+	guild_id: str | None = Query(default=None, pattern=r"^\d{1,24}$"),
 ):
-	"""Read direct mentions for an archive profile across visible conversations."""
+	"""Read direct mentions for an archive profile, optionally scoped to a visible archive."""
 	user_id = pad_id(user_id)
 	denied = set(Database.get_denylisted_user_ids())
 	allowed = Database.get_allowlisted_guild_ids()
-	visible = {"_id": {"$in": allowed}} if allowed else {}
+	if guild_id is not None:
+		guild_id = pad_id(guild_id)
+		if allowed and guild_id not in allowed:
+			return {"messages": [], "older": None}
+		visible = {"_id": guild_id}
+	else:
+		visible = {"_id": {"$in": allowed}} if allowed else {}
 	guilds = Database.get_global_collection("guilds").find(visible, {"name": 1})
 	query = {
 		"mentions._id": user_id,

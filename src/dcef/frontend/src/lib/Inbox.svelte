@@ -155,7 +155,7 @@
         }
     }
 
-    async function load(profile: string, before?: string) {
+    async function load(profile: string, scope: string, before?: string) {
         request?.abort()
         const controller = new AbortController()
         request = controller
@@ -163,6 +163,7 @@
         failed = false
         try {
             const params = new URLSearchParams({user_id: profile})
+            if (scope) params.set('guild_id', scope)
             if (before) params.set('before', before)
             const response = await fetch('/api/inbox/mentions?' + params, {signal: controller.signal})
             if (!response.ok) throw new Error('Could not load mentions')
@@ -181,19 +182,28 @@
 
     $effect(() => {
         const profile = $currentUserId
+        const scope = archive.inboxMentionScope
         if (archive.inboxTab !== 'mentions' || noProfile) return
         dismissed = readDismissed(profile)
         mentions = []
         older = null
-        void load(profile)
+        void load(profile, scope)
         return () => request?.abort()
     })
+
+    function refreshDismissals(event: StorageEvent) {
+        if (event.storageArea === localStorage && (event.key === null || event.key === dismissalKey($currentUserId))) {
+            dismissed = readDismissed($currentUserId)
+        }
+    }
 
     onMount(() => {
         const element = dialog
         if (!element) return
         element.showModal()
+        window.addEventListener('storage', refreshDismissals)
         return () => {
+            window.removeEventListener('storage', refreshDismissals)
             request?.abort()
             if ($contextMenu?.trigger?.closest('dialog') === element) contextMenu.set(null)
             element.close()
@@ -227,6 +237,14 @@
                 </div>
             {:else if archive.inboxTab === 'mentions' && !noProfile}
                 <button type="button" class="control profile" onclick={chooseUser} title="Switch archive profile">{$currentUserName1 || 'Archive user'}</button>
+                <select class="control mention-scope" aria-label="Filter mentions by server"
+                    bind:value={archive.inboxMentionScope} onchange={() => list.scrollTop = 0}>
+                    <option value="">All servers and DMs</option>
+                    <option value={home}>Direct Messages</option>
+                    {#each guild.guilds.filter((server: Guild) => server._id !== home) as server (server._id)}
+                        <option value={server._id}>{server.name}</option>
+                    {/each}
+                </select>
             {/if}
         </div>
         <div class="list" bind:this={list}>
@@ -299,12 +317,12 @@
                     {/each}
                 </div>
                 {#if failed}
-                    <button type="button" class="control" onclick={() => load($currentUserId, older || undefined)}>Could not load mentions. Retry</button>
+                    <button type="button" class="control" onclick={() => load($currentUserId, archive.inboxMentionScope, older || undefined)}>Could not load mentions. Retry</button>
                 {:else if loading}
                     <p class="state" role="status">Loading mentions…</p>
                 {:else}
                     {#if !visibleMentions.length}<p class="state">No {older ? 'visible mentions on this page' : 'archived mentions to show'}.</p>{/if}
-                    {#if older}<button type="button" class="control" onclick={() => load($currentUserId, older!)}>Load older mentions</button>{/if}
+                    {#if older}<button type="button" class="control" onclick={() => load($currentUserId, archive.inboxMentionScope, older!)}>Load older mentions</button>{/if}
                 {/if}
             {/if}
         </div>
@@ -331,6 +349,8 @@
     .filters button[aria-pressed=true], .control { background: var(--hover); }
     .unread-controls button[aria-pressed=true] { background: var(--surface-selected); }
     .profile { max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mention-scope { min-width: 0; max-width: 100%; color: var(--text); }
+    .mention-scope option { background: var(--surface-raised); color: var(--text); }
     .list { min-height: 72px; overflow: auto; padding: 12px 14px 16px; }
     article { background: var(--sidebar); border: 1px solid var(--edge); border-radius: 8px; padding: 9px 11px; margin-bottom: 8px; }
     .source, .byline { flex-wrap: wrap; overflow-wrap: anywhere; }

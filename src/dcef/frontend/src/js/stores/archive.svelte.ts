@@ -55,6 +55,7 @@ export const archive = $state({
     choosingUser: false,
     reopenInbox: false,
     inboxTab: 'unreads' as 'unreads' | 'mentions',
+    inboxMentionScope: '',
     sharedChannel: null as { guild: string | null; id: string; name: string } | null,
     detailsChannel: null as (Channel & { threads?: Channel[] }) | null,
     threadsChannel: null as (Channel & { threads: Channel[] }) | null,
