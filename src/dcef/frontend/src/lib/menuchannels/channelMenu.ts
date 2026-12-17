@@ -1,11 +1,15 @@
 import { muteMenuItem } from '../../js/stores/mutedConversations.svelte'
 import { archiveLink, originalDiscordChannelLink } from '../../js/helpers'
 import type { Channel } from '../../js/interfaces'
-import { archive, markRead, openChannelDetails, openSharedItems, toggleFavorite } from '../../js/stores/archive.svelte'
+import { archive, markRead, openChannelDetails, openSharedItems, toggleFavorite, toggleFollowedThread } from '../../js/stores/archive.svelte'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { searchArchive } from '../message/messageRightClick'
 
-export function channelMenu(e: MouseEvent, channel: Channel, thread = false, options: { afterRemove?: () => void; order?: MenuItem[] } = {}) {
+export function channelMenu(e: MouseEvent, channel: Channel, thread = false, options: {
+    afterRemove?: () => void
+    afterUnfollow?: () => void
+    order?: MenuItem[]
+} = {}) {
     const kind = thread ? 'Thread' : 'Channel'
     if (!/^\d+$/.test(channel._id) || /^0+$/.test(channel._id)) {
         showMenu(e, [copyItem('Copy ' + kind + ' Name', channel.name)])
@@ -24,6 +28,12 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
         }},
         copyItem('Copy ' + kind + ' Link', archiveLink(channel.guildId, channel._id), true)
     ]
+    if (thread) {
+        const following = archive.followedThreads.includes(channel._id)
+        items.unshift({name: following ? 'Unfollow Thread' : 'Follow Thread', action: () => {
+            if (toggleFollowedThread(channel._id) && following) options.afterUnfollow?.()
+        }})
+    }
     if (archive.unread[channel._id]) {
         items.unshift({name: 'Mark as Read', action: () => markRead(channel._id)})
     }

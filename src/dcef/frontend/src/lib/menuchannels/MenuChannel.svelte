@@ -24,6 +24,9 @@
     const muted = $derived(conversationMuted(channel.guildId, channel._id))
     const threads = $derived(channel.threads.filter(thread =>
         showInSidebar(thread.guildId, thread._id, thread._id === guildState.threadId)))
+    const visibleThreads = $derived(isOpen ? threads : threads.filter(thread =>
+        thread._id === guildState.threadId || archive.followedThreads.includes(thread._id)))
+    let channelButton: HTMLButtonElement
     const unread = $derived(unreadIndicator(channel.guildId, channel._id) ||
         threads.some(thread => unreadIndicator(thread.guildId, thread._id)))
 
@@ -53,7 +56,7 @@
     class:drop-before={sidebarDrag.current?.group === group && sidebarDrag.current.over === channel._id && !sidebarDrag.current.after}
     class:drop-after={sidebarDrag.current?.group === group && sidebarDrag.current.over === channel._id && sidebarDrag.current.after}
     data-sidebar-group={group} data-sidebar-id={channel._id}>
-    <button type="button" data-context data-keyboard-item class="channel" class:unread class:muted
+    <button bind:this={channelButton} type="button" data-context data-keyboard-item class="channel" class:unread class:muted
         aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined}
         class:selected={guildState.channelId === channel._id}
         onclick={toggle}
@@ -76,10 +79,11 @@
         </button>
     {/if}
 </div>
-{#each threads as thread (thread._id)}
-    {#if isOpen || thread._id == guildState.threadId}
-        <MenuThread parentChannelId={channel._id} thread={thread} isLast={!isOpen || thread === threads[threads.length - 1]} />
-    {/if}
+{#each visibleThreads as thread, index (thread._id)}
+    <MenuThread parentChannelId={channel._id} {thread} isLast={index === visibleThreads.length - 1}
+        afterUnfollow={() => {
+            if (!isOpen && thread._id !== guildState.threadId) channelButton?.focus({preventScroll: true})
+        }} />
 {/each}
 
 <style>

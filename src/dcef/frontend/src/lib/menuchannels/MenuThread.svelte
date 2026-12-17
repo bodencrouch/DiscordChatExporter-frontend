@@ -7,7 +7,9 @@
     import { getLayoutState } from "../../js/stores/layoutState.svelte";
 
 
-    let { thread, parentChannelId, isLast }: {thread: Channel; parentChannelId: string; isLast: boolean} = $props()
+    let { thread, parentChannelId, isLast, afterUnfollow }: {
+        thread: Channel; parentChannelId: string; isLast: boolean; afterUnfollow?: () => void
+    } = $props()
     const muted = $derived(conversationMuted(thread.guildId, thread._id))
     const unread = $derived(unreadIndicator(thread.guildId, thread._id))
 
@@ -28,7 +30,7 @@
     const layoutState = getLayoutState()
 </script>
 
-<div data-context data-keyboard-item role="button" tabindex="0" class="thread" class:unread class:muted aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined} class:selected={thread._id == guildState.threadId} onclick={() => changeThread(thread.guildId, parentChannelId, thread._id)} oncontextmenu={e => channelMenu(e, thread, true)}>
+<div data-context data-keyboard-item role="button" tabindex="0" class="thread" class:unread class:muted aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined} class:selected={thread._id == guildState.threadId} onclick={() => changeThread(thread.guildId, parentChannelId, thread._id)} oncontextmenu={e => channelMenu(e, thread, true, {afterUnfollow})}>
     <div class="thread-icon">
         {#if isLast}
             <svg class="up" width="12" height="11" viewBox="0 0 12 11" fill="none" aria-hidden="true">

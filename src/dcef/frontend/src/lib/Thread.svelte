@@ -1,11 +1,12 @@
 <script lang="ts">
     import { tick } from 'svelte'
     import ForumPostTags from './ForumPostTags.svelte'
+    import ArchiveIcon from './ArchiveIcon.svelte'
     import { channelMenu } from "./menuchannels/channelMenu"
     import UnreadBar from './UnreadBar.svelte'
     import UnreadDivider from './UnreadDivider.svelte'
     import HistoryBar from './HistoryBar.svelte'
-    import { archive, openChannelDetails } from '../js/stores/archive.svelte'
+    import { archive, openChannelDetails, toggleFollowedThread } from '../js/stores/archive.svelte'
     import { isDateDifferent } from "../js/helpers";
     import { fetchMessages } from "../js/stores/api";
     import { getGuildState } from "../js/stores/guildState.svelte";
@@ -36,6 +37,7 @@
 
     let apiGuildId = $derived(guildState.guildId ? guildState.guildId : "000000000000000000000000")
     let apiThreadId = $derived(guildState.threadId)
+    const following = $derived(!!apiThreadId && archive.followedThreads.includes(apiThreadId))
 
     async function searchThread() {
         if (!apiThreadId) return
@@ -95,6 +97,14 @@
                 <span>Select a thread</span>
             {/if}
         </div>
+        {#if apiThreadId && guildState.thread}
+            {@const id = apiThreadId}
+            <button type="button" class="follow" aria-label="Follow Thread" aria-pressed={following}
+                title={following ? 'Unfollow Thread' : 'Follow Thread'}
+                onclick={() => toggleFollowedThread(id)}>
+                <ArchiveIcon name="bell" size={20} filled={following} />
+            </button>
+        {/if}
         <div class="pin-wrapper thread-pins">
             <button bind:this={pinButton} aria-expanded={layoutState.threadpinnedshown} aria-controls="thread-pinned-messages" aria-label="Pinned thread messages" class="pin-btn" class:active={layoutState.threadpinnedshown} onclick={layoutState.toggleThreadPinned}>
                 <Icon name="systemmessage/pinned" width={24} />
@@ -149,6 +159,8 @@
 </div>
 
 <style>
+    .follow { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 5px; color: var(--muted); cursor: pointer; }
+    .follow:hover, .follow[aria-pressed="true"] { color: var(--text); background: var(--hover); }
     .thread-tags { flex: none; padding: 6px 14px; border-bottom: 1px solid var(--edge); }
     .thread-search { color: var(--muted); padding: 4px; border-radius: 5px; display: grid; place-items: center; cursor: pointer; }
     .thread-search:hover { background: var(--hover); color: var(--text); }

@@ -23,13 +23,13 @@ function read(): Bookmark[] {
 }
 
 const favoritesKey = 'dcef.favorites.v1'
+const followedThreadsKey = 'dcef.followedThreads.v1'
+const isSnowflake = (id: unknown): id is string => typeof id === 'string' && /^\d+$/.test(id) && !/^0+$/.test(id)
 
-function readFavorites(): string[] {
+function readConversationIds(storageKey: string): string[] {
     try {
-        const ids: unknown = JSON.parse(localStorage.getItem(favoritesKey) || '[]')
-        return Array.isArray(ids)
-            ? Array.from(new Set(ids.filter((id): id is string => typeof id === 'string' && /^\d+$/.test(id) && !/^0+$/.test(id))))
-            : []
+        const ids: unknown = JSON.parse(localStorage.getItem(storageKey) || '[]')
+        return Array.isArray(ids) ? [...new Set(ids.filter(isSnowflake))] : []
     } catch {
         return []
     }
@@ -37,7 +37,6 @@ function readFavorites(): string[] {
 
 type UnreadMarker = { message: string; guild: string | null; name?: string }
 const unreadKey = 'dcef.unread.v1'
-const isSnowflake = (id: unknown): id is string => typeof id === 'string' && /^\d+$/.test(id) && !/^0+$/.test(id)
 
 function readUnread(): Record<string, UnreadMarker> {
     try {
@@ -61,7 +60,8 @@ export const archive = $state({
     threadsChannel: null as (Channel & { threads: Channel[] }) | null,
     members: false,
     bookmarks: read(),
-    favorites: readFavorites(),
+    favorites: readConversationIds(favoritesKey),
+    followedThreads: readConversationIds(followedThreadsKey),
     unread: readUnread(),
     notice: ''
 })
@@ -113,6 +113,21 @@ export function toggleFavorite(id: string) {
         return true
     } catch {
         notify('Could not update Favorites in browser storage')
+        return false
+    }
+}
+
+export function toggleFollowedThread(id: string) {
+    if (!isSnowflake(id)) return false
+    const following = archive.followedThreads.includes(id)
+    const next = following ? archive.followedThreads.filter(thread => thread !== id) : [...archive.followedThreads, id]
+    try {
+        localStorage.setItem(followedThreadsKey, JSON.stringify(next))
+        archive.followedThreads = next
+        notify(following ? 'Thread unfollowed' : 'Following thread on this device')
+        return true
+    } catch {
+        notify('Could not update followed threads in browser storage')
         return false
     }
 }
