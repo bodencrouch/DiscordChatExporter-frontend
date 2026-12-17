@@ -9,10 +9,10 @@ export type Bookmark = {
     time: string
 }
 
-const key = 'dcef.bookmarks.v1'
-function read(): Bookmark[] {
+const bookmarksKey = 'dcef.bookmarks.v1'
+function readBookmarks(): Bookmark[] {
     try {
-        const items = JSON.parse(localStorage.getItem(key) || '[]')
+        const items = JSON.parse(localStorage.getItem(bookmarksKey) || '[]')
         return Array.isArray(items) ? items.filter(item => item && typeof item.id === 'string' &&
             typeof item.channel === 'string' && typeof item.name === 'string' &&
             typeof item.author === 'string' && typeof item.time === 'string' &&
@@ -59,11 +59,19 @@ export const archive = $state({
     detailsChannel: null as (Channel & { threads?: Channel[] }) | null,
     threadsChannel: null as (Channel & { threads: Channel[] }) | null,
     members: false,
-    bookmarks: read(),
+    bookmarks: readBookmarks(),
     favorites: readConversationIds(favoritesKey),
     followedThreads: readConversationIds(followedThreadsKey),
     unread: readUnread(),
     notice: ''
+})
+
+window.addEventListener('storage', event => {
+    if (event.storageArea !== localStorage) return
+    if (event.key === null || event.key === bookmarksKey) archive.bookmarks = readBookmarks()
+    if (event.key === null || event.key === favoritesKey) archive.favorites = readConversationIds(favoritesKey)
+    if (event.key === null || event.key === followedThreadsKey) archive.followedThreads = readConversationIds(followedThreadsKey)
+    if (event.key === null || event.key === unreadKey) archive.unread = readUnread()
 })
 
 export function closeAuthors() {
@@ -78,34 +86,37 @@ export function notify(text: string) {
     timeout = setTimeout(() => archive.notice = '', 2400)
 }
 
-function persist(items: Bookmark[]) {
+function saveBookmarks(items: Bookmark[], notice: string) {
     try {
-        const previousLength = archive.bookmarks.length
-        localStorage.setItem(key, JSON.stringify(items))
+        localStorage.setItem(bookmarksKey, JSON.stringify(items))
         archive.bookmarks = items
-        notify(items.length > previousLength ? 'Message saved on this device' : 'Bookmark removed')
+        notify(notice)
     } catch {
         notify('Could not update bookmarks in browser storage')
     }
 }
 
 export function removeBookmark(id: string) {
-    persist(archive.bookmarks.filter(item => item.id !== id))
+    saveBookmarks(readBookmarks().filter(item => item.id !== id), 'Bookmark removed')
 }
 
 export function toggleBookmark(message: Message) {
-    if (archive.bookmarks.some(item => item.id === message._id)) return removeBookmark(message._id)
-    persist([{
+    const bookmarks = readBookmarks()
+    if (bookmarks.some(item => item.id === message._id)) {
+        return saveBookmarks(bookmarks.filter(item => item.id !== message._id), 'Bookmark removed')
+    }
+    saveBookmarks([{
         id: message._id, channel: message.channelId, guild: message.guildId || null,
         name: message.channelName || message.channelId,
         author: message.author?.nickname || message.author?.name || 'System',
         time: message.timestamp
-    }, ...archive.bookmarks])
+    }, ...bookmarks], 'Message saved on this device')
 }
 
 export function toggleFavorite(id: string) {
-    const wasFavorite = archive.favorites.includes(id)
-    const next = wasFavorite ? archive.favorites.filter(item => item !== id) : [id, ...archive.favorites]
+    const favorites = readConversationIds(favoritesKey)
+    const wasFavorite = favorites.includes(id)
+    const next = wasFavorite ? favorites.filter(item => item !== id) : [id, ...favorites]
     try {
         localStorage.setItem(favoritesKey, JSON.stringify(next))
         archive.favorites = next
@@ -119,8 +130,9 @@ export function toggleFavorite(id: string) {
 
 export function toggleFollowedThread(id: string) {
     if (!isSnowflake(id)) return false
-    const following = archive.followedThreads.includes(id)
-    const next = following ? archive.followedThreads.filter(thread => thread !== id) : [...archive.followedThreads, id]
+    const threads = readConversationIds(followedThreadsKey)
+    const following = threads.includes(id)
+    const next = following ? threads.filter(thread => thread !== id) : [...threads, id]
     try {
         localStorage.setItem(followedThreadsKey, JSON.stringify(next))
         archive.followedThreads = next
@@ -145,18 +157,22 @@ function saveUnread(next: Record<string, UnreadMarker>, notice: string) {
 export function markUnread(message: Pick<Message, 'guildId' | 'channelId' | '_id'> & { channelName?: string }) {
     if (!isSnowflake(message.channelId) || !isSnowflake(message._id)) return
     const guild = isSnowflake(message.guildId) ? message.guildId : null
-    saveUnread({ ...archive.unread, [message.channelId]: { message: message._id, guild, name: message.channelName || undefined } }, 'Marked unread from this message')
+    saveUnread({ ...readUnread(), [message.channelId]: { message: message._id, guild, name: message.channelName || undefined } }, 'Marked unread from this message')
 }
 
-export function markRead(...channelIds: string[]) {
-    if (!channelIds.some(id => archive.unread[id])) return
-    const next = { ...archive.unread }
+function clearUnread(next: Record<string, UnreadMarker>, channelIds: string[]) {
+    if (!channelIds.some(id => next[id])) return
     for (const id of channelIds) delete next[id]
     saveUnread(next, 'Marked as read')
 }
 
+export function markRead(...channelIds: string[]) {
+    clearUnread(readUnread(), channelIds)
+}
+
 export function markGuildRead(id: string) {
-    markRead(...Object.keys(archive.unread).filter(channel => archive.unread[channel].guild === id))
+    const unread = readUnread()
+    clearUnread(unread, Object.keys(unread).filter(channel => unread[channel].guild === id))
 }
 
 let detailsOpener: HTMLElement | null = null
