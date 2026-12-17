@@ -21,7 +21,7 @@
 
     function registerTouchActions(signal: AbortSignal) {
         let timer: ReturnType<typeof setTimeout> | undefined
-        let held: { id: number, x: number, y: number, target: Element } | undefined
+        let held: { id: number, x: number, y: number, target: Element, tapButton: HTMLButtonElement | null } | undefined
         let dispatching = false
         let suppressRelease = false
 
@@ -39,9 +39,13 @@
             const target = event.target
             if (event.pointerType !== 'touch' || $contextMenu ||
                 !(target instanceof Element) || !target.closest('[data-context]') ||
-                target.closest(nativeControls + ', button[aria-haspopup=menu], video, audio')) return
+                target.closest(nativeControls + ', video, audio')) return
 
-            held = { id: event.pointerId, x: event.clientX, y: event.clientY, target }
+            const tapButton = target.closest<HTMLButtonElement>('button[data-touch-context]:enabled')
+            if (!tapButton && target.closest('button[aria-haspopup=menu]')) return
+
+            held = { id: event.pointerId, x: event.clientX, y: event.clientY, target, tapButton }
+            if (tapButton) return
             timer = setTimeout(() => {
                 const touch = held
                 cancelHold()
@@ -61,7 +65,16 @@
             if (held?.id === event.pointerId && Math.hypot(event.clientX - held.x, event.clientY - held.y) > 10) cancelHold()
         }, capture)
         function end(event: PointerEvent) {
-            if (held?.id === event.pointerId) cancelHold()
+            if (held?.id !== event.pointerId) return
+            const { x, y, tapButton } = held
+            cancelHold()
+            if (event.type !== 'pointerup' || !tapButton?.isConnected || tapButton.disabled || $contextMenu ||
+                Math.hypot(event.clientX - x, event.clientY - y) > 10 ||
+                !tapButton.contains(document.elementFromPoint(event.clientX, event.clientY))) return
+
+            // A touch release can arrive without a compatibility click after a swipe.
+            tapButton.click()
+            suppressRelease = !!$contextMenu
         }
         document.addEventListener('pointerup', end, capture)
         document.addEventListener('pointercancel', end, capture)

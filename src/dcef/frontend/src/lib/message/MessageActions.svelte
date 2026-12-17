@@ -28,7 +28,7 @@
     {/if}
     <button type="button" title="Copy message link" onclick={() => copy(archiveMessageLink(message))}><ArchiveIcon name="link" size={17} /></button>
     <button type="button" title="Mark unread" onclick={() => markUnread(message)}><ArchiveIcon name="unread" size={17} /></button>
-    <button type="button" bind:this={more} class="more" title="Message actions" aria-label="Message actions"
+    <button type="button" bind:this={more} class="more" data-touch-context title="Message actions" aria-label="Message actions"
         aria-haspopup="menu" aria-expanded={expanded} onclick={e => onMessageRightClick(e, message)}>
         <ArchiveIcon name="more" size={20} />
     </button>
