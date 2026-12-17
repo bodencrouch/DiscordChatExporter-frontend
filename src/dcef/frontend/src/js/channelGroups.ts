@@ -13,7 +13,7 @@ export function channelKind(type: string | number) {
     return /^\d+$/.test(value) ? channelKinds[Number(value)] ?? value : value
 }
 
-export function isThreadChannel(channel: Channel) {
+export function isThreadChannel(channel: Pick<Channel, 'type'>) {
     return threadKinds.has(channelKind(channel.type))
 }
 

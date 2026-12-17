@@ -72,7 +72,8 @@
                     {#if embed.title?.trim()}
                         {embed.title}
                     {:else}
-                        <MessageMarkdown content={embed.description} emotes={embed.emotes ?? []} plainPreview />
+                        <MessageMarkdown content={embed.description} emotes={embed.emotes ?? []}
+                            channels={original.channels ?? []} plainPreview />
                     {/if}
                 {:else if original.embeds?.length}
                     Embed

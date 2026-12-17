@@ -51,6 +51,12 @@ export function linkMenuItems(anchor: HTMLAnchorElement): MenuItem[] {
             window.open(href, '_blank', 'noopener,noreferrer')
         }
     })
-    if (destination) items.push(openInNewTabItem('Open Link in New Tab', href))
+    if (destination) {
+        items.push(openInNewTabItem('Open Link in New Tab', href))
+        if (!destination.id && destination.channel && anchor.dataset.archiveChannelMention === destination.channel &&
+            !/^0+$/.test(destination.channel)) {
+            items.push(copyItem('Copy Channel ID', BigInt(destination.channel).toString()))
+        }
+    }
     return items
 }

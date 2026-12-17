@@ -69,6 +69,8 @@ export interface Channel {
 	msg_count: number;
 }
 
+export type ChannelMention = Pick<Channel, '_id' | 'type' | 'name' | 'guildId'>
+
 export interface Role {
 	_id: string;
 	name: string;
@@ -208,6 +210,7 @@ export interface ForwardedMessage {
 	embeds?: Embed[];
 	stickers?: Sticker[];
 	emotes?: Emoji[];
+	channels?: ChannelMention[];
 }
 
 export interface MessageContent {
@@ -231,7 +234,7 @@ export interface Message {
 	reactions?: Reaction[] | null;
 	emotes?: Emoji[] | null;
 	roles?: Role[];
-	channels?: Channel[];
+	channels?: ChannelMention[];
 	mentions: Mention[] | null;
 	attachments: Asset[] | null;
 	embeds: Embed[] | null;

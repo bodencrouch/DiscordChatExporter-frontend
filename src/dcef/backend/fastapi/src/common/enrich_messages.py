@@ -103,23 +103,43 @@ def get_roles_from_db(role_ids: list, guild_id: str) -> dict:
 	roles = list(collection_roles.find(query))
 	return roles
 
-def get_channels_from_db(channel_ids: list, guild_id: str) -> dict:
-	"""
-	try to find channels from DB by their name
-	use exact match only
-	"""
-	collection_channels = Database.get_guild_collection(guild_id, "channels")
-	if len(channel_ids) == 0:
-		return {}
+def add_archived_channel_mentions(messages: list, guild_id: str):
+	pattern = re.compile(r'<#(\d{17,24})>')
+	guild_id = pad_id(guild_id)
+	payloads = defaultdict(list)
 
-	or_ = []
-	for channel_id in channel_ids:
-		or_.append({"_id": channel_id})
+	def collect(payload, text, source):
+		text.append(payload.get("componentText") or "")
+		for embed in payload.get("embeds") or []:
+			if not isinstance(embed, dict):
+				continue
+			text.append(embed.get("description") or "")
+			text.extend(field.get("value") for field in embed.get("fields") or [] if isinstance(field, dict))
+		ids = dict.fromkeys(pad_id(id_) for part in text if isinstance(part, str) for id_ in pattern.findall(part))
+		payload["channels"] = []
+		if ids:
+			payloads[source].append((payload, ids))
 
-	query = {"$or": or_}
+	for message in messages:
+		collect(message, [row["content"] for row in message["content"]], guild_id)
+		forward = message.get("forwardedMessage")
+		if isinstance(forward, dict):
+			reference = message.get("reference")
+			source = (pad_id(reference.get("guildId")) if isinstance(reference, dict) else None) or guild_id
+			if re.fullmatch(r"[0-9]{24}", source):
+				collect(forward, [forward.get("content")], source)
 
-	channels = list(collection_channels.find(query))
-	return channels
+	allowed = set(Database.get_allowlisted_guild_ids()) if any(source != guild_id for source in payloads) else set()
+	for source, entries in payloads.items():
+		if allowed and source not in allowed:
+			continue
+		ids = {id_ for _, mentioned in entries for id_ in mentioned}
+		collection = Database.get_guild_collection(source, "channels")
+		channels = {item["_id"]: {**item, "guildId": source} for item in collection.find(
+			{"_id": {"$in": list(ids)}, "type": {"$nin": ["GuildCategory", "4", 4]}}, {"name": 1, "type": 1}
+		)}
+		for payload, mentioned in entries:
+			payload["channels"] = [channels[id_] for id_ in mentioned if id_ in channels]
 
 def get_channel_info(channel_id: str, guild_id: str):
 	"""
@@ -189,34 +209,7 @@ def enrich_messages(list_of_messages: list, guild_id: str) -> list:
 	for message, ids in zip(list_of_messages, role_ids_by_message):
 		message["roles"] = [roles[id_] for id_ in ids if id_ in roles]
 
-	# add channels
-	# <#123>
-	regex = re.compile(r'<#(\d{17,24})>')
-	channel_ids = []
-	for message in list_of_messages:
-		for content in message["content"]:
-			message_content = content["content"]
-			search = regex.findall(message_content)
-			for channel_id in search:
-				channel_ids.append(pad_id(channel_id))
-
-	channel_ids = list(set(channel_ids))
-	channels = get_channels_from_db(channel_ids=channel_ids, guild_id=guild_id)
-	for message in list_of_messages:
-		message["channels"] = []
-		message_channel_ids = []
-		for content in message["content"]:
-			message_content = content["content"]
-			search = regex.findall(message_content)
-			for channel_id in search:
-				message_channel_ids.append(pad_id(channel_id))
-
-		for channel_id in message_channel_ids:
-			for channel in channels:
-				if channel["_id"] == channel_id:
-					message["channels"].append(channel)
-	# END add channels
-
+	add_archived_channel_mentions(list_of_messages, guild_id)
 
 	for message in list_of_messages:
 		if message["type"] == "ThreadCreated":

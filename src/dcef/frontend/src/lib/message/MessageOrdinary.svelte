@@ -73,7 +73,7 @@
 			{/each}
 			{#if poll}<div><MessagePoll {poll} emotes={message.emotes ?? []} /></div>{/if}
 			{#each message.embeds ?? [] as embed}
-				{#if embed !== poll?.summaryEmbed}<div><MessageEmbed {embed} spoiler={embedSpoiler(embed.url)} /></div>{/if}
+				{#if embed !== poll?.summaryEmbed}<div><MessageEmbed {embed} channels={message.channels} spoiler={embedSpoiler(embed.url)} /></div>{/if}
 			{/each}
 			{#if components.length}
 				<MessageComponents {components} attachments={message.attachments ?? []} context={message} />

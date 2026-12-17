@@ -3,7 +3,7 @@
     import { readable, type Readable } from 'svelte/store'
     import { searchHighlightContext } from '../search/searchQuery'
     import { hideSpoilers, locale, online } from "../../js/stores/settingsStore.svelte";
-    import type { Author, Channel, Emoji, Mention, Role } from "../../js/interfaces";
+    import type { Author, ChannelMention, Emoji, Mention, Role } from "../../js/interfaces";
     import { getViewUserState } from "../viewuser/viewUserState.svelte";
     import { onUserRightClick } from "./messageRightClick";
     import { formatDiscordTimestamp, formatTimestampTitle, timestampClock, type DiscordTimestampStyle } from "../../js/discordTimestamp";
@@ -17,7 +17,7 @@
     export let mentions: Mention[] = []
     export let roles: Role[] = []
     export let roleGuildId: string | null = null
-    export let channels: Channel[] = []
+    export let channels: ChannelMention[] = []
     export let plainPreview = false
 
     const profile = getViewUserState()
@@ -298,6 +298,12 @@
         font: inherit;
         font-weight: 500;
         cursor: pointer;
+    }
+    :global(.mention-channel-icon svg) {
+        width: 1rem;
+        height: 1rem;
+        vertical-align: -0.15em;
+        margin-inline-end: 3px;
     }
 
     :global(.message-mention:hover),

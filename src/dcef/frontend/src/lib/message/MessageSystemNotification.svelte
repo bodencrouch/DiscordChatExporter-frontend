@@ -100,7 +100,7 @@
             <MessageMarkdown {content} emotes={message.emotes ?? []} mentions={message.mentions ?? []}
                 roles={message.roles ?? []} roleGuildId={message.guildId} channels={message.channels ?? []} />
         {/if}
-        {#each message.embeds ?? [] as embed}<MessageEmbed {embed} spoiler={embedSpoiler(embed.url)} />{/each}
+        {#each message.embeds ?? [] as embed}<MessageEmbed {embed} channels={message.channels} spoiler={embedSpoiler(embed.url)} />{/each}
         {#if components.length}<MessageComponents {components} attachments={message.attachments ?? []} context={message} />{/if}
         {#if attachments.length}<MessageAttachments {attachments} flags={message.flags} />{/if}
         {#if message.stickers?.length}<MessageStickers stickers={message.stickers} />{/if}

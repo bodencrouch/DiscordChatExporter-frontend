@@ -38,10 +38,10 @@
 <figure data-forwarded aria-label="Forwarded message">
     <figcaption>Forwarded</figcaption>
     {#if forward}
-        {#if forward.content}<MessageMarkdown content={forward.content} emotes={forward.emotes ?? []} />{/if}
+        {#if forward.content}<MessageMarkdown content={forward.content} emotes={forward.emotes ?? []} channels={forward.channels ?? []} />{/if}
         {#if poll}<MessagePoll {poll} emotes={forward.emotes ?? []} />{/if}
         {#each media.embeds as embed}
-            {#if embed !== poll?.summaryEmbed}<MessageEmbed {embed} spoiler={embedSpoiler(embed.url)} />{/if}
+            {#if embed !== poll?.summaryEmbed}<MessageEmbed {embed} channels={forward.channels} spoiler={embedSpoiler(embed.url)} />{/if}
         {/each}
         {#if components.length}<MessageComponents {components} attachments={media.attachments} context={forward} />{/if}
         {#if attachments.length}<MessageAttachments {attachments} flags={forward.flags} />{/if}
