@@ -1,11 +1,13 @@
 <script lang="ts">
+    import { getContext } from 'svelte'
     import { online } from '../../js/stores/settingsStore.svelte'
-    import { checkUrl, isSpoilerAttachment } from '../../js/helpers';
+    import { checkUrl, isSpoilerAttachment, type MessageLocation } from '../../js/helpers';
     import type { Asset } from '../../js/interfaces';
     import MediaSpoiler from '../message/MediaSpoiler.svelte';
-    import { getImagegalleryState } from './imagegalleryState.svelte';
+    import { getImagegalleryState, imageMessageContext } from './imagegalleryState.svelte';
     interface MyProps {
         assets?: Asset[] | null;
+        sources?: MessageLocation[];
         asset: Asset;
 		inline?: boolean;
 		class?: string;
@@ -13,7 +15,8 @@
 		clickable?: boolean;
 		onerror?: (event: Event) => void;
     }
-    let { assets = null, asset, inline = false, class: divclass = "", alt = "", clickable = true, onerror = undefined, ...otherProps}: MyProps = $props();
+    let { assets = null, sources, asset, inline = false, class: divclass = "", alt = "", clickable = true, onerror = undefined, ...otherProps}: MyProps = $props();
+    const messageLocation = getContext<(() => MessageLocation) | undefined>(imageMessageContext)
     const url = $derived(checkUrl(asset, $online))
     const filename = $derived(asset.filenameWithoutHash || alt || 'Archived image')
     let failedUrl = $state('')
@@ -25,8 +28,8 @@
             failedUrl = ''
             return
         }
-        if (assets) imagegalleryState.showMultipleAssets(assets, asset, event.currentTarget)
-        else imagegalleryState.showSingleAsset(asset, event.currentTarget)
+        if (assets) imagegalleryState.showMultipleAssets(assets, asset, event.currentTarget, sources ?? messageLocation?.())
+        else imagegalleryState.showSingleAsset(asset, event.currentTarget, messageLocation?.())
     }
     const imagegalleryState = getImagegalleryState();
 </script>

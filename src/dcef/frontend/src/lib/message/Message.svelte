@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { setContext } from 'svelte'
+    import { imageMessageContext } from '../imagegallery/imagegalleryState.svelte'
     import { currentUserId } from "../../js/stores/settingsStore.svelte"
     import { onMessageRightClick, jumpToMessage, messageCopyText } from "./messageRightClick"
     import MessageActions from './MessageActions.svelte'
@@ -18,6 +20,7 @@
         showActions?: boolean;
     }
     let { message, previousMessage, mergeMessages=true, showJump=false, showActions=!showJump}: MyProps = $props();
+    setContext(imageMessageContext, () => ({guildId: message.guildId, channelId: message.channelId, _id: message._id}))
     const kind = $derived(messageKind(message.type))
     const event = $derived(systemEvent(kind))
     const isDebugModeEnabled = typeof localStorage !== "undefined" && localStorage.getItem("DEBUG") === "1";

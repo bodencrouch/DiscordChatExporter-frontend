@@ -41,7 +41,10 @@
     let request: AbortController | undefined
     let items = $derived(messages.flatMap(message => sharedItems(message, kind, $hideSpoilers))
         .filter(item => matches(item, term, $hideSpoilers)))
-    let images = $derived(items.flatMap(item => item.kind === 'image' && sharedAssetUrl(item.asset) ? [item.asset] : []))
+    let galleryItems = $derived(items.flatMap(item =>
+        item.kind === 'image' && sharedAssetUrl(item.asset) ? [{asset: item.asset, message: item.message}] : []))
+    let images = $derived(galleryItems.map(item => item.asset))
+    let imageSources = $derived(galleryItems.map(item => item.message))
 
     function close() { archive.panel = '' }
 
@@ -191,7 +194,7 @@
                         {:else}
                             {@const url = sharedAssetUrl(item.asset)}
                             {#if url && item.kind === 'image'}
-                                <Image asset={item.asset} assets={images} alt={item.label} class="preview" />
+                                <Image asset={item.asset} assets={images} sources={imageSources} alt={item.label} class="preview" />
                             {:else}
                                 <MediaSpoiler spoiler={isSpoilerAttachment(item.asset)} label="Reveal spoiler attachment">
                                     {#if !url}

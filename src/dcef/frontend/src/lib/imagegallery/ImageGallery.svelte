@@ -1,9 +1,12 @@
 <script lang="ts">
     import { checkUrl, copyTextToClipboard, isSpoilerAttachment } from '../../js/helpers';
     import { online, hideSpoilers } from '../../js/stores/settingsStore.svelte';
+    import { archive } from '../../js/stores/archive.svelte'
+    import { openArchiveDestination } from '../../js/stores/archiveNavigation'
     import { contextMenu, showMenu } from '../../js/stores/menuStore';
     import Menu from '../components/menu/Menu.svelte';
     import MediaSpoiler from '../message/MediaSpoiler.svelte';
+    import { messageLinkMenuItems } from '../linkActions'
     import { canCopyImage, copyImage, imageMenuItems } from './imageActions';
     import { getImagegalleryState } from './imagegalleryState.svelte';
 
@@ -15,6 +18,7 @@
     let image = $state<HTMLImageElement>();
     let loadedUrl = $state('');
     let asset = $derived(gallery.shownAsset);
+    let source = $derived(gallery.source);
     let filename = $derived(asset?.filenameWithoutHash || 'Archived image');
     let url = $derived(checkUrl(asset, $online));
     let canDownload = $derived(!!url && new URL(url, window.location.href).origin === window.location.origin);
@@ -113,9 +117,23 @@
     function showImageActions(event: MouseEvent) {
         if (!(event.target instanceof HTMLImageElement) || concealed) return;
         const target = event.target;
-        showMenu(event, imageMenuItems(target, filename, status => {
+        const items = imageMenuItems(target, filename, status => {
             if (gallery.isGalleryShown && target === image) copyStatus = status;
-        }), closeButton);
+        })
+        if (source) items.push({name: 'Jump to Message', action: jumpToSource}, ...messageLinkMenuItems(source, true))
+        showMenu(event, items, closeButton)
+    }
+
+    function jumpToSource() {
+        if (!source) return
+        const destination = {guild: source.guildId, channel: source.channelId, id: source._id}
+        dialog?.close()
+        if (archive.panel === 'shared' || archive.panel === 'saved') archive.panel = ''
+        void openArchiveDestination(destination)
+    }
+
+    function showSourceActions(event: MouseEvent) {
+        if (source) showMenu(event, messageLinkMenuItems(source))
     }
 </script>
 
@@ -178,6 +196,10 @@
                     {#if failedUrl !== url && loadedUrl === url && canCopyImage(image)}
                         <button type="button" onclick={copyPixels}>Copy image</button>
                     {/if}
+                {/if}
+                {#if source}
+                    <button type="button" onclick={jumpToSource}>Jump to message</button>
+                    <button type="button" data-context aria-haspopup="menu" onclick={showSourceActions} oncontextmenu={showSourceActions}>Message links</button>
                 {/if}
                 <span class="status" role="status">{copyStatus}</span>
                 {#if !concealed && url && retryingUrl === url}
