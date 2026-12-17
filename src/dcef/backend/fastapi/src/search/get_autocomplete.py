@@ -1,4 +1,7 @@
-from fastapi import APIRouter
+import re
+
+from fastapi import APIRouter, Query
+from ..common.Database import Database
 from ..common.helpers import pad_id
 from . import Autocomplete
 
@@ -6,6 +9,25 @@ router = APIRouter(
 	prefix="",
 	tags=["search"]
 )
+
+@router.get("/guild/emojis")
+def archived_emojis(
+	guild_id: str = Query(pattern=r"^[0-9]{1,24}$"),
+	name: str = Query(default="", max_length=80),
+	before: str | None = Query(default=None, pattern=r"^[0-9]{1,24}$"),
+	limit: int = Query(default=48, ge=1, le=64),
+):
+	"""List archived custom emoji, with stable cursors even for duplicate names."""
+	collection = Database.get_guild_collection(guild_id, "emojis")
+	query = {"source": "custom", "name": {"$type": "string", "$ne": ""}}
+	if name:
+		query["name"].update({"$regex": re.escape(name), "$options": "i"})
+	if before:
+		query["_id"] = {"$lt": pad_id(before)}
+	emojis = list(collection.find(query, {
+		"name": 1, "source": 1, "image": 1, "isAnimated": 1, "guildId": 1,
+	}).sort("_id", -1).limit(limit + 1))
+	return {"emojis": emojis[:limit], "before": emojis[limit - 1]["_id"] if len(emojis) > limit else None}
 
 
 @router.get("/guild/search/autocomplete")

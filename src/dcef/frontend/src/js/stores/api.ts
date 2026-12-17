@@ -1,5 +1,5 @@
 import { buildChannelGroups, directMessagesId } from '../channelGroups'
-import type { Category, Channel, ConversationDestination, Guild, Message } from "../interfaces";
+import type { Category, Channel, ConversationDestination, Emoji, Guild, Message } from "../interfaces";
 import type { PinsByChannel } from './pins.svelte'
 
 export async function fetchConversations(signal: AbortSignal): Promise<ConversationDestination[]> {
@@ -97,6 +97,16 @@ export async function fetchAutocomplete(guildId: string | null, key: string, val
         console.error("api - Failed to fetch autocomplete", e)
         return []
     }
+}
+
+export async function fetchArchivedEmojis(guildId: string, name: string, before: string | null, signal: AbortSignal) {
+    const params = new URLSearchParams({guild_id: guildId, name})
+    if (before) params.set('before', before)
+    const response = await fetch('/api/guild/emojis?' + params, {signal})
+    if (!response.ok) throw new Error(`Could not load archived emoji (${response.status})`)
+    const page = await response.json() as {emojis: Emoji[]; before: string | null}
+    if (!Array.isArray(page?.emojis)) throw new Error('Invalid archived emoji list')
+    return page
 }
 
 
