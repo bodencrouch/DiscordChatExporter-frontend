@@ -1,7 +1,8 @@
 import { muteMenuItem } from '../../js/stores/mutedConversations.svelte'
 import { archiveLink, originalDiscordChannelLink } from '../../js/helpers'
 import type { Channel } from '../../js/interfaces'
-import { archive, markRead, openChannelDetails, openSharedItems, toggleFavorite, toggleFollowedThread } from '../../js/stores/archive.svelte'
+import { archive, markRead, openChannelDetails, openSharedItems, openThreads, toggleFavorite, toggleFollowedThread } from '../../js/stores/archive.svelte'
+import { findChannel } from '../../js/stores/guildState.svelte'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { searchArchive } from '../message/messageRightClick'
 import { openInNewTabItem } from '../linkActions'
@@ -20,8 +21,11 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
     const original = originalDiscordChannelLink(channel.guildId, channel._id)
     const href = archiveLink(channel.guildId, channel._id)
     const favorite = archive.favorites.includes(channel._id)
+    const opener = e.currentTarget instanceof HTMLElement ? e.currentTarget : undefined
+    const parent = thread ? undefined : findChannel(channel._id)
     const items: MenuItem[] = [
-        {name: 'View ' + kind + ' Details', icon: 'info', action: () => openChannelDetails(channel)},
+        {name: 'View ' + kind + ' Details', icon: 'info', action: () => openChannelDetails(channel, opener)},
+        ...(parent?.threads.length && opener ? [{name: 'Browse Threads', icon: 'search' as const, action: () => openThreads(parent, opener)}] : []),
         {name: 'Shared Media', icon: 'media', action: () => openSharedItems(channel)},
         {name: 'Search in ' + kind, icon: 'search', action: () => searchArchive('in_id:' + id)},
         muteMenuItem(channel.guildId, kind, channel._id),
