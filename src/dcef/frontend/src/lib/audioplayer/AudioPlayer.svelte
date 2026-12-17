@@ -1,16 +1,29 @@
 <script lang="ts">
-    import { tick } from 'svelte'
+    import { getContext, tick } from 'svelte'
     import type { VoicePlayback } from '../../js/attachment'
+    import type { MessageLocation } from '../../js/helpers'
     import Icon from '../icons/Icon.svelte'
+    import ArchiveIcon from '../ArchiveIcon.svelte'
     import { getAudioplayerState } from './audioplayerState.svelte'
-    import { showMenu } from '../../js/stores/menuStore'
+    import { contextMenu, copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
+    import { imageMessageContext } from '../imagegallery/imagegalleryState.svelte'
+    import { linkMenuItems, messageLinkMenuItems } from '../linkActions'
+    import { jumpToMessage } from '../message/messageRightClick'
     import { playbackRateItems, playbackRates } from '../playbackRates'
 
-    let { src, voice }: { src: string; voice?: VoicePlayback } = $props()
+    let { src, voice, source, onJump }: {
+        src: string;
+        voice?: VoicePlayback;
+        source?: MessageLocation;
+        onJump?: () => void;
+    } = $props()
+    const contextSource = getContext<(() => MessageLocation) | undefined>(imageMessageContext)
+    const location = $derived(source ?? contextSource?.())
     const settings = getAudioplayerState()
     let audio = $state<HTMLAudioElement>()
     let playButton = $state<HTMLButtonElement>()
     let retryButton = $state<HTMLButtonElement>()
+    let options = $state<HTMLButtonElement>()
     let currentTime = $state(0)
     let duration = $state(0)
     let paused = $state(true)
@@ -86,7 +99,37 @@
     function speedMenu(event: MouseEvent) {
         showMenu(event, playbackRateItems(speed, rate => { speed = rate }))
     }
+
+    function showOptions(event: MouseEvent) {
+        const control = event.currentTarget
+        if (!(control instanceof HTMLButtonElement)) return
+        const items: MenuItem[] = []
+        if (audio && !failed) {
+            items.push({name: 'Playback Speed', children: playbackRateItems(speed, rate => { speed = rate })})
+        }
+        const card = control.closest('[data-archive-file-card]')
+        const file = card?.querySelector<HTMLAnchorElement>('a[download][data-archive-file]')
+            ?? card?.querySelector<HTMLAnchorElement>('a[data-archive-file]')
+        if (file) items.push(...linkMenuItems(file))
+        else if (src) items.push(copyItem('Copy File Link', new URL(src, window.location.href).href))
+        const target = location
+        if (target) {
+            items.push({name: 'Jump to Message', action: () => onJump ? onJump() : jumpToMessage(target)},
+                ...messageLinkMenuItems(target, true))
+        }
+        showMenu(event, items, control)
+    }
 </script>
+
+{#snippet optionsButton()}
+    {#if src || location}
+        <button type="button" class="audio-options" data-context data-touch-context bind:this={options}
+            aria-label="Audio options" aria-haspopup="menu" aria-expanded={!!options && $contextMenu?.trigger === options}
+            title="Audio options" onclick={showOptions} oncontextmenu={showOptions}>
+            <ArchiveIcon name="more" size={18} />
+        </button>
+    {/if}
+{/snippet}
 
 {#if !src || failed}
     <div class="status" class:voice>
@@ -97,6 +140,7 @@
         {#if src}
             <button type="button" class="retry" bind:this={retryButton} onclick={retryAudio}>{voice ? 'Retry voice message' : 'Retry audio'}</button>
         {/if}
+        {@render optionsButton()}
     </div>
 {:else}
     <div class="audioplayer" class:voice role="group" aria-label={voice ? 'Voice message' : 'Audio player'}>
@@ -138,6 +182,7 @@
                 aria-label="Audio volume" aria-valuetext={`${Math.round(volume * 100)}%`}
                 oninput={(event) => setVolume(event.currentTarget.valueAsNumber)} />
             {/if}
+            {@render optionsButton()}
         </div>
     </div>
     {#if playRejected}<div class="status" role="status">{voice ? 'Voice message could not play. Try again.' : 'Audio could not play. Try again.'}</div>{/if}
@@ -172,6 +217,7 @@
     }
 
     button:hover { background: var(--hover, #383a40); }
+    button.audio-options[aria-expanded="true"] { background: var(--hover, #383a40); }
     button.play { width: 34px; background: var(--hover, #383a40); }
     .speed { min-width: 39px; padding: 0 3px; font-size: 12px; font-weight: 600; }
 
@@ -189,10 +235,11 @@
         accent-color: #9aa6ff;
     }
 
-    .audioplayer:not(.voice) { flex-wrap: wrap; }
+    .audioplayer { flex-wrap: wrap; }
     .audioplayer:not(.voice) .position { min-width: min(85px, 40%); }
     .volume-controls { display: flex; align-items: center; gap: 6px; flex: none; }
     .voice.audioplayer { gap: 4px; }
+    .voice .position { min-width: min(60px, 45%); }
     .voice button.play { border-radius: 50%; color: var(--text); }
     .voice.status { padding: 7px 9px; }
     .seek { display: grid; min-width: 0; align-items: center; }
