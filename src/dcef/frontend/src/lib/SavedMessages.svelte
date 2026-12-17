@@ -9,7 +9,7 @@
     import Menu from './components/menu/Menu.svelte'
     import { messageLinkMenuItems } from './linkActions'
     import Message from './message/Message.svelte'
-    import { onMessageRightClick } from './message/messageRightClick'
+    import { messageCopyText, onMessageRightClick } from './message/messageRightClick'
 
     const pageSize = archiveMessageBatchSize
     let dialog = $state<HTMLDialogElement>()
@@ -22,20 +22,31 @@
     let loading = $state(false)
     let failed = $state(false)
     let previewRequest: AbortController | undefined
+    const words = $derived(query.trim().toLowerCase().replace(/^#/, '').split(/\s+/).filter(Boolean))
+    const searching = $derived(words.length > 0)
     const matches = $derived.by(() => {
-        const term = query.trim().toLowerCase().replace(/^#/, '')
-        return archive.bookmarks.filter(mark => `${mark.name} ${mark.author}`.toLowerCase().includes(term))
+        if (!searching) return archive.bookmarks
+        return archive.bookmarks.filter(mark => {
+            const message = previews[messageLocationKey(markLocation(mark))]
+            const text = [
+                mark.name, mark.author,
+                message ? messageCopyText(message) : '',
+                message?.forwardedMessage?.content,
+            ].filter(Boolean).join(' ').toLowerCase()
+            return words.every(word => text.includes(word))
+        })
     })
     const lastPage = $derived(Math.max(0, Math.ceil(matches.length / pageSize) - 1))
     const page = $derived(Math.min(requestedPage, lastPage))
     const visible = $derived(matches.slice(page * pageSize, (page + 1) * pageSize))
+    const previewTargets = $derived(searching ? archive.bookmarks : visible)
 
     function markLocation(mark: Bookmark): MessageLocation {
         return {guildId: mark.guild, channelId: mark.channel, _id: mark.id}
     }
 
     $effect(() => {
-        requestPreviews(visible)
+        requestPreviews(previewTargets)
         return () => previewRequest?.abort()
     })
 
@@ -52,12 +63,15 @@
         failed = false
         if (!targets.length) return
         try {
-            const messages = await fetchArchiveMessagePreviews(targets, signal)
-            if (signal.aborted) return
-            const found = new Map(messages.map(message => [messageLocationKey(message), message]))
-            for (const target of targets) {
-                const key = messageLocationKey(target)
-                previews[key] = found.get(key) ?? null
+            for (let start = 0; start < targets.length && !signal.aborted; start += pageSize) {
+                const batch = targets.slice(start, start + pageSize)
+                const messages = await fetchArchiveMessagePreviews(batch, signal)
+                if (signal.aborted) return
+                const found = new Map(messages.map(message => [messageLocationKey(message), message]))
+                for (const target of batch) {
+                    const key = messageLocationKey(target)
+                    previews[key] = found.get(key) ?? null
+                }
             }
         } catch {
             if (!signal.aborted) failed = true
@@ -114,7 +128,7 @@
             <button type="button" aria-label="Close saved messages" onclick={() => dismiss()}><ArchiveIcon name="close" /></button>
         </header>
         {#if archive.bookmarks.length}
-            <input type="search" placeholder="Filter by author or channel" aria-label="Filter saved messages"
+            <input type="search" placeholder="Search messages, authors, or channels" aria-label="Filter saved messages"
                 bind:this={searchInput} bind:value={query} oninput={() => selectPage(0)} />
             <div class="list" bind:this={list} aria-busy={loading}>
                 {#each visible as mark (mark.id)}
@@ -141,13 +155,13 @@
                         {/if}
                     </article>
                 {:else}
-                    <p class="state">No matching saved messages.</p>
+                    {#if !loading && !failed}<p class="state">No matching saved messages.</p>{/if}
                 {/each}
             </div>
             {#if loading}
-                <p class="state" role="status">Loading saved messages…</p>
+                <p class="state" role="status">{searching ? 'Searching saved messages…' : 'Loading saved messages…'}</p>
             {:else if failed}
-                <button type="button" class="retry" onclick={() => requestPreviews(visible)}>Could not load previews. Retry</button>
+                <button type="button" class="retry" onclick={() => requestPreviews(previewTargets)}>Could not load previews. Retry</button>
             {/if}
             {#if lastPage > 0}
                 <nav aria-label="Saved message pages">
