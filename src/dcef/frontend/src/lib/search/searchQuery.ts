@@ -64,6 +64,15 @@ export function removeSearchFilter(text: string, filter: SearchFilter) {
     return (text.slice(0, filter.start).trimEnd() + ' ' + text.slice(filter.end).trimStart()).trim()
 }
 
+const locationFilters = new Set(['in', 'in_id', 'category', 'category_id'])
+
+export function conversationSearchTerms(text: string) {
+    return searchTokens(text)
+        .filter(token => !locationFilters.has(splitFilter(token.raw)?.key ?? ''))
+        .map(token => token.raw)
+        .join(' ')
+}
+
 export function searchHighlightPattern(text: string, filterKeys: ReadonlySet<string>) {
     const terms = searchTokens(text).flatMap(({raw}) => {
         const filter = splitFilter(raw)

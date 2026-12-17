@@ -13,6 +13,7 @@
     import ChannelIcon from "./menuchannels/ChannelIcon.svelte";
     import SearchInput from "./search/SearchInput.svelte";
     import { getSearchState } from "./search/searchState.svelte";
+    import { focusConversationSearch } from './search/focusConversationSearch'
     import MessageMarkdown from "./message/MessageMarkdown.svelte";
 
     const guildState = getGuildState()
@@ -32,9 +33,7 @@
 
     async function showSearch(event: MouseEvent) {
         event.stopPropagation()
-        searchState.showSearch()
-        await tick()
-        document.querySelector<HTMLInputElement>('.searchinput-wrapper input')?.focus()
+        await focusConversationSearch(guildState.channelId)
     }
 
     async function hideSearch() {

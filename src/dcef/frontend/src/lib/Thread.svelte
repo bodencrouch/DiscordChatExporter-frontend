@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { tick } from 'svelte'
     import ForumPostTags from './ForumPostTags.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import ChannelListToggle from './ChannelListToggle.svelte'
@@ -21,11 +20,10 @@
     import ChannelIcon from "./menuchannels/ChannelIcon.svelte";
     import ChannelStart from "./message/ChannelStart.svelte";
     import Message from "./message/Message.svelte";
-    import { getSearchState } from './search/searchState.svelte'
+    import { focusConversationSearch } from './search/focusConversationSearch'
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
-    const search = getSearchState()
     let pinButton = $state<HTMLButtonElement>()
     function closePins() {
         layoutState.hideThreadPinned()
@@ -35,17 +33,6 @@
     let apiGuildId = $derived(guildState.guildId ? guildState.guildId : "000000000000000000000000")
     let apiThreadId = $derived(guildState.threadId)
     const following = $derived(!!apiThreadId && archive.followedThreads.includes(apiThreadId))
-
-    async function searchThread() {
-        if (!apiThreadId) return
-        layoutState.hideThreadPinned()
-        layoutState.hideSidePanel()
-        search.clearSearch(false)
-        search.setSearchPrompt('in_id:' + BigInt(apiThreadId) + ' ')
-        search.showSearch()
-        await tick()
-        document.querySelector<HTMLInputElement>('.searchbar input')?.focus()
-    }
 
     export async function fetchMessagesWrapper(direction: "before" | "after" | "around" | "first" | "last", messageId: string | null, limit: number, signal: AbortSignal) {
         return fetchMessages(apiGuildId, apiThreadId, direction, messageId, limit, { signal })
@@ -113,8 +100,9 @@
             {/if}
         </div>
         <InboxButton />
-        {#if layoutState.mobile && guildState.thread}
-            <button type="button" class="thread-search" aria-label="Search thread" onclick={searchThread}>
+        {#if guildState.thread}
+            <button type="button" class="thread-search" aria-label="Search thread" title="Search thread"
+                onclick={() => focusConversationSearch(apiThreadId)}>
                 <Icon name="other/magnifying-glass" width={20} />
             </button>
         {/if}

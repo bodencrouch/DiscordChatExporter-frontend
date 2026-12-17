@@ -13,6 +13,7 @@
     import { getImagegalleryState } from './lib/imagegallery/imagegalleryState.svelte'
     import { getViewUserState } from './lib/viewuser/viewUserState.svelte'
     import { getSearchState } from './lib/search/searchState.svelte'
+    import { focusConversationSearch } from './lib/search/focusConversationSearch'
     import { copyTextToClipboard } from './js/helpers'
     import { contextMenu } from './js/stores/menuStore'
     import ReactionPicker from './lib/message/ReactionPicker.svelte'
@@ -197,14 +198,9 @@
         } else if (mod && key === 'k') {
             event.preventDefault()
             archive.panel = 'switch'
-        } else if (mod && key === 'f' && !event.shiftKey) {
+        } else if (mod && key === 'f' && !event.shiftKey && !event.altKey) {
             event.preventDefault()
-            layoutState.hideSidePanel()
-            if (layoutState.mobile) search.showSearch()
-            await tick()
-            const input = document.querySelector<HTMLInputElement>('.searchinput-wrapper input')
-            input?.focus()
-            input?.select()
+            await focusConversationSearch(guildState.threadId ?? guildState.channelId)
         } else if (mod && key === ',') {
             event.preventDefault()
             layoutState.showSettings()
