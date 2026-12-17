@@ -103,11 +103,41 @@
         dialog.close()
     }
 
-    function closeFromSearch(event: KeyboardEvent) {
-        if (event.key !== 'Escape' || event.isComposing) return
+    function navigateEmoji(event: KeyboardEvent) {
+        if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+        const focused = event.target
+        const choices = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button.choice'))
+        let destination: HTMLElement | undefined
+        if (focused === searchInput) {
+            if (event.key === 'Escape') {
+                event.preventDefault()
+                event.stopPropagation()
+                dialog.close()
+                return
+            }
+            if (event.key === 'ArrowDown') destination = choices[0]
+        } else if (focused instanceof HTMLButtonElement && focused.classList.contains('choice')) {
+            const position = choices.indexOf(focused)
+            const row = focused.offsetTop
+            if (event.key === 'Home') destination = choices[0]
+            if (event.key === 'End') destination = choices.at(-1)
+            if (event.key === 'ArrowLeft' && choices[position - 1]?.offsetTop === row) destination = choices[position - 1]
+            if (event.key === 'ArrowRight' && choices[position + 1]?.offsetTop === row) destination = choices[position + 1]
+            if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                const previous = event.key === 'ArrowUp'
+                const nextRow = previous ? choices.slice(0, position).reverse().find(choice => choice.offsetTop < row)
+                    : choices.slice(position + 1).find(choice => choice.offsetTop > row)
+                if (nextRow) {
+                    const column = focused.offsetLeft
+                    destination = choices.filter(choice => choice.offsetTop === nextRow.offsetTop)
+                        .reduce((nearest, choice) =>
+                            Math.abs(choice.offsetLeft - column) < Math.abs(nearest.offsetLeft - column) ? choice : nearest, nextRow)
+                } else if (previous) destination = searchInput
+            }
+        }
+        if (!destination) return
         event.preventDefault()
-        event.stopPropagation()
-        dialog.close()
+        destination.focus()
     }
 </script>
 
@@ -122,13 +152,13 @@
     </div>
 {/snippet}
 
-<dialog bind:this={dialog} aria-label="Add Reaction" data-reaction-picker onclose={onClose}>
+<dialog bind:this={dialog} aria-label="Add Reaction" data-reaction-picker onclose={onClose} onkeydown={navigateEmoji}>
     <header>
         <h2>Add Reaction</h2>
         <button type="button" aria-label="Close emoji picker" onclick={() => dialog.close()}><ArchiveIcon name="close" size={18} /></button>
     </header>
     <input type="search" aria-label="Search emoji" placeholder="Search emoji" maxlength="80" bind:this={searchInput} bind:value={filter}
-        oninput={() => limit = 64} onkeydown={closeFromSearch} />
+        oninput={() => limit = 64} />
     <div class="results">
         {#if quick.length}
             {@render emojiGrid(quick)}
