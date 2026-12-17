@@ -31,6 +31,67 @@
     const profile = getViewUserState()
     const search = getSearchState()
 
+    async function closeMobileDrawer() {
+        layoutState.hideSidePanel()
+        await tick()
+        document.getElementById('archive-channel-list-toggle')?.focus({preventScroll: true})
+    }
+
+    function attachDrawerSwipe(element: HTMLElement) {
+        if (!layoutState.mobile) return
+        const controller = new AbortController()
+        const {signal} = controller
+        let swipe: {id: number; x: number; y: number; opening: boolean; horizontal: boolean} | undefined
+
+        function available() {
+            return layoutState.mobile && !layoutState.settingsshown && !layoutState.mobileSearchOpen &&
+                !$contextMenu && !document.querySelector('dialog[open]')
+        }
+
+        element.addEventListener('touchstart', event => {
+            swipe = undefined
+            const touch = event.touches.item(0)
+            const target = event.target
+            if (!touch || event.touches.length !== 1 || !available() || !(target instanceof Element) ||
+                target.closest('input, textarea, select, [contenteditable], pre, audio, video') ||
+                window.getSelection()?.isCollapsed === false) return
+            const opening = !layoutState.mobilesidepanelshown
+            if (opening && touch.clientX > 32) return
+            swipe = {id: touch.identifier, x: touch.clientX, y: touch.clientY, opening, horizontal: false}
+        }, {passive: true, signal})
+
+        element.addEventListener('touchmove', event => {
+            const touch = event.touches.item(0)
+            if (!swipe || !touch || touch.identifier !== swipe.id || event.touches.length !== 1) return
+            const dx = (touch.clientX - swipe.x) * (swipe.opening ? 1 : -1)
+            const dy = Math.abs(touch.clientY - swipe.y)
+            if (!swipe.horizontal && Math.max(Math.abs(dx), dy) < 10) return
+            if (!available() || !event.cancelable || (!swipe.horizontal && dx <= dy * 1.4)) {
+                swipe = undefined
+                return
+            }
+            swipe.horizontal = true
+            event.preventDefault()
+        }, {passive: false, signal})
+
+        element.addEventListener('touchend', event => {
+            const gesture = swipe
+            swipe = undefined
+            const touch = event.changedTouches.item(0)
+            if (!gesture?.horizontal || !touch || touch.identifier !== gesture.id || !available() ||
+                gesture.opening === layoutState.mobilesidepanelshown) return
+            const dx = (touch.clientX - gesture.x) * (gesture.opening ? 1 : -1)
+            if (dx < 64 || dx < Math.abs(touch.clientY - gesture.y) * 1.4) return
+            if (gesture.opening) layoutState.showSidePanel()
+            else if (document.activeElement?.closest('#archive-server-list, #archive-channel-list')) {
+                void closeMobileDrawer()
+            } else layoutState.hideSidePanel()
+        }, {passive: true, signal})
+
+        element.addEventListener('touchcancel', () => { swipe = undefined }, {passive: true, signal})
+        return () => controller.abort()
+    }
+
     function outsidePins(event: PointerEvent) {
         if (gallery.isGalleryShown || document.querySelector('dialog[open]') || !(event.target instanceof Element) || event.target.closest('[role=menu]')) return
         if (!event.target.closest('.channel-pins')) layoutState.hideChannelPinned()
@@ -177,9 +238,7 @@
             const conversation = guildState.threadId ?? guildState.channelId
             if (layoutState.mobile && layoutState.mobilesidepanelshown) {
                 event.preventDefault()
-                layoutState.hideSidePanel()
-                await tick()
-                document.getElementById('archive-channel-list-toggle')?.focus({preventScroll: true})
+                await closeMobileDrawer()
             } else if (layoutState.threadpinnedshown) layoutState.hideThreadPinned()
             else if (layoutState.channelpinnedshown) layoutState.hideChannelPinned()
             else if (archive.members && !layoutState.threadshown && !layoutState.searchshown) closeAuthors()
@@ -284,6 +343,7 @@
 
 <div style="width: 100%;height: 100%;">
   <main
+    {@attach attachDrawerSwipe}
     inert={layoutState.settingsshown}
     class:mobile={layoutState.mobile} class:desktop={!layoutState.mobile}
     class:searchshown={layoutState.searchshown} class:searchhidden={!layoutState.searchshown}
