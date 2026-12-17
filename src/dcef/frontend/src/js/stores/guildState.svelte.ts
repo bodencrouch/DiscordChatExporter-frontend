@@ -5,6 +5,7 @@ import { fetchCategoriesChannelsThreads, fetchGuilds } from "./api";
 import { orderedServers, orderedSidebar } from "./sidebarOrder.svelte";
 import { serverRail } from "./serverFolders.svelte";
 import { getLayoutState } from "./layoutState.svelte";
+import { recordConversationVisit } from "./recentConversations";
 
 let guilds = $state(await fetchGuilds());
 const sidebarServers = $derived(orderedServers(guilds));
@@ -26,6 +27,11 @@ let threadId: string | null  = $state(null);
 let thread = $derived(categories.flatMap(c => c.channels).flatMap(c => c.threads).find(t => t._id === threadId) || null);
 let threadMessageId: string | null  = $state(null);
 let threadMessageRevision = $state(0)
+
+function rememberCurrentConversation() {
+	const destination = thread ?? channel
+	if (destination) recordConversationVisit(guildId, destination._id)
+}
 
 // fast lookups:
 // key is channelId, value is channel object
@@ -144,6 +150,7 @@ export function getGuildState() {
 		}
 		const getParams = stateToParams(state)
 		window.history.pushState(state, `${state.guildId} ${state.channelId}`, `?${getParams}`)
+		rememberCurrentConversation()
 		console.log("router - pushed", state);
 	}
 
@@ -369,6 +376,7 @@ async function restoreGuildState(state) {
 		layoutState.showSidePanel()
 	}
 
+	rememberCurrentConversation()
 	console.log("router - restored", state);
 }
 

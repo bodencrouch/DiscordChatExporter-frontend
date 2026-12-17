@@ -6,12 +6,14 @@
     import { fetchConversations } from '../js/stores/api'
     import { archiveDestinationFromHref, openArchiveDestination, type ArchiveDestination } from '../js/stores/archiveNavigation'
     import { getGuildState } from '../js/stores/guildState.svelte'
+    import { conversationKey, readRecentConversations } from '../js/stores/recentConversations'
     import { contextMenu, copyItem, showMenu } from '../js/stores/menuStore'
     import { messageLinkMenuItems, openInNewTabItem } from './linkActions'
     import Menu from './components/menu/Menu.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
 
     const guild = getGuildState()
+    const recent = readRecentConversations()
     const listId = $props.id()
     const home = '000000000000000000000000'
     const scopes = {
@@ -37,7 +39,7 @@
     })
 
     function key(item: ConversationDestination) {
-        return `${item.guild ?? ''}:${item.channel ?? ''}`
+        return conversationKey(item.guild, item.channel)
     }
 
     let currentDestinations = $derived.by(() => {
@@ -72,6 +74,7 @@
         const words = needle.split(/\s+/).filter(Boolean)
         const items = new Map(currentDestinations.map(item => [key(item), item]))
         for (const item of directory ?? []) items.set(key(item), item)
+        const current = conversationKey(guild.guildId, guild.threadId ?? guild.channelId ?? undefined)
 
         return Array.from(items.values()).flatMap(item => {
             if (scope && !scope.includes(item.kind)) return []
@@ -86,8 +89,10 @@
                 else if (name.startsWith(needle)) score += 30
                 else if (words.every(word => name.includes(word))) score += 15
             }
-            return [{ item, score }]
-        }).sort((a, b) => b.score - a.score)
+            const recentIndex = !needle && key(item) !== current ? recent.indexOf(key(item)) : -1
+            const recency = recentIndex < 0 ? 0 : recent.length - recentIndex
+            return [{ item, score, recency }]
+        }).sort((a, b) => b.recency - a.recency || b.score - a.score)
     })
     let rows = $derived(ranked.slice(0, resultLimit).map(match => match.item))
     let activeIndex = $derived(rows.findIndex(item => selectedKey === key(item)))
