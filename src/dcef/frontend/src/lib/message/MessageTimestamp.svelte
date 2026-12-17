@@ -1,7 +1,8 @@
 <script lang="ts">
     import { jumpToMessage } from "./messageRightClick";
     import { archiveLink } from "../../js/helpers";
-    import { renderTime, renderTimestamp } from "../../js/time";
+    import { formatMessageTime, messageCalendarDate } from "../../js/time";
+    import { dateFormat, locale, timeFormat } from "../../js/stores/settingsStore.svelte";
 
     export let guildId: string | null;
     export let timestamp: string;
@@ -11,17 +12,18 @@
     export let gutter = false;
 
     $: shortTime = compact || gutter;
+    $: formatted = formatMessageTime(timestamp, $dateFormat, $timeFormat, $locale, $messageCalendarDate);
 
 </script>
 
 <a class="timestamp" class:compact class:gutter href={archiveLink(guildId, channelOrThreadId, messageId)}
-    aria-label={gutter ? renderTimestamp(timestamp) : undefined}
-    title={shortTime ? renderTimestamp(timestamp) : undefined} on:click={(event) => {
+    aria-label={gutter ? formatted.absolute : undefined}
+    title={formatted.absolute} on:click={(event) => {
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     event.preventDefault();
     void jumpToMessage({guildId, channelId: channelOrThreadId, _id: messageId});
 }}>
-    <time datetime={timestamp}>{shortTime ? renderTime(timestamp) : renderTimestamp(timestamp)}</time>
+    <time datetime={timestamp}>{shortTime ? formatted.clock : formatted.label}</time>
 </a>
 
 <style>

@@ -1,5 +1,5 @@
 import moment from 'moment/min/moment-with-locales';
-import { get } from 'svelte/store';
+import { get, readable } from 'svelte/store';
 import {dateFormat, locale, timeFormat } from './stores/settingsStore.svelte';
 
 export const browserLocales = [...new Set(['en', ...navigator.languages.map(lang => lang.split('-')[0])])]
@@ -55,6 +55,34 @@ export function renderTime(date) {
 
 export function renderTimestamp(date) {
     return renderDate(date) + ' ' + renderTime(date);
+}
+
+export const messageCalendarDate = readable(new Date(), set => {
+    let timer: ReturnType<typeof setTimeout>
+    function refresh() {
+        clearTimeout(timer)
+        const now = new Date()
+        set(now)
+        const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+        timer = setTimeout(refresh, midnight.getTime() - now.getTime())
+    }
+    refresh()
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+        clearTimeout(timer)
+        document.removeEventListener('visibilitychange', refresh)
+    }
+})
+
+export function formatMessageTime(timestamp: string, datePattern: string, timePattern: string, language: string, now: Date) {
+    const date = moment(timestamp).locale(language)
+    const reference = moment(now).locale(language)
+    const absolute = date.format(datePattern + ' ' + timePattern)
+    const clock = date.format(timePattern)
+    const day = date.isSame(reference, 'day') ? 'sameDay'
+        : date.isSame(reference.clone().subtract(1, 'day'), 'day') ? 'lastDay' : undefined
+    const label = day ? date.format(date.localeData().calendar(day, date, reference).replace(/\bLT\b/g, timePattern)) : absolute
+    return { absolute, clock, label }
 }
 
 
