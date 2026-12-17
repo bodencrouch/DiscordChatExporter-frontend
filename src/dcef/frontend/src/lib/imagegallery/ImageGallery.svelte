@@ -39,6 +39,11 @@
         (fullSize || previewWidth > viewportWidth || previewHeight > viewportHeight));
     let zoomed = $derived(canZoom && fullSize);
     let copyStatus = $state('');
+    let olderRequest: AbortController | undefined;
+    let loadingOlder = $state(false);
+    let olderFailed = $state(false);
+    let olderStatus = $state('');
+    const hasOlder = $derived(gallery.pagination?.hasOlder() ?? false);
     let swipe: { x: number; y: number; pointerId: number } | null = null;
     let startedOnBackdrop = false;
 
@@ -61,6 +66,11 @@
 
     function onClose() {
         if ($contextMenu?.trigger?.closest('dialog') === dialog) contextMenu.set(null);
+        olderRequest?.abort();
+        olderRequest = undefined;
+        loadingOlder = false;
+        olderFailed = false;
+        olderStatus = '';
         copyStatus = '';
         failedUrl = '';
         retryingUrl = '';
@@ -75,6 +85,7 @@
         if (index === gallery.shownAssetIndex) return;
         if (document.activeElement?.closest('.imgbox, footer')) closeButton?.focus({ preventScroll: true });
         copyStatus = '';
+        olderStatus = '';
         retryingUrl = '';
         fullSize = false;
         gallery.selectAsset(index);
@@ -87,9 +98,44 @@
 
     function navigate(direction: number, thumbnail?: HTMLButtonElement) {
         const count = gallery.assetsCount;
-        if (count < 2) return;
         const index = thumbnail ? Number(thumbnail.dataset.thumbnailIndex) : gallery.shownAssetIndex;
+        if (direction > 0 && index === count - 1 && (hasOlder || loadingOlder)) {
+            void loadOlder(!!thumbnail);
+            return;
+        }
+        if (count < 2 || (direction < 0 && index === 0 && hasOlder)) return;
         select((index + direction + count) % count, !!thumbnail);
+    }
+
+    async function loadOlder(focusThumbnail = false) {
+        const pagination = gallery.pagination;
+        if (!pagination || !hasOlder || loadingOlder) return;
+        const request = new AbortController();
+        olderRequest = request;
+        loadingOlder = true;
+        olderFailed = false;
+        olderStatus = '';
+        const index = gallery.shownAssetIndex;
+        const count = gallery.assetsCount;
+        const trigger = document.activeElement;
+        try {
+            const entries = await pagination.loadOlder(request.signal);
+            if (request.signal.aborted || !gallery.isGalleryShown || gallery.pagination !== pagination) return;
+            if (entries.length) {
+                gallery.appendEntries(entries);
+                if (gallery.shownAssetIndex === index) select(count, focusThumbnail && document.activeElement === trigger);
+            } else if (!hasOlder) olderStatus = 'No older images';
+        } catch {
+            if (!request.signal.aborted) olderFailed = true;
+        } finally {
+            if (olderRequest === request) {
+                olderRequest = undefined;
+                loadingOlder = false;
+                await tick();
+                if (trigger instanceof HTMLElement && !trigger.isConnected && document.activeElement === document.body &&
+                    gallery.isGalleryShown && gallery.pagination === pagination) closeButton?.focus({preventScroll: true});
+            }
+        }
     }
 
     function handleKeys(event: KeyboardEvent) {
@@ -101,7 +147,7 @@
             return;
         }
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-        if (gallery.assetsCount < 2) return;
+        if (gallery.assetsCount < 2 && !hasOlder) return;
         if (zoomed && event.target instanceof Element && event.target.closest('.imgbox')) return;
         event.preventDefault();
         event.stopPropagation();
@@ -220,7 +266,8 @@
 
             <div class="stage">
                 {#if gallery.assetsCount > 1}
-                    <button type="button" class="navigation previous" aria-label="Previous image" onclick={() => navigate(-1)}>‹</button>
+                    <button type="button" class="navigation previous" aria-label="Previous image"
+                        aria-disabled={hasOlder && gallery.shownAssetIndex === 0} onclick={() => navigate(-1)}>‹</button>
                 {/if}
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex (The full-size image needs a keyboard-scrollable region.) -->
                 <div class="imgbox" class:zoomed data-context role={zoomed ? 'region' : undefined}
@@ -247,8 +294,10 @@
                         </MediaSpoiler>
                     {/key}
                 </div>
-                {#if gallery.assetsCount > 1}
-                    <button type="button" class="navigation next" aria-label="Next image" onclick={() => navigate(1)}>›</button>
+                {#if gallery.assetsCount > 1 || hasOlder || loadingOlder}
+                    <button type="button" class="navigation next" aria-label="Next image"
+                        aria-disabled={loadingOlder && gallery.shownAssetIndex === gallery.assetsCount - 1}
+                        onclick={() => navigate(1)}>›</button>
                 {/if}
             </div>
 
@@ -295,6 +344,12 @@
                     <button type="button" onclick={jumpToSource}>Jump to message</button>
                     <button type="button" data-context aria-haspopup="menu" onclick={showSourceActions} oncontextmenu={showSourceActions}>Message links</button>
                 {/if}
+                {#if hasOlder || loadingOlder || olderFailed}
+                    <button type="button" aria-disabled={loadingOlder} onclick={() => loadOlder()}>
+                        {olderFailed ? 'Retry loading older images' : 'Load older images'}
+                    </button>
+                {/if}
+                <span class="status" role="status">{loadingOlder ? 'Loading older images…' : olderFailed ? 'Could not load older images' : olderStatus}</span>
                 <span class="status" role="status">{copyStatus}</span>
                 {#if !concealed && url && retryingUrl === url}
                     <span class="status" role="status">Retrying image preview…</span>
@@ -456,6 +511,7 @@
     .navigation { min-width: 44px; font-size: 28px; line-height: 1; }
     .missing button { background: var(--hover); }
     .navigation:hover, .missing button:hover, footer a:hover, footer button:hover { background: var(--surface-selected); }
+    button[aria-disabled="true"] { opacity: .5; cursor: default; }
     .status { margin-inline-start: auto; }
     .status:empty { display: none; }
 

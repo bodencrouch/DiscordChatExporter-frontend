@@ -12,6 +12,7 @@
     import { textPreviewMenuItem } from './textAttachmentActions'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Image from './imagegallery/Image.svelte'
+    import type { GalleryEntry, GalleryPagination } from './imagegallery/imagegalleryState.svelte'
     import { contextImage, imageMenuItems } from './imagegallery/imageActions'
     import MediaSpoiler from './message/MediaSpoiler.svelte'
     import MessageVideo from './message/MessageVideo.svelte'
@@ -41,8 +42,7 @@
     let request: AbortController | undefined
     let items = $derived(messages.flatMap(message => sharedItems(message, kind, $hideSpoilers))
         .filter(item => matches(item, term, $hideSpoilers)))
-    let galleryItems = $derived(items.flatMap(item =>
-        item.kind === 'image' && sharedAssetUrl(item.asset) ? [{asset: item.asset, message: item.message}] : []))
+    let galleryItems = $derived(galleryEntries(items))
     let images = $derived(galleryItems.map(item => item.asset))
     let imageSources = $derived(galleryItems.map(item => item.message))
 
@@ -64,17 +64,27 @@
         return [item.label, item.asset.filenameWithoutHash].some(value => value?.toLowerCase().includes(query))
     }
 
-    async function load(cursor?: string, findOlder = false) {
+    function galleryEntries(items: SharedItem[]): GalleryEntry[] {
+        return items.flatMap(item =>
+            item.kind === 'image' && sharedAssetUrl(item.asset) ? [{asset: item.asset, message: item.message}] : [])
+    }
+
+    async function load(cursor?: string, mode: 'page' | 'search' | 'images' = 'page', signal?: AbortSignal) {
+        if (signal?.aborted) return
         request?.abort()
         const controller = new AbortController()
+        const abort = () => controller.abort()
+        signal?.addEventListener('abort', abort, {once: true})
         request = controller
         const selectedKind = kind
         const query = term
+        const hide = $hideSpoilers
+        const loaded: SharedItem[] = []
         loading = true
         failed = false
-        searchingOlder = findOlder
-        retryOlderSearch = findOlder
-        if (findOlder) filterInput?.focus({preventScroll: true})
+        searchingOlder = mode === 'search'
+        retryOlderSearch = searchingOlder
+        if (searchingOlder) filterInput?.focus({preventScroll: true})
         try {
             const seen = new Set(cursor ? messages.map(message => message._id) : [])
             do {
@@ -92,17 +102,32 @@
                 })
                 messages = cursor ? [...messages, ...added] : added
                 older = page.older && (!cursor || page.older < cursor) ? page.older : null
-                if (!findOlder || added.some((message: SharedMessage) => sharedItems(message, selectedKind, $hideSpoilers)
-                    .some(item => matches(item, query, $hideSpoilers)))) break
+                if (mode === 'page') break
+                const visible = added.flatMap((message: SharedMessage) => sharedItems(message, selectedKind, hide))
+                    .filter((item: SharedItem) => matches(item, query, hide))
+                loaded.push(...visible)
+                if (mode === 'images' ? galleryEntries(visible).length : visible.length) break
                 cursor = older ?? undefined
             } while (cursor)
+            return loaded
         } catch {
             if (!controller.signal.aborted) failed = true
         } finally {
-            if (!controller.signal.aborted) {
+            signal?.removeEventListener('abort', abort)
+            if (request === controller) {
                 loading = false
                 searchingOlder = false
             }
+        }
+    }
+
+    const imagePagination: GalleryPagination = {
+        hasOlder: () => older !== null,
+        async loadOlder(signal) {
+            if (!older) return []
+            const items = await load(older, 'images', signal)
+            if (!items && !signal.aborted) throw new Error('Could not load older images')
+            return galleryEntries(items ?? [])
         }
     }
 
@@ -194,7 +219,8 @@
                         {:else}
                             {@const url = sharedAssetUrl(item.asset)}
                             {#if url && item.kind === 'image'}
-                                <Image asset={item.asset} assets={images} sources={imageSources} alt={item.label} class="preview" />
+                                <Image asset={item.asset} assets={images} sources={imageSources}
+                                    pagination={imagePagination} alt={item.label} class="preview" />
                             {:else}
                                 <MediaSpoiler spoiler={isSpoilerAttachment(item.asset)} label="Reveal spoiler attachment">
                                     {#if !url}
@@ -229,7 +255,7 @@
                 {/each}
             </div>
             {#if failed}
-                <button type="button" class="load" onclick={() => load(older || undefined, retryOlderSearch)}>Could not load shared items. Retry</button>
+                <button type="button" class="load" onclick={() => load(older || undefined, retryOlderSearch ? 'search' : 'page')}>Could not load shared items. Retry</button>
             {:else if loading}
                 <p class="state" role="status">{searchingOlder ? 'Searching older items…' : 'Loading shared items…'}</p>
             {:else}
@@ -238,7 +264,7 @@
                         ? older ? 'No matches in loaded items.' : 'No matching shared items.'
                         : older ? 'No visible items on this page.' : 'No shared items found.'}</p>
                 {/if}
-                {#if older}<button type="button" class="load" onclick={() => load(older!, !!term)}>{term ? 'Search older items' : 'Load older items'}</button>{/if}
+                {#if older}<button type="button" class="load" onclick={() => load(older!, term ? 'search' : 'page')}>{term ? 'Search older items' : 'Load older items'}</button>{/if}
             {/if}
         </div>
     </section>

@@ -2,6 +2,11 @@ import type { Asset } from "../../js/interfaces";
 import type { MessageLocation } from '../../js/helpers'
 
 export const imageMessageContext = Symbol('image message location')
+export type GalleryEntry = {asset: Asset; message: MessageLocation}
+export type GalleryPagination = {
+    hasOlder: () => boolean;
+    loadOlder: (signal: AbortSignal) => Promise<GalleryEntry[]>;
+}
 
 let isGalleryShown = $state(false);
 let assets: Asset[] = $state([]);
@@ -10,14 +15,17 @@ let shownAssetIndex = $state(0);
 let shownAsset = $derived(assets[shownAssetIndex] ?? null);
 let revealedIndexes: number[] = $state([]);
 let opener: HTMLElement | null = null;
+let pagination = $state<GalleryPagination>();
 
-function showMultipleAssets(newAssets: Asset[], assetToShow: Asset, trigger?: HTMLElement, locations?: MessageLocation | MessageLocation[]) {
+function showMultipleAssets(newAssets: Asset[], assetToShow: Asset, trigger?: HTMLElement,
+    locations?: MessageLocation | MessageLocation[], pages?: GalleryPagination) {
     if (!assetToShow) return;
     const index = newAssets.indexOf(assetToShow);
     const match = index >= 0 ? index : newAssets.findIndex(asset => asset._id === assetToShow._id);
 
     assets = match >= 0 ? newAssets : [assetToShow];
     sources = match < 0 && Array.isArray(locations) ? undefined : locations;
+    pagination = Array.isArray(sources) ? pages : undefined;
     shownAssetIndex = Math.max(0, match);
     revealedIndexes = trigger ? [shownAssetIndex] : [];
     if (!isGalleryShown) {
@@ -38,11 +46,18 @@ function assetSource(index: number) {
     return Array.isArray(sources) ? sources[index] : sources;
 }
 
+function appendEntries(entries: GalleryEntry[]) {
+    if (!Array.isArray(sources)) return;
+    assets = [...assets, ...entries.map(entry => entry.asset)];
+    sources = [...sources, ...entries.map(entry => entry.message)];
+}
+
 function closeGallery() {
     isGalleryShown = false;
     if (opener?.isConnected) opener.focus({ preventScroll: true });
     opener = null;
     sources = undefined;
+    pagination = undefined;
 }
 
 export function getImagegalleryState() {
@@ -53,6 +68,7 @@ export function getImagegalleryState() {
         get shownAssetIndex() { return shownAssetIndex; },
         get assets() { return assets; },
         get assetsCount() { return assets.length; },
+        get pagination() { return pagination; },
         get isRevealed() { return revealedIndexes.includes(shownAssetIndex); },
         isAssetRevealed(index: number) { return revealedIndexes.includes(index); },
         revealAsset() {
@@ -63,5 +79,6 @@ export function getImagegalleryState() {
         closeGallery,
         selectAsset,
         assetSource,
+        appendEntries,
     };
 }

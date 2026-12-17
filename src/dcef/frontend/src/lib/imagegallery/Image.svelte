@@ -4,10 +4,11 @@
     import { checkUrl, isSpoilerAttachment, type MessageLocation } from '../../js/helpers';
     import type { Asset } from '../../js/interfaces';
     import MediaSpoiler from '../message/MediaSpoiler.svelte';
-    import { getImagegalleryState, imageMessageContext } from './imagegalleryState.svelte';
+    import { getImagegalleryState, imageMessageContext, type GalleryPagination } from './imagegalleryState.svelte';
     interface MyProps {
         assets?: Asset[] | null;
         sources?: MessageLocation[];
+        pagination?: GalleryPagination;
         asset: Asset;
 		inline?: boolean;
 		class?: string;
@@ -15,7 +16,7 @@
 		clickable?: boolean;
 		onerror?: (event: Event) => void;
     }
-    let { assets = null, sources, asset, inline = false, class: divclass = "", alt = "", clickable = true, onerror = undefined, ...otherProps}: MyProps = $props();
+    let { assets = null, sources, pagination, asset, inline = false, class: divclass = "", alt = "", clickable = true, onerror = undefined, ...otherProps}: MyProps = $props();
     const messageLocation = getContext<(() => MessageLocation) | undefined>(imageMessageContext)
     const url = $derived(checkUrl(asset, $online))
     const filename = $derived(asset.filenameWithoutHash || alt || 'Archived image')
@@ -28,7 +29,7 @@
             failedUrl = ''
             return
         }
-        if (assets) imagegalleryState.showMultipleAssets(assets, asset, event.currentTarget, sources ?? messageLocation?.())
+        if (assets) imagegalleryState.showMultipleAssets(assets, asset, event.currentTarget, sources ?? messageLocation?.(), pagination)
         else imagegalleryState.showSingleAsset(asset, event.currentTarget, messageLocation?.())
     }
     const imagegalleryState = getImagegalleryState();
