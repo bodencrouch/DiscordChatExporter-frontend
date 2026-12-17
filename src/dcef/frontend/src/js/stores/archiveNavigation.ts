@@ -1,5 +1,5 @@
 import { tick } from 'svelte'
-import { archive, notify } from './archive.svelte'
+import { archive } from './archive.svelte'
 import { getGuildState } from './guildState.svelte'
 import { getLayoutState } from './layoutState.svelte'
 import { getSearchState } from '../../lib/search/searchState.svelte'
@@ -91,18 +91,16 @@ export async function openArchiveDestination(item: ArchiveDestination, preserveD
     }
     const parent = guild.categories.flatMap(category => category.channels).find(channel =>
         channel._id === item.channel || channel.threads.some(thread => thread._id === item.channel))
-    if (!parent) {
-        notify('Channel unavailable in this archive')
-        layout.showSidePanel()
-        return
-    }
-    const thread = parent._id !== item.channel
+    // Keep the requested location in history even when the archive has no matching channel.
+    // The channel view shows the missing-destination state without requesting its messages.
+    const parentId = parent?._id ?? item.channel
+    const thread = parentId !== item.channel
     const cursor = item.id ?? archive.unread[item.channel]?.message ?? null
     layout.hideChannelPinned()
     layout.hideThreadPinned()
     if (!thread) await guild.changeThreadId(null, null)
-    if (!thread || guild.channelId !== parent._id) {
-        await guild.changeChannelId(parent._id, thread ? null : cursor)
+    if (!thread || guild.channelId !== parentId) {
+        await guild.changeChannelId(parentId, thread ? null : cursor)
     }
     if (thread) await guild.changeThreadId(item.channel, cursor)
     layout.hideSidePanel()
