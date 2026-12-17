@@ -1,5 +1,6 @@
 import { notify } from '../js/stores/archive.svelte'
 import type { MenuItem } from '../js/stores/menuStore'
+import { playbackRateItems } from './playbackRates'
 
 export function videoMenuItems(target: Element | null): MenuItem[] {
     const video = target?.closest('[data-archive-video]')?.querySelector('video')
@@ -12,7 +13,8 @@ export function videoMenuItems(target: Element | null): MenuItem[] {
             }
             try { await video.play() } catch { notify('Could not play this video') }
         }},
-        { name: video.muted ? 'Unmute Video' : 'Mute Video', action: () => { video.muted = !video.muted } }
+        { name: video.muted ? 'Unmute Video' : 'Mute Video', action: () => { video.muted = !video.muted } },
+        { name: 'Playback Speed', children: playbackRateItems(video.playbackRate, rate => { video.playbackRate = rate }) }
     ]
     if (document.fullscreenEnabled && video.requestFullscreen) {
         items.push({ name: 'Full Screen', action: async () => {

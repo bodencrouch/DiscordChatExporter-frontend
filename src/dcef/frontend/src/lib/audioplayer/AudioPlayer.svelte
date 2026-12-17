@@ -3,10 +3,11 @@
     import type { VoicePlayback } from '../../js/attachment'
     import Icon from '../icons/Icon.svelte'
     import { getAudioplayerState } from './audioplayerState.svelte'
+    import { showMenu } from '../../js/stores/menuStore'
+    import { playbackRateItems, playbackRates } from '../playbackRates'
 
     let { src, voice }: { src: string; voice?: VoicePlayback } = $props()
     const settings = getAudioplayerState()
-    const speeds = [1, 1.25, 1.5, 2, 0.5, 0.75]
     let audio = $state<HTMLAudioElement>()
     let playButton = $state<HTMLButtonElement>()
     let retryButton = $state<HTMLButtonElement>()
@@ -17,8 +18,7 @@
     let ended = $state(false)
     let failed = $state(false)
     let playRejected = $state(false)
-    let speedIndex = $state(0)
-    let speed = $derived(speeds[speedIndex])
+    let speed = $state(1)
     let volume = $derived(muted ? 0 : settings.volume)
     let canSeek = $derived(Number.isFinite(duration) && duration > 0)
     let displayDuration = $derived(canSeek ? duration : voice?.duration)
@@ -78,6 +78,14 @@
         if (settings.volume === 0) setVolume(1)
         else muted = !muted
     }
+
+    function cycleSpeed() {
+        speed = playbackRates[(playbackRates.indexOf(speed) + 1) % playbackRates.length]
+    }
+
+    function speedMenu(event: MouseEvent) {
+        showMenu(event, playbackRateItems(speed, rate => { speed = rate }))
+    }
 </script>
 
 {#if !src || failed}
@@ -115,8 +123,9 @@
                 <span class="time">{formatTime(currentTime)} / {canSeek ? formatTime(duration) : '–:––'}</span>
             {/if}
         </div>
-        <button type="button" class="speed" title="Change playback speed" aria-label={`Playback speed ${speed}×`}
-            onclick={() => { speedIndex = (speedIndex + 1) % speeds.length }}>
+        <button type="button" class="speed" data-context title="Change playback speed" aria-label={`Playback speed ${speed}×`}
+            aria-description="Activate to cycle speeds, or open the context menu to choose a speed."
+            onclick={cycleSpeed} oncontextmenu={speedMenu}>
             {speed}×
         </button>
         <div class="volume-controls">
