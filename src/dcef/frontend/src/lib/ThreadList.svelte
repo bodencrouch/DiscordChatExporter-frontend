@@ -1,16 +1,5 @@
-<script lang="ts">
-    import { untrack } from 'svelte'
-    import ForumPostTags from './ForumPostTags.svelte'
-    import { conversationMuted, unreadIndicator } from '../js/stores/mutedConversations.svelte'
-    import { archive } from '../js/stores/archive.svelte'
-    import { channelMenu } from './menuchannels/channelMenu'
-    import type { Asset, Channel } from '../js/interfaces'
-    import { checkUrl, isSpoilerAttachment } from '../js/helpers'
-    import { attachmentKind } from '../js/attachment'
-    import { parseMarkdown } from '../js/markdownParser'
-    import { renderDate } from '../js/time'
-    import { getGuildState } from '../js/stores/guildState.svelte'
-    import { getLayoutState } from '../js/stores/layoutState.svelte'
+<script module lang="ts">
+    import type { Asset } from '../js/interfaces'
 
     type Sort = 'activity' | 'newest' | 'messages'
     type PostMessage = {
@@ -25,6 +14,28 @@
         preview?: PostMessage
         match?: PostMessage
     }
+    type ForumView = {
+        filter: string
+        sort: Sort
+        tags: string[]
+        page?: { previews: Preview[]; next: number | null; scrollTop: number }
+    }
+    const forumViews = new Map<string, ForumView>()
+</script>
+
+<script lang="ts">
+    import { onMount, tick, untrack } from 'svelte'
+    import ForumPostTags from './ForumPostTags.svelte'
+    import { conversationMuted, unreadIndicator } from '../js/stores/mutedConversations.svelte'
+    import { openArchiveDestination } from '../js/stores/archiveNavigation'
+    import { channelMenu } from './menuchannels/channelMenu'
+    import type { Channel } from '../js/interfaces'
+    import { checkUrl, isSpoilerAttachment } from '../js/helpers'
+    import { attachmentKind } from '../js/attachment'
+    import { parseMarkdown } from '../js/markdownParser'
+    import { renderDate } from '../js/time'
+    import { getGuildState } from '../js/stores/guildState.svelte'
+
     type Card = { post: Channel; author: string; avatar?: string; content: string; image: string; lastActivity?: string; matchId?: string }
 
     let { parent, posts, forum = false, onOpen }: {
@@ -34,19 +45,26 @@
         onOpen?: (post: Channel, messageId?: string) => void
     } = $props()
     const itemName = $derived(forum ? 'posts' : 'threads')
+    let section = $state<HTMLElement>()
     let searchInput: HTMLInputElement
     let postList: HTMLDivElement
     const guild = getGuildState()
-    const layout = getLayoutState()
-    let filter = $state('')
-    let sort = $state<Sort>(untrack(() => parent.forumSort ?? 'activity'))
+    const viewKey = untrack(() => forum && !onOpen ? parent._id : null)
+    const restoredView = viewKey ? forumViews.get(viewKey) : undefined
+    const restoredTags = untrack(() => restoredView?.tags.filter(id => parent.forumTags?.some(tag => tag.id === id)) ?? [])
+    const restoredPage = restoredTags.length === restoredView?.tags.length ? restoredView?.page : undefined
+    let reusePage = !!restoredPage
+    let scrollTop = restoredPage?.scrollTop ?? 0
+    let loaded = !!restoredPage
+    let filter = $state(restoredView?.filter ?? '')
+    let sort = $state<Sort>(restoredView?.sort ?? untrack(() => parent.forumSort ?? 'activity'))
     let gallery = $state(untrack(() => (localStorage.getItem('dcef.forumLayout') ?? parent.forumLayout) === 'gallery'))
-    let selectedTags = $state<string[]>([])
+    let selectedTags = $state(restoredTags)
     const tags = $derived(forum ? parent.forumTags ?? [] : [])
     const grid = $derived(forum && gallery)
-    let previews = $state<Preview[]>([])
-    let next = $state<number | null>(null)
-    let loading = $state(true)
+    let previews = $state<Preview[]>(restoredPage?.previews ?? [])
+    let next = $state<number | null>(restoredPage?.next ?? null)
+    let loading = $state(!restoredPage)
     let failed = $state(false)
     let request: AbortController | undefined
     const postIndex = $derived(new Map(posts.map(post => [post._id, post])))
@@ -121,6 +139,7 @@
             const seen = new Set(previews.map(post => post._id))
             previews = offset ? [...previews, ...page.posts.filter((post: Preview) => !seen.has(post._id))] : page.posts
             next = typeof page.next === 'number' && page.next > offset ? page.next : null
+            loaded = true
         } catch {
             if (!controller.signal.aborted) failed = true
         } finally {
@@ -132,7 +151,15 @@
         const query = filter.trim()
         const sortBy = sort
         const tagIds = selectedTags
+        if (reusePage) {
+            reusePage = false
+            return () => request?.abort()
+        }
         request?.abort()
+        loaded = false
+        scrollTop = 0
+        const viewport = untrack(() => section)
+        if (viewport) viewport.scrollTop = 0
         previews = []
         loading = true
         failed = false
@@ -144,11 +171,29 @@
         }
     })
 
-    async function openPost(post: Channel, messageId?: string) {
+    onMount(() => {
+        if (restoredPage) void tick().then(() => { if (section) section.scrollTop = scrollTop })
+        return () => {
+            if (!viewKey) return
+            forumViews.delete(viewKey)
+            forumViews.set(viewKey, {
+                filter, sort, tags: $state.snapshot(selectedTags),
+                page: loaded ? { previews: $state.snapshot(previews), next, scrollTop } : undefined
+            })
+            if (forumViews.size > 12) {
+                const oldest = forumViews.keys().next().value
+                if (oldest) forumViews.delete(oldest)
+            }
+        }
+    })
+
+    function rememberScroll(event: Event & {currentTarget: HTMLElement}) {
+        if (event.currentTarget.clientHeight) scrollTop = event.currentTarget.scrollTop
+    }
+
+    function openPost(post: Channel, messageId?: string) {
         if (onOpen) return onOpen(post, messageId)
-        await guild.changeThreadId(post._id, messageId ?? archive.unread[post._id]?.message ?? null)
-        layout.hideSidePanel()
-        await guild.pushState()
+        return openArchiveDestination({guild: post.guildId, channel: post._id, id: messageId})
     }
 
     function navigate(event: KeyboardEvent) {
@@ -168,7 +213,7 @@
     }
 </script>
 
-<section aria-label={forum ? 'Forum posts' : 'Threads'} class:compact={!forum}>
+<section aria-label={forum ? 'Forum posts' : 'Threads'} class:compact={!forum} bind:this={section} onscroll={rememberScroll}>
     <div class="toolbar">
         <input type="search" placeholder="Search {itemName}" aria-label="Search {itemName}" maxlength="120"
             bind:this={searchInput} bind:value={filter} onkeydown={navigate} />
