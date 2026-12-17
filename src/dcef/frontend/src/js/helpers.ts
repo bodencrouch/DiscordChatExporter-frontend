@@ -9,7 +9,9 @@ export function archiveLink(guildId: string | null, channelId?: string, messageI
     return url.href
 }
 
-export function archiveMessageLink(message: Pick<Message, 'guildId' | 'channelId' | '_id'>) {
+export type MessageLocation = Pick<Message, 'channelId' | '_id'> & { guildId: string | null }
+
+export function archiveMessageLink(message: MessageLocation) {
     return archiveLink(message.guildId, message.channelId, message._id)
 }
 
@@ -24,7 +26,7 @@ export function originalDiscordChannelLink(guildId: string | null, channelId: st
     return `https://discord.com/channels/${guild || '@me'}/${channel}`
 }
 
-export function originalDiscordMessageLink(message: Pick<Message, 'guildId' | 'channelId' | '_id'>) {
+export function originalDiscordMessageLink(message: MessageLocation) {
     const channel = originalDiscordChannelLink(message.guildId, message.channelId)
     const id = message._id?.replace(/^0+/, '')
     return channel && id && /^\d+$/.test(id) ? `${channel}/${id}` : null

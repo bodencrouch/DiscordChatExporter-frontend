@@ -1,4 +1,4 @@
-import { archiveMessageLink, checkUrl, originalDiscordMessageLink, referencedArchiveMessage } from '../../js/helpers'
+import { checkUrl, originalDiscordMessageLink, referencedArchiveMessage, type MessageLocation } from '../../js/helpers'
 import { componentText } from '../../js/messageComponents'
 import type { Author, ForwardedMessage, Message, ReactionUser } from '../../js/interfaces'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
@@ -11,7 +11,7 @@ import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
 import { contextImage, imageMenuItems } from '../imagegallery/imageActions'
-import { contextLink, linkMenuItems } from '../linkActions'
+import { contextLink, linkMenuItems, messageLinkMenuItems } from '../linkActions'
 import { messageKind } from './messageEnums'
 
 export async function searchArchive(prompt: string) {
@@ -55,7 +55,7 @@ export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser, c
     showMenu(e, items, trigger)
 }
 
-export async function jumpToMessage(message: Pick<Message, 'channelId' | '_id'> & { guildId: string | null }) {
+export async function jumpToMessage(message: MessageLocation) {
     if (archive.panel === 'saved') archive.panel = ''
     const guild = getGuildState()
     const layout = getLayoutState()
@@ -120,9 +120,7 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     if (timestamp || row?.classList.contains('jumpable') || archive.panel === 'saved') {
         items.push({name: 'Jump to Message', action: () => jumpToMessage(message)})
     }
-    items.push(copyItem('Copy Message Link', archiveMessageLink(message), true))
-    const original = originalDiscordMessageLink(message)
-    if (original) items.push(copyItem('Copy Original Discord Link', original))
+    items.push(...messageLinkMenuItems(message, true))
     const reference = message.reference
     const kind = messageKind(message.type)
     if ((kind === 'Reply' || kind === 'ThreadStarterMessage') && reference?.messageId && reference.channelId &&

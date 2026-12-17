@@ -6,11 +6,12 @@
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
     import { currentUserId, currentUserName1 } from '../js/stores/settingsStore.svelte'
     import { archivedConversation, conversationMuted } from '../js/stores/mutedConversations.svelte'
-    import { contextMenu, copyItem, showMenu } from '../js/stores/menuStore'
-    import { archiveLink, originalDiscordMessageLink } from '../js/helpers'
+    import { contextMenu, showMenu } from '../js/stores/menuStore'
+    import { archiveLink } from '../js/helpers'
     import { renderTimestamp } from '../js/time'
     import type { Guild, Message } from '../js/interfaces'
     import Menu from './components/menu/Menu.svelte'
+    import { messageLinkMenuItems } from './linkActions'
     import MessageMarkdown from './message/MessageMarkdown.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
 
@@ -81,10 +82,7 @@
     }
 
     function messageMenu(event: MouseEvent, server: string | null, channel: string, id: string) {
-        const items = [copyItem('Copy Message Link', archiveLink(server, channel, id))]
-        const original = originalDiscordMessageLink({guildId: server ?? home, channelId: channel, _id: id})
-        if (original) items.push(copyItem('Copy Original Discord Link', original))
-        showMenu(event, items)
+        showMenu(event, messageLinkMenuItems({guildId: server, channelId: channel, _id: id}))
     }
 
     function dismissalKey(profile: string) { return 'dcef.dismissedMentions.v1.' + profile }

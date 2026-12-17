@@ -1,11 +1,12 @@
 <script lang="ts">
     import { onMount, tick, untrack } from 'svelte'
-    import { archiveLink, originalDiscordMessageLink } from '../js/helpers'
+    import { archiveLink } from '../js/helpers'
     import type { Message as ArchivedMessage } from '../js/interfaces'
     import { archive, removeBookmark, takeSavedMessagesOpener, type Bookmark } from '../js/stores/archive.svelte'
-    import { contextMenu, copyItem, showMenu } from '../js/stores/menuStore'
+    import { contextMenu, showMenu } from '../js/stores/menuStore'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Menu from './components/menu/Menu.svelte'
+    import { messageLinkMenuItems } from './linkActions'
     import Message from './message/Message.svelte'
     import { onMessageRightClick } from './message/messageRightClick'
 
@@ -90,10 +91,8 @@
         if (message) return onMessageRightClick(event, message)
         const items = [
             { name: 'Remove Bookmark', icon: 'saved' as const, action: () => removeBookmark(mark.id) },
-            copyItem('Copy Message Link', archiveLink(mark.guild, mark.channel, mark.id), true)
+            ...messageLinkMenuItems({guildId: mark.guild, channelId: mark.channel, _id: mark.id}, true)
         ]
-        const original = originalDiscordMessageLink({ guildId: mark.guild ?? home, channelId: mark.channel, _id: mark.id })
-        if (original) items.push(copyItem('Copy Original Discord Link', original))
         showMenu(event, items)
     }
 

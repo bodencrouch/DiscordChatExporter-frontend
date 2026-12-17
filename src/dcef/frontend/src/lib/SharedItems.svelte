@@ -3,11 +3,11 @@
     import { archive, restoreSharedItemsFocus } from '../js/stores/archive.svelte'
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
     import { hideSpoilers } from '../js/stores/settingsStore.svelte'
-    import { contextMenu, copyItem, showMenu, type MenuItem } from '../js/stores/menuStore'
-    import { archiveMessageLink, humanFileSize, isSpoilerAttachment, originalDiscordMessageLink } from '../js/helpers'
+    import { contextMenu, showMenu, type MenuItem } from '../js/stores/menuStore'
+    import { humanFileSize, isSpoilerAttachment } from '../js/helpers'
     import { attachmentKind, isTextAttachment } from '../js/attachment'
     import { sharedAssetUrl, sharedItems, type SharedKind, type SharedMessage } from './sharedItems'
-    import { contextLink, linkMenuItems } from './linkActions'
+    import { contextLink, linkMenuItems, messageLinkMenuItems } from './linkActions'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Image from './imagegallery/Image.svelte'
     import { contextImage, imageMenuItems } from './imagegallery/imageActions'
@@ -95,9 +95,7 @@
             }))
         }
         items.push({name: 'Jump to Message', action: () => jump(message)})
-        items.push(copyItem('Copy Message Link', archiveMessageLink(message), true))
-        const original = originalDiscordMessageLink(message)
-        if (original) items.push(copyItem('Copy Original Discord Link', original))
+        items.push(...messageLinkMenuItems(message, true))
         showMenu(event, items, target?.closest<HTMLElement>('a[href], button, input') ?? anchor ?? trigger)
     }
 

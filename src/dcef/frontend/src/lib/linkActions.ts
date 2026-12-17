@@ -1,4 +1,4 @@
-import { importedConversationLink, isDiscordUrl } from '../js/helpers'
+import { archiveMessageLink, importedConversationLink, isDiscordUrl, originalDiscordMessageLink, type MessageLocation } from '../js/helpers'
 import { copyItem, type MenuItem } from '../js/stores/menuStore'
 import { archiveDestinationFromHref, openArchiveLink } from '../js/stores/archiveNavigation'
 
@@ -6,6 +6,18 @@ export function contextLink(target: Element | null) {
     return target?.closest<HTMLAnchorElement>('a[href]') ??
         target?.closest('[data-archive-file-card]')?.querySelector<HTMLAnchorElement>('a[data-archive-file][href]') ??
         null
+}
+
+export function messageLinkMenuItems(message: MessageLocation, divider = false): MenuItem[] {
+    const href = archiveMessageLink(message)
+    const items = [copyItem('Copy Message Link', href, divider)]
+    const original = originalDiscordMessageLink(message)
+    if (original) items.push(copyItem('Copy Original Discord Link', original))
+    items.push({
+        name: 'Open Message in New Tab', icon: 'link',
+        action: () => window.open(href, '_blank', 'noopener,noreferrer')
+    })
+    return items
 }
 
 export function linkMenuItems(anchor: HTMLAnchorElement): MenuItem[] {
