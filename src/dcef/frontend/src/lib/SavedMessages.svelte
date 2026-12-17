@@ -1,7 +1,8 @@
 <script lang="ts">
     import { onMount, tick, untrack } from 'svelte'
-    import { archiveLink } from '../js/helpers'
+    import { archiveLink, type MessageLocation } from '../js/helpers'
     import type { Message as ArchivedMessage } from '../js/interfaces'
+    import { archiveMessageBatchSize, fetchArchiveMessagePreviews, messageLocationKey, validMessageLocation } from '../js/stores/api'
     import { archive, removeBookmark, takeSavedMessagesOpener, type Bookmark } from '../js/stores/archive.svelte'
     import { contextMenu, showMenu } from '../js/stores/menuStore'
     import ArchiveIcon from './ArchiveIcon.svelte'
@@ -10,8 +11,7 @@
     import Message from './message/Message.svelte'
     import { onMessageRightClick } from './message/messageRightClick'
 
-    const pageSize = 20
-    const home = '0'.repeat(24)
+    const pageSize = archiveMessageBatchSize
     let dialog = $state<HTMLDialogElement>()
     let searchInput = $state<HTMLInputElement>()
     let list = $state<HTMLDivElement>()
@@ -30,17 +30,9 @@
     const page = $derived(Math.min(requestedPage, lastPage))
     const visible = $derived(matches.slice(page * pageSize, (page + 1) * pageSize))
 
-    function pad(id: string) { return id.padStart(24, '0') }
-
-    function locationKey(guild: string | null, channel: string, message: string) {
-        return `${pad(guild || home)}:${pad(channel)}:${pad(message)}`
+    function markLocation(mark: Bookmark): MessageLocation {
+        return {guildId: mark.guild, channelId: mark.channel, _id: mark.id}
     }
-
-    function valid(mark: Bookmark) {
-        return [mark.guild || home, mark.channel, mark.id].every(value => /^\d{1,24}$/.test(value))
-    }
-
-    function markKey(mark: Bookmark) { return locationKey(mark.guild, mark.channel, mark.id) }
 
     $effect(() => {
         requestPreviews(visible)
@@ -50,31 +42,23 @@
     function requestPreviews(bookmarks: Bookmark[]) {
         previewRequest?.abort()
         previewRequest = new AbortController()
-        const targets = bookmarks.filter(mark => valid(mark) && untrack(() => previews[markKey(mark)] === undefined))
+        const targets = bookmarks.map(markLocation).filter(target =>
+            validMessageLocation(target) && untrack(() => previews[messageLocationKey(target)] === undefined))
         void load(targets, previewRequest.signal)
     }
 
-    async function load(targets: Bookmark[], signal: AbortSignal) {
+    async function load(targets: MessageLocation[], signal: AbortSignal) {
         loading = targets.length > 0
         failed = false
         if (!targets.length) return
         try {
-            const response = await fetch('/api/messages/saved', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ targets: targets.map(mark => ({
-                    guild_id: mark.guild || home, channel_id: mark.channel, message_id: mark.id
-                })) }),
-                signal
-            })
-            if (!response.ok) throw new Error('Could not load saved messages')
-            const { messages } = await response.json() as { messages: ArchivedMessage[] }
-            if (!Array.isArray(messages)) throw new Error('Invalid saved messages response')
+            const messages = await fetchArchiveMessagePreviews(targets, signal)
             if (signal.aborted) return
-            const found = new Map(messages.map(message => [
-                locationKey(message.guildId, message.channelId, message._id), message
-            ]))
-            for (const target of targets) previews[markKey(target)] = found.get(markKey(target)) ?? null
+            const found = new Map(messages.map(message => [messageLocationKey(message), message]))
+            for (const target of targets) {
+                const key = messageLocationKey(target)
+                previews[key] = found.get(key) ?? null
+            }
         } catch {
             if (!signal.aborted) failed = true
         } finally {
@@ -134,7 +118,8 @@
                 bind:this={searchInput} bind:value={query} oninput={() => selectPage(0)} />
             <div class="list" bind:this={list} aria-busy={loading}>
                 {#each visible as mark (mark.id)}
-                    {@const message = previews[markKey(mark)]}
+                    {@const target = markLocation(mark)}
+                    {@const message = previews[messageLocationKey(target)]}
                     <article aria-label="Saved message in {mark.name}">
                         <header class="source">
                             <strong>#{mark.name}</strong>
@@ -150,7 +135,7 @@
                                 <strong>{mark.author}</strong>
                                 <time datetime={mark.time}>{new Date(mark.time).toLocaleString()}</time>
                             </p>
-                            {#if message === null || !valid(mark)}
+                            {#if message === null || !validMessageLocation(target)}
                                 <p class="state">This message is unavailable in this archive.</p>
                             {/if}
                         {/if}

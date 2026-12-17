@@ -1,13 +1,15 @@
 <script lang="ts">
-    import { onMount, tick } from 'svelte'
+    import { onMount, tick, untrack } from 'svelte'
     import { archive, markRead, notify, restoreInboxFocus } from '../js/stores/archive.svelte'
     import { getGuildState, findChannel, findThread } from '../js/stores/guildState.svelte'
     import { getLayoutState } from '../js/stores/layoutState.svelte'
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
+    import { archiveMessageBatchSize, fetchArchiveMessagePreviews, messageLocationKey, validMessageLocation } from '../js/stores/api'
     import { currentUserId, currentUserName1 } from '../js/stores/settingsStore.svelte'
     import { archivedConversation, conversationMuted } from '../js/stores/mutedConversations.svelte'
     import { contextMenu, showMenu } from '../js/stores/menuStore'
-    import { archiveLink } from '../js/helpers'
+    import { archiveLink, type MessageLocation } from '../js/helpers'
+    import { componentText } from '../js/messageComponents'
     import { renderTimestamp } from '../js/time'
     import type { Guild, Message } from '../js/interfaces'
     import Menu from './components/menu/Menu.svelte'
@@ -32,6 +34,10 @@
     let loading = $state(false)
     let failed = $state(false)
     let request: AbortController | undefined
+    let unreadPreviews = $state<Record<string, Message | null>>({})
+    let unreadPreviewLoading = $state(false)
+    let unreadPreviewFailed = $state(false)
+    let previewRequest: AbortController | undefined
 
     const home = '000000000000000000000000'
     const noProfile = $derived(!/^\d{1,24}$/.test($currentUserId) || /^0+$/.test($currentUserId))
@@ -51,6 +57,42 @@
     const hasMutedUnreads = $derived(inboxUnreads.some(row => row.muted))
     const visibleUnreads = $derived(showMuted ? inboxUnreads : inboxUnreads.filter(row => !row.muted))
     const visibleMentions = $derived(mentions.filter(message => !dismissed.includes(message._id)))
+
+    function unreadLocation(row: {guild: string | null; channel: string; message: string}): MessageLocation {
+        return {guildId: row.guild, channelId: row.channel, _id: row.message}
+    }
+
+    async function loadUnreadPreviews(rows: typeof visibleUnreads) {
+        previewRequest?.abort()
+        const {signal} = previewRequest = new AbortController()
+        const targets = rows.map(unreadLocation).filter(target =>
+            validMessageLocation(target) && unreadPreviews[messageLocationKey(target)] === undefined)
+        unreadPreviewFailed = false
+        unreadPreviewLoading = targets.length > 0
+        try {
+            for (let offset = 0; offset < targets.length; offset += archiveMessageBatchSize) {
+                const batch = targets.slice(offset, offset + archiveMessageBatchSize)
+                const messages = await fetchArchiveMessagePreviews(batch, signal)
+                if (signal.aborted) return
+                const found = new Map(messages.map(message => [messageLocationKey(message), message]))
+                for (const target of batch) {
+                    const key = messageLocationKey(target)
+                    unreadPreviews[key] = found.get(key) ?? null
+                }
+            }
+        } catch {
+            if (!signal.aborted) unreadPreviewFailed = true
+        } finally {
+            if (!signal.aborted) unreadPreviewLoading = false
+        }
+    }
+
+    $effect(() => {
+        if (archive.inboxTab !== 'unreads') return
+        const rows = visibleUnreads
+        untrack(() => { void loadUnreadPreviews(rows) })
+        return () => previewRequest?.abort()
+    })
 
     function close() { archive.panel = '' }
 
@@ -190,8 +232,27 @@
         <div class="list" bind:this={list}>
             {#if archive.inboxTab === 'unreads'}
                 {#each visibleUnreads as row (row.channel)}
+                    {@const location = unreadLocation(row)}
+                    {@const preview = unreadPreviews[messageLocationKey(location)]}
                     <article class="unread" class:muted={row.muted}>
                         <div class="source"><strong>{row.name}</strong><span>{row.server}{row.muted ? ' · Muted' : ''}</span></div>
+                        {#if preview}
+                            {@const text = preview.content?.[0]?.content || componentText(preview.components)}
+                            <div class="byline">
+                                <strong>{preview.author?.nickname || preview.author?.name || 'Unknown author'}</strong>
+                                <time datetime={preview.timestamp}>{renderTimestamp(preview.timestamp)}</time>
+                            </div>
+                            <div class="excerpt unread-excerpt">
+                                {#if text.trim()}
+                                    <MessageMarkdown content={text} mentions={preview.mentions ?? []} roles={preview.roles ?? []}
+                                        channels={preview.channels ?? []} emotes={preview.emotes ?? []} plainPreview />
+                                {:else if preview.forwardedMessage}<span>Forwarded message</span>
+                                {:else if preview.attachments?.length}<span>Attachment</span>
+                                {:else if preview.stickers?.length}<span>Sticker</span>{/if}
+                            </div>
+                        {:else if preview === null || !validMessageLocation(location)}
+                            <p class="state">This unread message is unavailable in this archive.</p>
+                        {/if}
                         <div class="actions">
                             <a data-context href={archiveLink(row.guild, row.channel, row.message)}
                                 oncontextmenu={event => messageMenu(event, row.guild, row.channel, row.message)} onclick={event => jump(event, row.guild, row.channel, row.message)}>Jump to unread</a>
@@ -201,6 +262,11 @@
                 {:else}
                     <p class="state">{hasMutedUnreads ? 'No unmuted unread conversations.' : 'No unread conversations.'}</p>
                 {/each}
+                {#if unreadPreviewLoading}
+                    <p class="state" role="status">Loading unread message previews…</p>
+                {:else if unreadPreviewFailed}
+                    <button type="button" class="control" onclick={() => loadUnreadPreviews(visibleUnreads)}>Could not load previews. Retry</button>
+                {/if}
             {:else if noProfile}
                 <p class="state">Choose an archive profile to see its mentions.</p>
                 <button type="button" class="control" onclick={chooseUser}>Choose archive profile</button>
@@ -272,6 +338,7 @@
     .source span, time, .state { color: var(--muted); font-size: 13px; }
     .byline { margin-top: 7px; font-size: 13px; }
     .excerpt { margin: 3px 0; overflow-wrap: anywhere; }
+    .unread-excerpt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
     .actions { margin-top: 6px; flex-wrap: wrap; }
     .actions button, .actions a { padding: 4px 6px; font-size: 13px; color: var(--link); text-decoration: none; }
     .state { margin: 4px 0 9px; }

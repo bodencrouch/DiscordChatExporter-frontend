@@ -1,4 +1,5 @@
 import { buildChannelGroups, directMessagesId } from '../channelGroups'
+import type { MessageLocation } from '../helpers'
 import type { Category, Channel, ConversationDestination, Emoji, Guild, Message } from "../interfaces";
 import type { PinsByChannel } from './pins.svelte'
 import type { SearchReaction } from './localReactions.svelte'
@@ -37,6 +38,31 @@ export async function fetchMessages(guildId: string | null, channelId: string | 
 }
 
 type SearchPage = { messages: Message[], prevPage: string | null, nextPage: string | null }
+
+export const archiveMessageBatchSize = 20
+
+export function messageLocationKey({guildId, channelId, _id}: MessageLocation) {
+    return [guildId || directMessagesId, channelId, _id].map(id => id.padStart(24, '0')).join(':')
+}
+
+export function validMessageLocation({guildId, channelId, _id}: MessageLocation) {
+    return [guildId || directMessagesId, channelId, _id].every(id => /^\d{1,24}$/.test(id))
+}
+
+export async function fetchArchiveMessagePreviews(targets: MessageLocation[], signal: AbortSignal): Promise<Message[]> {
+    const response = await fetch('/api/messages/saved', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({targets: targets.map(target => ({
+            guild_id: target.guildId || directMessagesId, channel_id: target.channelId, message_id: target._id
+        }))}),
+        signal
+    })
+    if (!response.ok) throw new Error(`Could not load archive message previews (${response.status})`)
+    const { messages } = await response.json()
+    if (!Array.isArray(messages)) throw new Error('Invalid archive message previews')
+    return messages
+}
 
 export async function fetchArchivePins(guildId: string | null, channelId: string,
     overrides: Record<string, boolean> | undefined, before: string | undefined, signal: AbortSignal): Promise<SearchPage> {
