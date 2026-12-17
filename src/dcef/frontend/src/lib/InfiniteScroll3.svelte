@@ -45,6 +45,7 @@
     async function initialize() {
         loading = true
         failed = false
+        const initialFocus = document.activeElement
         const remembered = scrollToMessageId ? undefined : readingPositions.get(conversationId)
         const anchor = typeof remembered === 'object' ? remembered : undefined
         const dateCursor = /^date:(\d{1,24})$/.exec(scrollToMessageId ?? '')?.[1]
@@ -74,6 +75,7 @@
                     const top = row.getBoundingClientRect().top - scrollContainer.getBoundingClientRect().top
                     const offset = anchor && anchor.id === id ? anchor.offset : (scrollContainer.clientHeight - row.offsetHeight) / 2
                     scrollContainer.scrollTop += top - offset
+                    if (id === requestedMessage) focusLinkedMessage(row, initialFocus)
                 }
             }
         } catch (error) {
@@ -87,6 +89,18 @@
                 rememberPosition()
             }
         }
+    }
+
+    function focusLinkedMessage(row: HTMLElement, initialFocus: Element | null) {
+        const active = document.activeElement
+        const focusInMessage = initialFocus?.closest('.message[data-id]')
+        const sourceHidden = !initialFocus?.getClientRects().length || initialFocus.closest('[inert]')
+        const focusStillAtStart = active === initialFocus || (active === document.body && sourceHidden)
+        if (!focusStillAtStart || (initialFocus !== document.body && !focusInMessage)) return
+
+        // A restored thread URL can also carry a parent-message cursor.
+        if (row.closest('main.threadshown > .channel, [inert]')) return
+        row.querySelector<HTMLElement>('.message[data-id][data-keyboard-item]')?.focus({preventScroll: true})
     }
 
     function rememberPosition() {

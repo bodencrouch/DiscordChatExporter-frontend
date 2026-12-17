@@ -55,7 +55,7 @@ export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser, c
     showMenu(e, items, trigger)
 }
 
-export async function jumpToMessage(message: Pick<Message, 'guildId' | 'channelId' | '_id'>) {
+export async function jumpToMessage(message: Pick<Message, 'channelId' | '_id'> & { guildId: string | null }) {
     if (archive.panel === 'saved') archive.panel = ''
     const guild = getGuildState()
     const layout = getLayoutState()

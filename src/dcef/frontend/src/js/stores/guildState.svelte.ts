@@ -248,7 +248,7 @@ export function getGuildState() {
 	}
 
 
-	async function comboSetGuildChannelMessage(guildId: string, channelOrThreadId: string, messageId: string) {
+	async function comboSetGuildChannelMessage(guildId: string | null, channelOrThreadId: string, messageId: string) {
         await changeGuildId(guildId)
         if (isChannel(channelOrThreadId)) {
           await changeChannelId(channelOrThreadId, messageId)
