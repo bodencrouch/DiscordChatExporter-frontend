@@ -12,11 +12,13 @@
     let preview = $state<{ text: string; partial: boolean } | null>(null)
     let expanded = $state(false)
     let failed = $state(false)
+    let retryRequest = $state<{ source: string } | null>(null)
+    let filename: HTMLElement
     const lines = $derived(preview?.text.split(/\r\n|\r|\n/) ?? [])
     const shown = $derived(lines.slice(0, expanded ? lineLimit : collapsedLines).join('\n'))
     const partial = $derived(preview?.partial || lines.length > lineLimit)
 
-    async function readPreview(source: string, signal: AbortSignal) {
+    async function readPreview(source: string, signal: AbortSignal, reload: boolean) {
         preview = null
         failed = false
         expanded = false
@@ -26,7 +28,9 @@
         }
 
         try {
-            const response = await fetch(source, { signal, headers: { Range: `bytes=0-${byteLimit - 1}` } })
+            const response = await fetch(source, {
+                signal, cache: reload ? 'reload' : 'default', headers: { Range: `bytes=0-${byteLimit - 1}` }
+            })
             const range = response.headers.get('Content-Range')
             if (response.status === 416 && range === 'bytes */0') {
                 if (!signal.aborted) preview = { text: '', partial: false }
@@ -71,21 +75,29 @@
     $effect(() => {
         const source = url
         const request = new AbortController()
-        void readPreview(source, request.signal)
+        void readPreview(source, request.signal, retryRequest?.source === source)
         return () => request.abort()
     })
+
+    function retryPreview() {
+        filename?.focus({preventScroll: true})
+        retryRequest = {source: url}
+    }
 </script>
 
 <div class="text-card">
     <header>
         <div>
-            <strong>{attachment.filenameWithoutHash}</strong>
+            <strong tabindex="-1" bind:this={filename}>{attachment.filenameWithoutHash}</strong>
             {#if Number.isFinite(attachment.sizeBytes)}<small>{humanFileSize(attachment.sizeBytes, 0)}</small>{/if}
         </div>
         <AttachmentDownload {attachment} />
     </header>
     {#if failed}
-        <p role="status">Text preview unavailable.</p>
+        <div class="preview-error">
+            <p role="status">Text preview unavailable.</p>
+            {#if url}<button type="button" onclick={retryPreview}>Retry text preview</button>{/if}
+        </div>
     {:else if !preview}
         <p role="status">Loading text preview…</p>
     {:else if !shown}
@@ -113,6 +125,9 @@
     strong { overflow-wrap: anywhere; font-size: 14px; }
     small, p { color: var(--muted); font-size: 13px; }
     p { margin: 0; padding: 8px 9px; }
+    .preview-error { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 0 8px 8px; }
+    .preview-error p { padding: 4px 0; }
+    .preview-error button { background: var(--hover); }
     pre {
         margin: 0;
         padding: 9px;
