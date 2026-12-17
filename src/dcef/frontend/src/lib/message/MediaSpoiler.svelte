@@ -31,7 +31,8 @@
 {#if spoiler}
     <div class="spoiler" bind:this={container} tabindex="-1">
         {#if $hideSpoilers && !revealed && !initiallyRevealed}
-            <button type="button" aria-label={label} style:aspect-ratio={aspectRatio} onclick={reveal}>Spoiler</button>
+            <button type="button" data-reveal-spoiler data-context aria-label={label}
+                style:aspect-ratio={aspectRatio} onclick={reveal}>Spoiler</button>
         {:else}
             {@render children()}
         {/if}

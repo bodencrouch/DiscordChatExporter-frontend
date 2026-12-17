@@ -17,6 +17,8 @@ import { videoMenuItems } from '../videoActions'
 import { textPreviewMenuItem } from '../textAttachmentActions'
 import { messageKind } from './messageEnums'
 
+export const concealedSpoilerButton = 'button[data-reveal-spoiler]:enabled'
+
 export async function searchArchive(prompt: string) {
     const guild = getGuildState()
     const search = getSearchState()
@@ -80,6 +82,17 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     const selection = window.getSelection()
     const items: MenuItem[] = []
     const opener = e.currentTarget instanceof HTMLElement ? e.currentTarget : null
+    const selectedSpoiler = target?.closest<HTMLButtonElement>(concealedSpoilerButton)
+    const spoilers = Array.from(row?.querySelectorAll<HTMLButtonElement>(concealedSpoilerButton) ?? [])
+        .filter(button => button.closest('.message[data-id]') === row)
+    if (selectedSpoiler) {
+        items.push({name: 'Reveal Spoiler', action: () => selectedSpoiler.click()})
+    } else if (spoilers.length === 1) {
+        items.push({name: 'Reveal Spoiler', action: () => spoilers[0].click()})
+    }
+    if (spoilers.length > 1) {
+        items.push({name: 'Reveal All Spoilers', action: () => spoilers.forEach(button => button.click())})
+    }
     if (row && selection && !selection.isCollapsed && selection.rangeCount) {
         const scope = row.closest('.scroll-container') ?? row
         const withinConversation = scope.contains(selection.anchorNode) && scope.contains(selection.focusNode)

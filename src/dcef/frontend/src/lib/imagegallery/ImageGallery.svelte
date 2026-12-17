@@ -6,6 +6,7 @@
     import { contextMenu, showMenu } from '../../js/stores/menuStore';
     import Menu from '../components/menu/Menu.svelte';
     import MediaSpoiler from '../message/MediaSpoiler.svelte';
+    import { concealedSpoilerButton } from '../message/messageRightClick'
     import { messageLinkMenuItems } from '../linkActions'
     import { canCopyImage, copyImage, imageMenuItems } from './imageActions';
     import { getImagegalleryState } from './imagegalleryState.svelte';
@@ -132,6 +133,11 @@
     }
 
     function showImageActions(event: MouseEvent) {
+        if (concealed && event.target instanceof Element) {
+            const reveal = event.target.closest<HTMLButtonElement>(concealedSpoilerButton)
+            if (reveal) showMenu(event, [{name: 'Reveal Spoiler', action: () => reveal.click()}], reveal)
+            return
+        }
         if (!(event.target instanceof HTMLImageElement) || concealed) return;
         const target = event.target;
         const items = imageMenuItems(target, filename, status => {

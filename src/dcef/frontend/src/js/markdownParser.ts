@@ -385,7 +385,7 @@ const textSpoiler: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
     html(node, output, state) {
         const content = output(node.content, state)
         if (!state.hideSpoilers) return `<span class="text-spoiler">${content}</span>`
-        return `<span class="text-spoiler" tabindex="-1"><button type="button" data-reveal-spoiler aria-label="Reveal spoiler">Spoiler</button><template>${content}</template></span>`
+        return `<span class="text-spoiler" tabindex="-1"><button type="button" data-reveal-spoiler data-context aria-label="Reveal spoiler">Spoiler</button><template>${content}</template></span>`
     },
 }
 
