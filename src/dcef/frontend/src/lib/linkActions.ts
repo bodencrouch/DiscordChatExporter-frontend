@@ -2,6 +2,12 @@ import { importedConversationLink, isDiscordUrl } from '../js/helpers'
 import { copyItem, type MenuItem } from '../js/stores/menuStore'
 import { archiveDestinationFromHref, openArchiveLink } from '../js/stores/archiveNavigation'
 
+export function contextLink(target: Element | null) {
+    return target?.closest<HTMLAnchorElement>('a[href]') ??
+        target?.closest('[data-archive-file-card]')?.querySelector<HTMLAnchorElement>('a[data-archive-file][href]') ??
+        null
+}
+
 export function linkMenuItems(anchor: HTMLAnchorElement): MenuItem[] {
     if (!/^https?:$/.test(anchor.protocol) || isDiscordUrl(anchor.href)) return []
     const href = anchor.href

@@ -29,7 +29,7 @@
 
 </script>
 
-<div class="video-wrapper">
+<div class="video-wrapper" data-archive-file-card>
     {#if url && !failed}
         <video class="message-video" controls playsinline {autoplay} preload="metadata"
             src={url} bind:this={video} onerror={videoFailed} aria-label={attachment.filenameWithoutHash}

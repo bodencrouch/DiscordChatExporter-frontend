@@ -85,7 +85,7 @@
     }
 </script>
 
-<div class="text-card">
+<div class="text-card" data-archive-file-card>
     <header>
         <div>
             <strong tabindex="-1" bind:this={filename}>{attachment.filenameWithoutHash}</strong>

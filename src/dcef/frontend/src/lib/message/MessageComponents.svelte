@@ -37,7 +37,7 @@
             {:else if !file && kind === 'audio'}
                 <AudioPlayer src={url} />
             {:else}
-                <div class="file"><span>{label}</span><AttachmentDownload attachment={asset} /></div>
+                <div class="file" data-archive-file-card><span>{label}</span><AttachmentDownload attachment={asset} /></div>
             {/if}
         </MediaSpoiler>
     {/if}

@@ -41,7 +41,7 @@
         <MediaSpoiler spoiler={isSpoilerAttachment(attachment)} label="Reveal spoiler attachment"
             aspectRatio={kind === 'video' && attachment.width && attachment.height ? attachment.width / attachment.height : undefined}>
 			{#if voice}
-                <div class="voice-attachment">
+                <div class="voice-attachment" data-archive-file-card>
                     {#key url}<AudioPlayer src={url} {voice} />{/key}
                     <AttachmentDownload {attachment} />
                 </div>
@@ -50,7 +50,7 @@
 			{:else if isTextAttachment(attachment) && url}
 				<MessageAttachmentTxt attachment={attachment} />
 			{:else}
-				<div class="attachment-wrapper">
+				<div class="attachment-wrapper" data-archive-file-card>
 					<div class="attachment">
 						{#if ['pdf'].includes(extension)}
 							<Icon name="filetype/pdf" width={24} height={32} />

@@ -7,7 +7,7 @@
     import { archiveMessageLink, humanFileSize, isSpoilerAttachment, originalDiscordMessageLink } from '../js/helpers'
     import { attachmentKind, isTextAttachment } from '../js/attachment'
     import { sharedAssetUrl, sharedItems, type SharedKind, type SharedMessage } from './sharedItems'
-    import { linkMenuItems } from './linkActions'
+    import { contextLink, linkMenuItems } from './linkActions'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Image from './imagegallery/Image.svelte'
     import MediaSpoiler from './message/MediaSpoiler.svelte'
@@ -82,13 +82,14 @@
     }
 
     function sharedItemMenu(event: MouseEvent, message: SharedMessage, trigger: HTMLElement) {
-        const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href]') : null
+        const target = event.target instanceof Element ? event.target : null
+        const anchor = contextLink(target)
         const items: MenuItem[] = anchor ? linkMenuItems(anchor) : []
         items.push({name: 'Jump to Message', action: () => jump(message)})
         items.push(copyItem('Copy Message Link', archiveMessageLink(message), true))
         const original = originalDiscordMessageLink(message)
         if (original) items.push(copyItem('Copy Original Discord Link', original))
-        showMenu(event, items, anchor ?? trigger)
+        showMenu(event, items, target?.closest<HTMLElement>('a[href], button, input') ?? anchor ?? trigger)
     }
 
     onMount(() => {
@@ -143,13 +144,15 @@
                                     {:else if isTextAttachment(item.asset)}
                                         <MessageAttachmentTxt attachment={item.asset} />
                                     {:else}
-                                        <a href={url} data-context data-archive-file download={item.asset.filenameWithoutHash || item.label} class="link">
-                                            <ArchiveIcon name="media" size={17} />
-                                            <span>{item.label}{#if Number.isFinite(item.asset.sizeBytes)}<small>{humanFileSize(item.asset.sizeBytes, 1)}</small>{/if}</span>
-                                        </a>
-                                        {#if attachmentKind(item.asset) === 'audio'}
-                                            <AudioPlayer src={url} voice={item.voice} />
-                                        {/if}
+                                        <div data-archive-file-card>
+                                            <a href={url} data-context data-archive-file download={item.asset.filenameWithoutHash || item.label} class="link">
+                                                <ArchiveIcon name="media" size={17} />
+                                                <span>{item.label}{#if Number.isFinite(item.asset.sizeBytes)}<small>{humanFileSize(item.asset.sizeBytes, 1)}</small>{/if}</span>
+                                            </a>
+                                            {#if attachmentKind(item.asset) === 'audio'}
+                                                <AudioPlayer src={url} voice={item.voice} />
+                                            {/if}
+                                        </div>
                                     {/if}
                                 </MediaSpoiler>
                             {/if}

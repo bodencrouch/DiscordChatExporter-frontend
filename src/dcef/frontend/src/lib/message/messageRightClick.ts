@@ -11,7 +11,7 @@ import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
 import { imageMenuItems } from '../imagegallery/imageActions'
-import { linkMenuItems } from '../linkActions'
+import { contextLink, linkMenuItems } from '../linkActions'
 import { messageKind } from './messageEnums'
 
 export async function searchArchive(prompt: string) {
@@ -97,7 +97,7 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
             if (selectedText) items.push(copyItem('Copy Selection', selectedText))
         }
     }
-    const anchor = target?.closest<HTMLAnchorElement>('a[href]')
+    const anchor = contextLink(target)
     const timestamp = anchor?.matches('a.timestamp')
     if (anchor && !timestamp) items.push(...linkMenuItems(anchor))
     const image = target instanceof HTMLImageElement ? target
@@ -136,5 +136,6 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
         if (source) items.push(copyItem('Copy Referenced Discord Link', source))
     }
     items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
-    showMenu(e, items, anchor ?? target?.closest<HTMLButtonElement>('[data-archive-image-control], [data-copy-code]') ?? undefined)
+    const trigger = target?.closest<HTMLElement>('a[href], [data-archive-image-control], [data-copy-code], button, input')
+    showMenu(e, items, trigger ?? anchor ?? undefined)
 }
