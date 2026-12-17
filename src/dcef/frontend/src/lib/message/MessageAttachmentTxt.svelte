@@ -3,6 +3,7 @@
     import { checkUrl, humanFileSize } from '../../js/helpers'
     import type { Asset } from '../../js/interfaces'
     import AttachmentDownload from './AttachmentDownload.svelte'
+    import { copyTextPreviewItem } from '../textAttachmentActions'
 
     let { attachment }: { attachment: Asset } = $props()
     const byteLimit = 64 * 1024
@@ -11,6 +12,7 @@
     const url = $derived(checkUrl(attachment, $online))
     let preview = $state<{ text: string; partial: boolean } | null>(null)
     let expanded = $state(false)
+    let wrap = $state(true)
     let failed = $state(false)
     let retryRequest = $state<{ source: string } | null>(null)
     let filename: HTMLElement
@@ -100,26 +102,28 @@
         </div>
     {:else if !preview}
         <p role="status">Loading text preview…</p>
-    {:else if !shown}
+    {:else if !preview.text}
         <p>Empty file</p>
     {:else}
-        <pre>{shown}</pre>
-        {#if lines.length > collapsedLines || partial}
-            <footer>
-                {#if lines.length > collapsedLines}
-                    <button type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}>
-                        {expanded ? 'Collapse' : 'Expand'}
-                    </button>
-                {/if}
-                {#if partial}<small>Partial preview</small>{/if}
-            </footer>
-        {/if}
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex (the preview is scrollable and has a keyboard context menu) -->
+        <pre tabindex="0" data-context data-archive-text-preview class:wrap aria-label="Text preview of {attachment.filenameWithoutHash}">{shown}</pre>
+        <footer>
+            {#if lines.length > collapsedLines}
+                <button type="button" aria-expanded={expanded} onclick={() => expanded = !expanded}>
+                    {expanded ? 'Collapse' : 'Expand'}
+                </button>
+            {/if}
+            <button type="button" aria-pressed={wrap} onclick={() => wrap = !wrap}>Wrap text</button>
+            <button type="button" disabled={!shown} onclick={() => copyTextPreviewItem(shown).action?.()}>Copy preview</button>
+            {#if partial}<small>Partial preview</small>{/if}
+        </footer>
     {/if}
 </div>
 
 <style>
     .text-card { max-width: 550px; overflow: hidden; border: 1px solid var(--edge); border-radius: 8px; background: var(--sidebar); }
     header, footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 9px; }
+    footer { justify-content: start; flex-wrap: wrap; gap: 3px 6px; }
     header div { min-width: 0; }
     strong, small { display: block; }
     strong { overflow-wrap: anywhere; font-size: 14px; }
@@ -133,11 +137,11 @@
         padding: 9px;
         max-height: min(420px, 55dvh);
         overflow: auto;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
+        white-space: pre;
         background: var(--chat);
         font-size: 13px;
     }
+    pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
     button { padding: 5px 7px; border-radius: 5px; cursor: pointer; }
-    button:hover { background: var(--hover); }
+    button:hover, button[aria-pressed=true] { background: var(--hover); }
 </style>

@@ -9,6 +9,7 @@
     import { sharedAssetUrl, sharedItems, type SharedKind, type SharedMessage } from './sharedItems'
     import { contextLink, linkMenuItems, messageLinkMenuItems } from './linkActions'
     import { videoMenuItems } from './videoActions'
+    import { textPreviewMenuItem } from './textAttachmentActions'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Image from './imagegallery/Image.svelte'
     import { contextImage, imageMenuItems } from './imagegallery/imageActions'
@@ -90,6 +91,8 @@
         const anchor = contextLink(target)
         const items: MenuItem[] = anchor ? linkMenuItems(anchor) : []
         items.push(...videoMenuItems(target))
+        const textPreview = textPreviewMenuItem(target)
+        if (textPreview) items.push(textPreview)
         const image = contextImage(target)
         if (image?.dataset.archiveImage) {
             items.push(...imageMenuItems(image, image.dataset.archiveImage, status => {
@@ -98,7 +101,7 @@
         }
         items.push({name: 'Jump to Message', action: () => jump(message)})
         items.push(...messageLinkMenuItems(message, true))
-        showMenu(event, items, target?.closest<HTMLElement>('a[href], video[data-context], button, input') ?? anchor ?? trigger)
+        showMenu(event, items, target?.closest<HTMLElement>('a[href], [data-archive-text-preview], video[data-context], button, input') ?? anchor ?? trigger)
     }
 
     onMount(() => {
