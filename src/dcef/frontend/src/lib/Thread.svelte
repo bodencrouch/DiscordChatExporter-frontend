@@ -7,6 +7,7 @@
     import UnreadDivider from './UnreadDivider.svelte'
     import HistoryBar from './HistoryBar.svelte'
     import { archive, openChannelDetails, toggleFollowedThread } from '../js/stores/archive.svelte'
+    import { closeArchiveThread } from '../js/stores/archiveNavigation'
     import { isDateDifferent } from "../js/helpers";
     import { fetchMessages } from "../js/stores/api";
     import { getGuildState } from "../js/stores/guildState.svelte";
@@ -20,11 +21,6 @@
     import ChannelStart from "./message/ChannelStart.svelte";
     import Message from "./message/Message.svelte";
     import { getSearchState } from './search/searchState.svelte'
-
-    function destroyThreadView() {
-        guildState.changeThreadId(null, null)
-        guildState.pushState()
-    }
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
@@ -123,7 +119,7 @@
                 <Icon name="other/magnifying-glass" width={20} />
             </button>
         {/if}
-        <button aria-label="Close thread" onclick={destroyThreadView} style="cursor:pointer; display: grid; place-items: center;">
+        <button aria-label="Close thread" onclick={() => closeArchiveThread(true)} style="cursor:pointer; display: grid; place-items: center;">
             <Icon name="modal/x" width={24} />
         </button>
     </div>

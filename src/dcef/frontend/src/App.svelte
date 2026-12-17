@@ -8,7 +8,7 @@
     import ArchiveSwitcher from './lib/ArchiveSwitcher.svelte'
     import Authors from './lib/Authors.svelte'
     import { archive, closeAuthors, markGuildRead, markRead } from './js/stores/archive.svelte'
-    import { followArchiveLink, openArchiveDestination } from './js/stores/archiveNavigation'
+    import { closeArchiveThread, followArchiveLink, openArchiveDestination } from './js/stores/archiveNavigation'
 
     import { getImagegalleryState } from './lib/imagegallery/imagegalleryState.svelte'
     import { getViewUserState } from './lib/viewuser/viewUserState.svelte'
@@ -190,8 +190,7 @@
                 event.preventDefault()
                 markRead(conversation)
             } else if (layoutState.threadshown) {
-                await guildState.changeThreadId(null, null)
-                await guildState.pushState()
+                await closeArchiveThread()
             } else if (layoutState.mobile) search.hideSearch(true)
         } else if (event.altKey && mod && ['arrowup', 'arrowdown'].includes(key)) {
             event.preventDefault()

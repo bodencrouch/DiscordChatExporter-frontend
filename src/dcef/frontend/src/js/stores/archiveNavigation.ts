@@ -1,9 +1,29 @@
+import { tick } from 'svelte'
 import { archive, notify } from './archive.svelte'
 import { getGuildState } from './guildState.svelte'
 import { getLayoutState } from './layoutState.svelte'
 import { getSearchState } from '../../lib/search/searchState.svelte'
 
 export type ArchiveDestination = { guild: string | null; channel?: string; id?: string }
+
+export async function closeArchiveThread(restoreFocus = false) {
+    const guild = getGuildState()
+    const thread = guild.threadId
+    if (!thread) return
+    const focusInThread = document.activeElement?.closest('main > .thread')
+    await guild.changeThreadId(null, null)
+    await guild.pushState()
+    if (!restoreFocus && !focusInThread) return
+    await tick()
+    if (guild.threadId) return
+
+    const post = document.querySelector<HTMLButtonElement>(`main > .channel button[data-thread-post="${CSS.escape(thread)}"]`)
+    if (post?.getClientRects().length && !post.closest('[inert]')) {
+        post.focus()
+    } else {
+        document.querySelector<HTMLButtonElement>('main > .header-main [data-channel-heading]')?.focus({preventScroll: true})
+    }
+}
 
 export function archiveDestinationFromHref(href: string): ArchiveDestination | null {
     let url: URL

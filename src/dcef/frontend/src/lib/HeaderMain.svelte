@@ -57,7 +57,7 @@
             {/if}
             {#if guildState.channel?.name}
                 <ChannelIcon channel={guildState.channel} width={20} />
-                <button data-context oncontextmenu={e => guildState.channel && channelMenu(e, guildState.channel)}
+                <button data-context data-channel-heading oncontextmenu={e => guildState.channel && channelMenu(e, guildState.channel)}
                     class="name" title="Channel details and threads" aria-haspopup="dialog"
                     onclick={e => guildState.channel && openChannelDetails(guildState.channel, e.currentTarget)}>{guildState.channel.name}</button>
                 {#if guildState.channel.topic && !layoutState.mobile}

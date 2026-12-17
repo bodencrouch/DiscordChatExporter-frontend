@@ -204,7 +204,7 @@
         {#each cards as { post, author, avatar, content, image, lastActivity, matchId } (post._id)}
             {@const unread = unreadIndicator(post.guildId, post._id)}
             {@const muted = conversationMuted(post.guildId, post._id)}
-            <button type="button" data-context data-keyboard-item
+            <button type="button" data-context data-keyboard-item data-thread-post={post._id}
                 oncontextmenu={(event) => channelMenu(event, post, true)} onkeydown={navigate}
                 class="post" class:unread class:muted
                 aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined}
