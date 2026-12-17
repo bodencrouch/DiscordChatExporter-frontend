@@ -175,8 +175,7 @@
     .pins { overflow: auto; min-height: 0; padding: 8px; }
     .pin { min-width: 0; border: 1px solid var(--edge); border-radius: 7px; background: var(--chat); padding: 8px 0 12px; }
     .pin + .pin { margin-top: 7px; }
-    .pin :global(.message.jumpable .jump-btn) { display: block; }
-    .pin :global(.message.jumpable) { margin-top: 18px; }
+    .pin :global(.message.jumpable) { margin-top: 0; }
     .load { display: block; margin: 6px auto 0; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
     .empty, .state { text-align: center; padding: 14px; color: var(--muted); font-size: 14px; }
     p { margin: 0; }

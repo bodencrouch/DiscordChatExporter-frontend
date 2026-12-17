@@ -2,7 +2,7 @@
     import { setContext } from 'svelte'
     import { imageMessageContext } from '../imagegallery/imagegalleryState.svelte'
     import { currentUserId } from "../../js/stores/settingsStore.svelte"
-    import { onMessageRightClick, jumpToMessage, messageCopyText } from "./messageRightClick"
+    import { onMessageRightClick, messageCopyText } from "./messageRightClick"
     import MessageActions from './MessageActions.svelte'
     import type { Message } from "../../js/interfaces";
     import MessageSystemNotification from "./MessageSystemNotification.svelte";
@@ -10,7 +10,6 @@
     import { messageKind, systemEvent } from "./messageEnums";
     import { snowflakeToDate } from "../../js/time";
     import MessageAutoModerationAction from "./MessageAutoModerationAction.svelte";
-    import { getLayoutState } from "../../js/stores/layoutState.svelte";
 
     interface MyProps {
         message: Message;
@@ -19,7 +18,7 @@
         showJump?: boolean;
         showActions?: boolean;
     }
-    let { message, previousMessage, mergeMessages=true, showJump=false, showActions=!showJump}: MyProps = $props();
+    let { message, previousMessage, mergeMessages=true, showJump=false, showActions=true}: MyProps = $props();
     setContext(imageMessageContext, () => ({guildId: message.guildId, channelId: message.channelId, _id: message._id}))
     const kind = $derived(messageKind(message.type))
     const event = $derived(systemEvent(kind))
@@ -86,9 +85,6 @@
         }
     }
 
-    const layoutState = getLayoutState()
-
-
     function printMessageToConsole() {
         console.log(JSON.stringify(message, null, 2))
     }
@@ -99,9 +95,8 @@
 
 <div>
 
-    <div data-context data-keyboard-item tabindex="0" role="group" oncontextmenu={e => onMessageRightClick(e, message)} class="message" class:mentioned={!!$currentUserId && message.mentions?.some(user => user._id === $currentUserId)} class:jumpable={showJump} class:notgrouped={!messageState.shouldMerge} data-id={message._id} data-message-text={messageCopyText(message)} class:ismobile={layoutState.mobile}>
-        {#if showActions}<MessageActions {message} />{/if}
-        <button class="jump-btn" type="button" onclick={() => jumpToMessage(message)}>Jump</button>
+    <div data-context data-keyboard-item tabindex="0" role="group" oncontextmenu={e => onMessageRightClick(e, message)} class="message" class:mentioned={!!$currentUserId && message.mentions?.some(user => user._id === $currentUserId)} class:jumpable={showJump} class:notgrouped={!messageState.shouldMerge} data-id={message._id} data-message-text={messageCopyText(message)}>
+        {#if showJump || showActions}<MessageActions {message} {showJump} showMore={showActions} />{/if}
         {#if kind === "AutoModerationAction"}
             <MessageAutoModerationAction message={message} messageState={messageState} />
         {:else if event}
@@ -130,10 +125,6 @@
             margin-top: var(--message-heading-spacing, var(--chat-group-spacing));
         }
 
-        .jump-btn {
-            display: none;
-        }
-
         .debug-btn {
             margin-top: 8px;
             padding: 4px 8px;
@@ -146,27 +137,4 @@
         }
     }
 
-    .message.jumpable {
-        .jump-btn {
-            cursor: pointer;
-            display: none;
-            position: absolute;
-            top: -10px;
-            right: 5px;
-            padding: 4px;
-
-            background-color: var(--surface-overlay);
-            color: var(--muted);
-            font-size: 12px;
-            font-weight: 500;
-            border-radius: 3px;
-        }
-        &:hover .jump-btn, &:focus-within .jump-btn {
-            display: block;
-        }
-    }
-
-    .message.jumpable.ismobile .jump-btn {
-        display: block;
-    }
 </style>
