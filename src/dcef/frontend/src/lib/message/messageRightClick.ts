@@ -1,4 +1,4 @@
-import { archiveMessageLink, checkUrl, originalDiscordMessageLink } from '../../js/helpers'
+import { archiveMessageLink, checkUrl, originalDiscordMessageLink, referencedArchiveMessage } from '../../js/helpers'
 import { componentText } from '../../js/messageComponents'
 import type { Author, ForwardedMessage, Message, ReactionUser } from '../../js/interfaces'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
@@ -12,6 +12,7 @@ import { getSearchState } from '../search/searchState.svelte'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
 import { imageMenuItems } from '../imagegallery/imageActions'
 import { linkMenuItems } from '../linkActions'
+import { messageKind } from './messageEnums'
 
 export async function searchArchive(prompt: string) {
     const guild = getGuildState()
@@ -115,6 +116,17 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     items.push(copyItem('Copy Message Link', archiveMessageLink(message), true))
     const original = originalDiscordMessageLink(message)
     if (original) items.push(copyItem('Copy Original Discord Link', original))
+    const reference = message.reference
+    const kind = messageKind(message.type)
+    if ((kind === 'Reply' || kind === 'ThreadStarterMessage') && reference?.messageId && reference.channelId &&
+        !referencedArchiveMessage(message)) {
+        const source = originalDiscordMessageLink({
+            guildId: reference.guildId || message.guildId,
+            channelId: reference.channelId,
+            _id: reference.messageId,
+        })
+        if (source) items.push(copyItem('Copy Referenced Discord Link', source))
+    }
     items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
     showMenu(e, items, anchor ?? target?.closest<HTMLButtonElement>('[data-archive-image-control], [data-copy-code]') ?? undefined)
 }
