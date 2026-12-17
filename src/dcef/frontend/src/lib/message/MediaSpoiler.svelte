@@ -15,10 +15,16 @@
 
     async function reveal(event: MouseEvent) {
         event.stopPropagation()
+        const trigger = event.currentTarget
         revealed = true
         onReveal?.()
         await tick()
-        container?.focus()
+        if (!container?.isConnected || (document.activeElement !== trigger && document.activeElement !== document.body)) return
+        const control = Array.from(container.querySelectorAll<HTMLElement>(
+            'button:not(:disabled), a[href], input:not(:disabled), video[controls], audio[controls]'
+        )).find(element => element.getClientRects().length && !element.closest('[inert]'))
+        const focusTarget = control ?? container
+        focusTarget.focus({preventScroll: true})
     }
 </script>
 
