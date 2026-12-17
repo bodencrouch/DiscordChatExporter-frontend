@@ -74,7 +74,8 @@
 
             // A touch release can arrive without a compatibility click after a swipe.
             tapButton.click()
-            suppressRelease = !!$contextMenu
+            // Closing a dialog can retarget the later compatibility click to the underlying page.
+            suppressRelease = !!$contextMenu || tapButton.hasAttribute('data-touch-suppress-click')
         }
         document.addEventListener('pointerup', end, capture)
         document.addEventListener('pointercancel', end, capture)

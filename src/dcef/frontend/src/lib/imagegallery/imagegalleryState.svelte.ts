@@ -30,9 +30,12 @@ function showSingleAsset(asset: Asset, trigger?: HTMLElement, location?: Message
     if (asset) showMultipleAssets([asset], asset, trigger, location);
 }
 
-function moveAsset(direction: number) {
-    if (assets.length < 2) return;
-    shownAssetIndex = (shownAssetIndex + direction + assets.length) % assets.length;
+function selectAsset(index: number) {
+    if (Number.isInteger(index) && index >= 0 && index < assets.length) shownAssetIndex = index;
+}
+
+function assetSource(index: number) {
+    return Array.isArray(sources) ? sources[index] : sources;
 }
 
 function closeGallery() {
@@ -46,16 +49,19 @@ export function getImagegalleryState() {
     return {
         get isGalleryShown() { return isGalleryShown; },
         get shownAsset() { return shownAsset; },
-        get source() { return Array.isArray(sources) ? sources[shownAssetIndex] : sources; },
+        get source() { return assetSource(shownAssetIndex); },
         get shownAssetIndex() { return shownAssetIndex; },
+        get assets() { return assets; },
         get assetsCount() { return assets.length; },
         get isRevealed() { return revealedIndexes.includes(shownAssetIndex); },
+        isAssetRevealed(index: number) { return revealedIndexes.includes(index); },
         revealAsset() {
             if (!revealedIndexes.includes(shownAssetIndex)) revealedIndexes.push(shownAssetIndex);
         },
         showSingleAsset,
         showMultipleAssets,
         closeGallery,
-        moveAsset,
+        selectAsset,
+        assetSource,
     };
 }
