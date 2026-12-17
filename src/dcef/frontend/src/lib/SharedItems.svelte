@@ -226,7 +226,7 @@
                                     {#if !url}
                                         <p class="unavailable">File unavailable in this archive</p>
                                     {:else if item.kind === 'video'}
-                                        <MessageVideo attachment={item.asset} />
+                                        <MessageVideo attachment={item.asset} source={item.message} onJump={() => jump(item.message)} />
                                     {:else if isTextAttachment(item.asset)}
                                         <MessageAttachmentTxt attachment={item.asset} />
                                     {:else}

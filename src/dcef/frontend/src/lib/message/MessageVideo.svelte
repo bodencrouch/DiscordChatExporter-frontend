@@ -1,12 +1,26 @@
 <script lang="ts">
-    import { tick } from 'svelte'
+    import { getContext, tick } from 'svelte'
     import { online } from "../../js/stores/settingsStore.svelte"
-    import { checkUrl } from "../../js/helpers";
+    import { checkUrl, type MessageLocation } from "../../js/helpers";
+    import { contextMenu, showMenu } from '../../js/stores/menuStore'
+    import { imageMessageContext } from '../imagegallery/imagegalleryState.svelte'
+    import { linkMenuItems, messageLinkMenuItems } from '../linkActions'
+    import { videoMenuItems } from '../videoActions'
+    import ArchiveIcon from '../ArchiveIcon.svelte'
+    import { jumpToMessage } from './messageRightClick'
     import AttachmentDownload from "./AttachmentDownload.svelte";
     import type { Asset } from "../../js/interfaces";
 
-    let { attachment, autoplay = false }: { attachment: Asset; autoplay?: boolean } = $props();
+    let { attachment, autoplay = false, source, onJump }: {
+        attachment: Asset;
+        autoplay?: boolean;
+        source?: MessageLocation;
+        onJump?: () => void;
+    } = $props();
     const url = $derived(checkUrl(attachment, $online))
+    const contextSource = getContext<(() => MessageLocation) | undefined>(imageMessageContext)
+    const location = $derived(source ?? contextSource?.())
+    let options = $state<HTMLButtonElement>()
     let video = $state<HTMLVideoElement>()
     let retryButton = $state<HTMLButtonElement>()
     let failed = $state(false)
@@ -27,6 +41,20 @@
         if (restoreFocus && document.activeElement === document.body) retryButton?.focus({preventScroll: true})
     }
 
+    function showOptions(event: MouseEvent) {
+        const control = event.currentTarget
+        if (!(control instanceof HTMLButtonElement)) return
+        const wrapper = control.closest('[data-archive-video]')
+        const file = wrapper?.querySelector<HTMLAnchorElement>('a[data-archive-file]')
+        const items = videoMenuItems(control)
+        if (file) items.push(...linkMenuItems(file))
+        const target = location
+        if (target) {
+            items.push({name: 'Jump to Message', action: () => onJump ? onJump() : jumpToMessage(target)},
+                ...messageLinkMenuItems(target, true))
+        }
+        showMenu(event, items, control)
+    }
 </script>
 
 <div class="video-wrapper" data-archive-file-card data-archive-video>
@@ -41,7 +69,16 @@
             {#if url}<button type="button" bind:this={retryButton} onclick={retryVideo}>Retry video preview</button>{/if}
         </div>
     {/if}
-    <div class="download"><AttachmentDownload {attachment} /></div>
+    {#if url || location}
+        <div class="video-actions">
+            <AttachmentDownload {attachment} />
+            <button type="button" data-context data-touch-context bind:this={options} aria-haspopup="menu"
+                aria-expanded={!!options && $contextMenu?.trigger === options}
+                aria-label="Video options" title="Video options" onclick={showOptions} oncontextmenu={showOptions}>
+                <ArchiveIcon name="more" size={20} />
+            </button>
+        </div>
+    {/if}
 </div>
 
 <style>
@@ -61,5 +98,8 @@
     p { margin: 4px 0; color: var(--muted); font-size: 13px; }
     .unavailable { max-width: 300px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--sidebar); overflow-wrap: anywhere; }
     .unavailable button { padding: 6px 8px; border-radius: 5px; background: var(--hover); cursor: pointer; }
-    .download { display: flex; justify-content: end; max-width: 300px; }
+    .video-actions { display: flex; justify-content: end; max-width: 300px; }
+    .video-actions button { display: grid; place-items: center; width: 34px; height: 34px; color: var(--muted); border-radius: 5px; cursor: pointer; }
+    .video-actions button:hover, .video-actions button[aria-expanded="true"] { background: var(--hover); color: var(--text); }
+    @media (pointer: coarse) { .video-actions button { width: 44px; height: 44px; } }
 </style>
