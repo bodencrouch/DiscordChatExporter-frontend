@@ -31,25 +31,27 @@ export async function searchArchive(prompt: string) {
 
 export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser, control?: HTMLElement) {
     const trigger = control ?? (e.currentTarget instanceof HTMLElement ? e.currentTarget : undefined)
-    const reactions = trigger?.closest('dialog[data-reactions-dialog]')
-    const dismissReactions = () => { if (reactions instanceof HTMLDialogElement) reactions.close() }
-    const items: MenuItem[] = [
-        {name: 'Profile', icon: 'members', action: () => { dismissReactions(); getViewUserState().setUser(author) }},
-        copyItem('Copy Username', author.name)
-    ]
+    const dialog = trigger?.closest<HTMLDialogElement>('dialog[data-reactions-dialog], dialog[data-archive-profile]')
+    const inProfile = dialog?.hasAttribute('data-archive-profile')
+    const items: MenuItem[] = [copyItem('Copy Username', author.name)]
+    if (!inProfile) items.unshift({
+        name: 'Profile', icon: 'members', action: () => { dialog?.close(); getViewUserState().setUser(author) }
+    })
     if (/^\d+$/.test(author._id)) {
         const id = BigInt(author._id).toString()
         items.push({name: 'Search Messages', icon: 'search', action: () => {
-            dismissReactions()
+            dialog?.close()
             return searchArchive('from_id:' + id)
         }})
-        if (reactions) items.push({name: 'Search Reactions', icon: 'search', action: () => {
-            dismissReactions()
+        if (dialog?.hasAttribute('data-reactions-dialog')) items.push({name: 'Search Reactions', icon: 'search', action: () => {
+            dialog.close()
             return searchArchive('reaction_from_id:' + id)
         }})
         items.push(
-            {name: 'View Archive as User', divider: true, action: () =>
-                setCurrentUser(author._id, author.nickname || author.name, author.name, checkUrl(author.avatar, true))},
+            {name: 'View Archive as User', divider: true, action: () => {
+                if (inProfile) dialog?.close()
+                setCurrentUser(author._id, author.nickname || author.name, author.name, checkUrl(author.avatar, true))
+            }},
             copyItem('Copy User ID', id, true)
         )
     }

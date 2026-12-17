@@ -3,12 +3,16 @@
     import { checkUrl } from '../../js/helpers'
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import Image from '../imagegallery/Image.svelte'
-    import { searchArchive } from '../message/messageRightClick'
+    import { onUserRightClick, searchArchive } from '../message/messageRightClick'
+    import { contextMenu, copyItem, showMenu } from '../../js/stores/menuStore'
+    import type { Role } from '../../js/interfaces'
+    import Menu from '../components/menu/Menu.svelte'
     import { getViewUserState } from './viewUserState.svelte'
 
     const viewUserState = getViewUserState()
-    let dialog: HTMLDialogElement
+    let dialog = $state<HTMLDialogElement>()
     let closeButton = $state<HTMLButtonElement>()
+    let actionsButton = $state<HTMLButtonElement>()
     const user = $derived(viewUserState.user)
     const name = $derived(user?.nickname || user?.name || '')
     const avatar = $derived(checkUrl(user?.avatar, $online))
@@ -19,6 +23,7 @@
     const canSearch = $derived(/^\d+$/.test(user?._id ?? ''))
 
     $effect(() => {
+        if (!dialog) return
         if (user && !dialog.open) {
             dialog.showModal()
             closeButton?.focus()
@@ -30,17 +35,35 @@
     function findMessages() {
         if (!user || !canSearch) return
         const id = BigInt(user._id)
-        dialog.close()
+        dialog?.close()
         void searchArchive('from_id:' + id)
+    }
+
+    function profileActions(event: MouseEvent) {
+        if (user && actionsButton) onUserRightClick(event, user, actionsButton)
+    }
+
+    function roleActions(event: MouseEvent, role: Role) {
+        const items = [copyItem('Copy Role Name', role.name)]
+        if (/^\d+$/.test(role._id) && !/^0+$/.test(role._id)) {
+            items.push(copyItem('Copy Role ID', BigInt(role._id).toString()))
+        }
+        showMenu(event, items)
+    }
+
+    function closeProfile() {
+        if ($contextMenu?.trigger?.closest('dialog') === dialog) contextMenu.set(null)
+        viewUserState.setUser(null)
     }
 </script>
 
-<dialog bind:this={dialog} aria-label="Archived profile"
-    onclose={() => viewUserState.setUser(null)} onclick={event => { if (event.target === dialog) dialog.close() }}>
+<dialog bind:this={dialog} aria-label="Archived profile" data-context-host data-archive-profile
+    onclose={closeProfile} onclick={event => { if (event.target === dialog) dialog?.close() }}
+    oncontextmenu={event => { if (event.target instanceof Element && event.target.closest('header')) profileActions(event) }}>
     {#if user}
         <div id="profile">
             <div class="profile-banner" style:background-color={color || null}></div>
-            <button type="button" aria-label="Close profile" class="gallery-closebtn" bind:this={closeButton} onclick={() => dialog.close()}>
+            <button type="button" aria-label="Close profile" class="gallery-closebtn" bind:this={closeButton} onclick={() => dialog?.close()}>
                 <ArchiveIcon name="close" />
             </button>
             {#if avatar && user.avatar}
@@ -50,17 +73,24 @@
             {/if}
             <div class="profile-inner">
                 <header>
-                    <h2>{name}
-                        {#if user.isBot}<span class="app-tag">APP</span>{/if}
-                    </h2>
-                    {#if user.name && user.name !== name}<p>{user.name}</p>{/if}
+                    <div class="profile-name">
+                        <h2>{name}
+                            {#if user.isBot}<span class="app-tag">APP</span>{/if}
+                        </h2>
+                        {#if user.name && user.name !== name}<p>{user.name}</p>{/if}
+                    </div>
+                    <button type="button" class="profile-actions" data-context aria-haspopup="menu" aria-label="Profile actions"
+                        bind:this={actionsButton} onclick={profileActions}>•••</button>
                 </header>
                 {#if roles?.length}
                     <section aria-label="Archived roles">
                         <h3>Roles</h3>
                         <ul class="roles">
                             {#each roles as role}
-                                <li><span class="role-color" style:background-color={role.color || '#a7abb5'}></span>{role.name}</li>
+                                <li><button type="button" data-context aria-haspopup="menu" onclick={event => roleActions(event, role)}
+                                    oncontextmenu={event => roleActions(event, role)}>
+                                    <span class="role-color" aria-hidden="true" style:background-color={role.color || '#a7abb5'}></span>{role.name}
+                                </button></li>
                             {/each}
                         </ul>
                     </section>
@@ -73,6 +103,11 @@
             </div>
         </div>
     {/if}
+    {#key $contextMenu}
+        {#if $contextMenu && dialog && $contextMenu.trigger?.closest('dialog') === dialog}
+            <Menu menu={$contextMenu} />
+        {/if}
+    {/key}
 </dialog>
 
 <style>
@@ -133,6 +168,10 @@
     h2, h3, p { margin: 0; overflow-wrap: anywhere; }
     h2 { font-size: 20px; line-height: 1.25; }
     h3 { margin-bottom: 7px; font-size: 13px; }
+    header { display: flex; align-items: start; justify-content: space-between; gap: 6px; }
+    .profile-name { min-width: 0; }
+    .profile-actions { flex: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+    .profile-actions:hover, .roles button:hover { background: var(--hover); }
     p { color: var(--muted); font-size: 14px; }
     .profile-note { font-size: 13px; }
 
@@ -147,7 +186,7 @@
     }
 
     .roles { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
-    .roles li {
+    .roles button {
         display: inline-flex;
         align-items: center;
         gap: 6px;
@@ -157,6 +196,7 @@
         font-size: 12px;
         padding: 4px 6px;
         overflow-wrap: anywhere;
+        cursor: pointer;
     }
 
     .role-color { flex: none; width: 10px; height: 10px; border-radius: 50%; }
