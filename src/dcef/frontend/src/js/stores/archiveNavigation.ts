@@ -3,6 +3,7 @@ import { archive, notify } from './archive.svelte'
 import { getGuildState } from './guildState.svelte'
 import { getLayoutState } from './layoutState.svelte'
 import { getSearchState } from '../../lib/search/searchState.svelte'
+import { directMessagesId } from '../channelGroups'
 
 export type ArchiveDestination = { guild: string | null; channel?: string; id?: string }
 
@@ -74,13 +75,16 @@ export function openArchiveLink(anchor: HTMLAnchorElement, destination: ArchiveD
     return openArchiveDestination(destination)
 }
 
-export async function openArchiveDestination(item: ArchiveDestination) {
+export async function openArchiveDestination(item: ArchiveDestination, preserveDesktopSearch = false) {
     const guild = getGuildState()
     const layout = getLayoutState()
-    getSearchState().hideSearch()
-    if (!item.channel) return guild.selectServer(item.guild)
+    const server = item.guild === directMessagesId ? null : item.guild
+    if (!preserveDesktopSearch || layout.mobile) getSearchState().hideSearch()
+    if (!item.channel) return guild.selectServer(server)
 
-    await guild.changeGuildId(item.guild)
+    const isCurrent = guild.beginNavigation()
+    await guild.changeGuildId(server)
+    if (!isCurrent() || guild.guildId !== server) return
     const parent = guild.categories.flatMap(category => category.channels).find(channel =>
         channel._id === item.channel || channel.threads.some(thread => thread._id === item.channel))
     if (!parent) {
@@ -90,7 +94,9 @@ export async function openArchiveDestination(item: ArchiveDestination) {
     }
     const thread = parent._id !== item.channel
     const cursor = item.id ?? archive.unread[item.channel]?.message ?? null
-    await guild.changeThreadId(null, null)
+    layout.hideChannelPinned()
+    layout.hideThreadPinned()
+    if (!thread) await guild.changeThreadId(null, null)
     if (!thread || guild.channelId !== parent._id) {
         await guild.changeChannelId(parent._id, thread ? null : cursor)
     }

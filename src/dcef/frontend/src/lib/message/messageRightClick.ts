@@ -6,7 +6,8 @@ import { setCurrentUser } from '../../js/stores/settingsStore.svelte'
 import { archive, markUnread, toggleBookmark } from '../../js/stores/archive.svelte'
 import { messageIsPinned, toggleMessagePin } from '../../js/stores/pins.svelte'
 import { openReactionPicker } from '../../js/stores/localReactions.svelte'
-import { getGuildState, isThread } from '../../js/stores/guildState.svelte'
+import { getGuildState } from '../../js/stores/guildState.svelte'
+import { openArchiveDestination } from '../../js/stores/archiveNavigation'
 import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
@@ -57,21 +58,7 @@ export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser, c
 
 export async function jumpToMessage(message: MessageLocation) {
     if (archive.panel === 'saved') archive.panel = ''
-    const guild = getGuildState()
-    const layout = getLayoutState()
-    layout.hideChannelPinned()
-    layout.hideThreadPinned()
-    layout.hideSidePanel()
-    if (layout.mobile) getSearchState().hideSearch()
-    await guild.changeGuildId(message.guildId)
-    if (isThread(message.channelId)) {
-        const parent = guild.categories.flatMap(c => c.channels).find(c => c.threads.some(t => t._id === message.channelId))
-        if (parent && guild.channelId !== parent._id) await guild.changeChannelId(parent._id, null)
-    } else {
-        await guild.changeThreadId(null, null)
-    }
-    await guild.comboSetGuildChannelMessage(message.guildId, message.channelId, message._id)
-    await guild.pushState()
+    return openArchiveDestination({guild: message.guildId, channel: message.channelId, id: message._id}, true)
 }
 
 function forwardedCopyText(forward: ForwardedMessage | null | undefined) {

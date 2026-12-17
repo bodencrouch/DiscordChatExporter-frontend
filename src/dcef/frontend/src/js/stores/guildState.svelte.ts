@@ -6,13 +6,16 @@ import { orderedServers, orderedSidebar } from "./sidebarOrder.svelte";
 import { serverRail } from "./serverFolders.svelte";
 import { getLayoutState } from "./layoutState.svelte";
 import { recordConversationVisit } from "./recentConversations";
+import { directMessagesId } from "../channelGroups";
 
 let guilds = $state(await fetchGuilds());
 const sidebarServers = $derived(orderedServers(guilds));
 const serverRailEntries = $derived(serverRail(sidebarServers));
 let previousChannel: { guild: string | null, channel: string } | undefined
 const lastChannels = new Map<string | null, string>()
+let guildLoad: Promise<void> | undefined
 let guildRequest = 0
+let navigationRevision = 0
 let guildId = $state("nonExistingGuildId");  // will be changed before the first load
 let guild = $derived(guilds.find(g => g._id === guildId) || null);
 
@@ -31,6 +34,11 @@ let threadMessageRevision = $state(0)
 function rememberCurrentConversation() {
 	const destination = thread ?? channel
 	if (destination) recordConversationVisit(guildId, destination._id)
+}
+
+function beginNavigation() {
+	const revision = ++navigationRevision
+	return () => revision === navigationRevision
 }
 
 // fast lookups:
@@ -167,11 +175,11 @@ export function getGuildState() {
 
 
 	async function changeGuildId(newGuildId: string | null) {
-		if (newGuildId === "000000000000000000000000") {
+		if (newGuildId === directMessagesId) {
 			newGuildId = null
 		}
 		if (guildId === newGuildId) {
-			return;
+			return guildLoad;
 		}
 		const request = ++guildRequest
 		if (channelId) {
@@ -182,18 +190,27 @@ export function getGuildState() {
 		searchState.clearSearch(false)
 		searchState.hideSearch()
 		baseCategories = []
-		await changeChannelId(null, null)
-		const loaded = await fetchCategoriesChannelsThreads(newGuildId)
-		if (request !== guildRequest) return
-		baseCategories = loaded
-		console.log("router - changed guildId", guildId);
+		const load = (async () => {
+			await changeChannelId(null, null)
+			const loaded = await fetchCategoriesChannelsThreads(newGuildId)
+			if (request !== guildRequest) return
+			baseCategories = loaded
+			console.log("router - changed guildId", guildId)
+		})()
+		guildLoad = load
+		try {
+			await load
+		} finally {
+			if (request === guildRequest) guildLoad = undefined
+		}
 	}
 
 	// Explicit URL and message jumps retain their own position. Only server
 	// navigation restores the previous conversation or opens the first one.
 	async function selectServer(id: string | null) {
+		const isCurrent = beginNavigation()
 		await changeGuildId(id)
-		if (guildId !== id) return
+		if (!isCurrent() || guildId !== id) return
 		const channels = categories.flatMap(c => c.channels)
 		const next = channels.find(c => c._id === lastChannels.get(id)) || channels[0]
 		if (!channelId && next) await changeChannelId(next._id, null)
@@ -255,21 +272,6 @@ export function getGuildState() {
 	}
 
 
-	async function comboSetGuildChannelMessage(guildId: string | null, channelOrThreadId: string, messageId: string) {
-        await changeGuildId(guildId)
-        if (isChannel(channelOrThreadId)) {
-          await changeChannelId(channelOrThreadId, messageId)
-        //   await changeChannelMessageId(messageId)
-        }
-        else if (isThread(channelOrThreadId)) {
-          await changeThreadId(channelOrThreadId, messageId)
-        //   await changeThreadMessageId(messageId)
-        }
-		else {
-		  console.warn("router - comboSetGuildChannelMessage - channel or thread not exported", channelOrThreadId)
-		}
-    }
-
 	return {
 		get guildId() {
 			return guildId;
@@ -314,19 +316,20 @@ export function getGuildState() {
 			return threadMessageId;
 		},
 		changeGuildId,
+		beginNavigation,
 		selectServer,
 		async returnToPreviousChannel() {
 			if (!previousChannel) return
+			const isCurrent = beginNavigation()
 			const destination = previousChannel
 			await changeGuildId(destination.guild)
-			if (guildId !== destination.guild || !isChannel(destination.channel)) return
+			if (!isCurrent() || guildId !== destination.guild || !isChannel(destination.channel)) return
 			await changeChannelId(destination.channel, null)
 			layoutState.hideSidePanel()
 			await pushState()
 		},
 		changeChannelId,
 		changeThreadId,
-		comboSetGuildChannelMessage,
 		getUrlState,
 		pushState,
 		replaceState,
@@ -351,7 +354,9 @@ export function channelOrThreadIdToName(channelId: string) {
 
 
 async function restoreGuildState(state) {
+	const isCurrent = beginNavigation()
 	await guildState.changeGuildId(state.guild);
+	if (!isCurrent()) return
 	// Current permalinks carry the conversation ID. Legacy URLs use a
 	// separate thread parameter and may also have a parent-message position.
 	const selectedThread = state.thread ?? (state.channel && isThread(state.channel) ? state.channel : null)
