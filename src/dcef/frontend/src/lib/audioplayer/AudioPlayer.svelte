@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { tick } from 'svelte'
     import type { VoicePlayback } from '../../js/attachment'
     import Icon from '../icons/Icon.svelte'
     import { getAudioplayerState } from './audioplayerState.svelte'
@@ -7,6 +8,8 @@
     const settings = getAudioplayerState()
     const speeds = [1, 1.25, 1.5, 2, 0.5, 0.75]
     let audio = $state<HTMLAudioElement>()
+    let playButton = $state<HTMLButtonElement>()
+    let retryButton = $state<HTMLButtonElement>()
     let currentTime = $state(0)
     let duration = $state(0)
     let paused = $state(true)
@@ -31,20 +34,39 @@
     }
 
     async function togglePlayback() {
-        if (!audio) return
-        if (!audio.paused) {
-            audio.pause()
+        const player = audio
+        if (!player) return
+        if (!player.paused) {
+            player.pause()
             return
         }
         playRejected = false
-        if (audio.ended) audio.currentTime = 0
+        if (player.ended) player.currentTime = 0
         try {
-            await audio.play()
+            await player.play()
         } catch (error) {
-            if (!(error instanceof DOMException && error.name === 'AbortError')) {
+            if (audio === player && !(error instanceof DOMException && error.name === 'AbortError')) {
                 playRejected = true
             }
         }
+    }
+
+    async function retryAudio() {
+        currentTime = 0
+        duration = 0
+        paused = true
+        ended = false
+        playRejected = false
+        failed = false
+        await tick()
+        playButton?.focus({preventScroll: true})
+    }
+
+    async function audioFailed() {
+        const restoreFocus = playButton?.parentElement?.contains(document.activeElement)
+        failed = true
+        await tick()
+        if (restoreFocus && document.activeElement === document.body) retryButton?.focus({preventScroll: true})
     }
 
     function setVolume(value: number) {
@@ -59,13 +81,18 @@
 </script>
 
 {#if !src || failed}
-    <div class="status" class:voice role="status">
-        {voice ? 'Voice message unavailable' : 'Audio unavailable'}
-        {#if voice?.duration}<span class="time"> · {formatTime(voice.duration)}</span>{/if}
+    <div class="status" class:voice>
+        <span role="status">
+            {voice ? 'Voice message unavailable' : 'Audio unavailable'}
+            {#if voice?.duration}<span class="time"> · {formatTime(voice.duration)}</span>{/if}
+        </span>
+        {#if src}
+            <button type="button" class="retry" bind:this={retryButton} onclick={retryAudio}>{voice ? 'Retry voice message' : 'Retry audio'}</button>
+        {/if}
     </div>
 {:else}
     <div class="audioplayer" class:voice role="group" aria-label={voice ? 'Voice message' : 'Audio player'}>
-        <button type="button" class="play" aria-label={playLabel} title={playLabel} onclick={togglePlayback}>
+        <button type="button" class="play" bind:this={playButton} aria-label={playLabel} title={playLabel} onclick={togglePlayback}>
             <Icon name={ended ? 'player/restart' : paused ? 'player/play' : 'player/pause'} width={22} />
         </button>
         <div class="position">
@@ -107,7 +134,7 @@
     {#if playRejected}<div class="status" role="status">{voice ? 'Voice message could not play. Try again.' : 'Audio could not play. Try again.'}</div>{/if}
     <audio bind:this={audio} bind:currentTime bind:duration bind:paused bind:ended bind:muted
         bind:volume={() => settings.volume, () => {}} bind:playbackRate={() => speed, () => {}}
-        {src} preload="metadata" onerror={() => { failed = true }}></audio>
+        {src} preload="metadata" onerror={audioFailed}></audio>
 {/if}
 
 <style>
@@ -170,5 +197,6 @@
     .time, .status { font-size: 12px; }
     .time { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .status { padding: 4px 0; }
+    .retry { height: auto; min-height: 32px; margin-top: 3px; padding: 2px 8px; background: var(--hover); }
     button:focus-visible, input:focus-visible { outline: 2px solid #9aa6ff; outline-offset: 1px; }
 </style>

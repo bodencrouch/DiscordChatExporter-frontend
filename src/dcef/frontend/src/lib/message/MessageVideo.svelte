@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { tick } from 'svelte'
     import { online } from "../../js/stores/settingsStore.svelte"
     import { checkUrl } from "../../js/helpers";
     import AttachmentDownload from "./AttachmentDownload.svelte";
@@ -6,20 +7,39 @@
 
     let { attachment, autoplay = false }: { attachment: Asset; autoplay?: boolean } = $props();
     const url = $derived(checkUrl(attachment, $online))
+    let video = $state<HTMLVideoElement>()
+    let retryButton = $state<HTMLButtonElement>()
     let failed = $state(false)
     $effect(() => {
         if (url) failed = false
     })
+
+    async function retryVideo() {
+        failed = false
+        await tick()
+        video?.focus({preventScroll: true})
+    }
+
+    async function videoFailed() {
+        const restoreFocus = document.activeElement === video
+        failed = true
+        await tick()
+        if (restoreFocus && document.activeElement === document.body) retryButton?.focus({preventScroll: true})
+    }
 
 </script>
 
 <div class="video-wrapper">
     {#if url && !failed}
         <video class="message-video" controls playsinline {autoplay} preload="metadata"
-            src={url} onerror={() => failed = true} aria-label={attachment.filenameWithoutHash}
+            src={url} bind:this={video} onerror={videoFailed} aria-label={attachment.filenameWithoutHash}
             style:aspect-ratio={attachment.width && attachment.height ? attachment.width / attachment.height : undefined}></video>
     {:else}
-        <p role="status">Video preview unavailable.</p>
+        <div class="unavailable">
+            <strong>{attachment.filenameWithoutHash}</strong>
+            <p role="status">Video preview unavailable.</p>
+            {#if url}<button type="button" bind:this={retryButton} onclick={retryVideo}>Retry video preview</button>{/if}
+        </div>
     {/if}
     <div class="download"><AttachmentDownload {attachment} /></div>
 </div>
@@ -39,5 +59,7 @@
     }
 
     p { margin: 4px 0; color: var(--muted); font-size: 13px; }
+    .unavailable { max-width: 300px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--sidebar); overflow-wrap: anywhere; }
+    .unavailable button { padding: 6px 8px; border-radius: 5px; background: var(--hover); cursor: pointer; }
     .download { display: flex; justify-content: end; max-width: 300px; }
 </style>
