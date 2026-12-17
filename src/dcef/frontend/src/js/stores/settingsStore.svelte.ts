@@ -2,7 +2,7 @@ import { derived, writable } from "svelte/store";
 
 export const nameRenderer = writable("nickname");
 export const startingDayOfTheWeek = writable(0);
-export const locale = writable('en');  // for date formatting
+export const locale = writable(navigator.languages[0]?.split('-')[0] || 'en');
 export const dateFormat = writable('DD/MM/YYYY');
 export const timeFormat = writable('HH:mm');
 

@@ -2,11 +2,11 @@
     import { getContext } from 'svelte'
     import { readable, type Readable } from 'svelte/store'
     import { searchHighlightContext } from '../search/searchQuery'
-    import { hideSpoilers, online } from "../../js/stores/settingsStore.svelte";
+    import { hideSpoilers, locale, online } from "../../js/stores/settingsStore.svelte";
     import type { Author, Channel, Emoji, Mention, Role } from "../../js/interfaces";
     import { getViewUserState } from "../viewuser/viewUserState.svelte";
     import { onUserRightClick } from "./messageRightClick";
-    import { formatRelativeTimestamp, timestampClock } from "../../js/discordTimestamp";
+    import { formatDiscordTimestamp, formatTimestampTitle, timestampClock, type DiscordTimestampStyle } from "../../js/discordTimestamp";
     import { parseMarkdown } from "../../js/markdownParser";
     import { copyTextToClipboard } from "../../js/helpers";
     import { notify } from "../../js/stores/archive.svelte";
@@ -23,7 +23,7 @@
 
     function highlightText(root: DocumentFragment, pattern: RegExp) {
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-            acceptNode: node => node.parentElement?.closest('button')
+            acceptNode: node => node.parentElement?.closest('button, time[data-time-style]')
                 ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
         })
         const nodes: Text[] = []
@@ -90,25 +90,39 @@
         if (!handleMention(event)) revealSpoiler(event)
     }
 
-    function refreshRelativeTimes(root: Element, now = Date.now()) {
-        for (const time of root.querySelectorAll<HTMLElement>('time[data-relative-seconds]')) {
-            const label = formatRelativeTimestamp(Number(time.dataset.relativeSeconds), now)
+    function refreshTimes(root: ParentNode, language: string, now = Date.now(), relativeOnly = false) {
+        const selector = relativeOnly ? 'time[data-relative-seconds]' : 'time[data-time-style]'
+        for (const time of root.querySelectorAll<HTMLTimeElement>(selector)) {
+            const seconds = Date.parse(time.dateTime) / 1000
+            const label = formatDiscordTimestamp(seconds, time.dataset.timeStyle as DiscordTimestampStyle, language, now)
             if (time.textContent !== label) time.textContent = label
+            if (!relativeOnly) time.title = formatTimestampTitle(seconds, language)
         }
     }
 
-    function liveRelativeTimes(root: HTMLElement, enabled: boolean) {
-        let unsubscribe: (() => void) | undefined
-        function update(active: boolean) {
-            if (active && !unsubscribe) {
-                unsubscribe = timestampClock.subscribe(now => refreshRelativeTimes(root, now))
-            } else if (!active && unsubscribe) {
-                unsubscribe()
-                unsubscribe = undefined
+    function liveTimes(root: HTMLElement, flags: {timestamps: boolean; relative: boolean}) {
+        let language = $locale
+        let stopLocale: (() => void) | undefined
+        let stopClock: (() => void) | undefined
+        function update({timestamps, relative}: typeof flags) {
+            if (timestamps && !stopLocale) {
+                stopLocale = locale.subscribe(value => {
+                    language = value
+                    refreshTimes(root, language)
+                })
+            } else if (!timestamps) {
+                stopLocale?.()
+                stopLocale = undefined
+            }
+            if (relative && !stopClock) {
+                stopClock = timestampClock.subscribe(now => refreshTimes(root, language, now, true))
+            } else if (!relative) {
+                stopClock?.()
+                stopClock = undefined
             }
         }
-        update(enabled)
-        return { update, destroy: () => unsubscribe?.() }
+        update(flags)
+        return { update, destroy: () => { stopLocale?.(); stopClock?.() } }
     }
 
     function revealSpoiler(event: MouseEvent) {
@@ -119,7 +133,7 @@
         event.stopPropagation()
         if ($highlight) highlightText(content.content, $highlight)
         content.replaceWith(content.content)
-        refreshRelativeTimes(spoiler)
+        refreshTimes(spoiler, $locale)
         spoiler.focus()
         event.target.remove()
     }
@@ -129,9 +143,10 @@
         return parts.length > 0 && parts.every(part => /^(?:<a?:\w{2,32}:\d{17,24}>|:\w{2,32}:)+$/.test(part))
     }
 
-    function previewText(html: string) {
+    function previewText(html: string, language: string) {
         const template = document.createElement('template')
         template.innerHTML = html
+        refreshTimes(template.content, language)
         for (const controls of template.content.querySelectorAll('.code-toolbar')) controls.remove()
         for (const image of template.content.querySelectorAll('img')) image.replaceWith(image.alt)
         return (template.content.textContent ?? '').replace(/\s+/g, ' ').trim()
@@ -151,10 +166,12 @@
 
 
 {#if plainPreview}
-    <span>{previewText(processedHtml)}</span>
+    <span>{previewText(processedHtml, $locale)}</span>
 {:else}
     <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-    <span use:liveRelativeTimes={!!content?.includes(':R>')} class:onlyemojis={bigEmojis} class:smallemojis={!bigEmojis} class="message-markdown" on:click={handleClick} on:contextmenu={handleMention}>{@html highlightedHtml(processedHtml, $highlight)}</span>
+    <span use:liveTimes={{timestamps: processedHtml.includes('data-time-style='), relative: processedHtml.includes('data-relative-seconds=')}}
+        class:onlyemojis={bigEmojis} class:smallemojis={!bigEmojis} class="message-markdown"
+        on:click={handleClick} on:contextmenu={handleMention}>{@html highlightedHtml(processedHtml, $highlight)}</span>
 {/if}
 
 

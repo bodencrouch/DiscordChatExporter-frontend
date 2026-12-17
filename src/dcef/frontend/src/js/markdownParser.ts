@@ -183,7 +183,7 @@ const timestamp: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
         const title = SimpleMarkdown.sanitizeText(formatTimestampTitle(seconds))
         const label = SimpleMarkdown.sanitizeText(formatDiscordTimestamp(seconds, style))
         const relative = style === 'R' ? ` data-relative-seconds="${seconds}"` : ''
-        return `<time class="message-time" datetime="${date.toISOString()}" title="${title}"${relative}>${label}</time>`
+        return `<time class="message-time" data-time-style="${style}" datetime="${date.toISOString()}" title="${title}"${relative}>${label}</time>`
     },
 }
 
