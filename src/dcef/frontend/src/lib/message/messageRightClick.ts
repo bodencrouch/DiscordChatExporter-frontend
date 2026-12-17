@@ -98,7 +98,8 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
         }
     }
     const anchor = target?.closest<HTMLAnchorElement>('a[href]')
-    if (anchor) items.push(...linkMenuItems(anchor))
+    const timestamp = anchor?.matches('a.timestamp')
+    if (anchor && !timestamp) items.push(...linkMenuItems(anchor))
     const image = target instanceof HTMLImageElement ? target
         : target?.closest('[data-archive-image-control]')?.querySelector('img[data-archive-image]')
     if (image instanceof HTMLImageElement && !image.closest('.message-reaction')) {
@@ -117,7 +118,9 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     const saved = archive.bookmarks.some(item => item.id === message._id)
     items.push({name: saved ? 'Remove Bookmark' : 'Save Message', icon: 'saved', action: () => toggleBookmark(message)})
     items.push({name: 'Mark Unread', action: () => markUnread(message)})
-    if (row?.classList.contains('jumpable') || archive.panel === 'saved') items.push({name: 'Jump to Message', action: () => jumpToMessage(message)})
+    if (timestamp || row?.classList.contains('jumpable') || archive.panel === 'saved') {
+        items.push({name: 'Jump to Message', action: () => jumpToMessage(message)})
+    }
     items.push(copyItem('Copy Message Link', archiveMessageLink(message), true))
     const original = originalDiscordMessageLink(message)
     if (original) items.push(copyItem('Copy Original Discord Link', original))
