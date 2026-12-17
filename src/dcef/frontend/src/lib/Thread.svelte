@@ -2,6 +2,7 @@
     import { tick } from 'svelte'
     import ForumPostTags from './ForumPostTags.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
+    import ChannelListToggle from './ChannelListToggle.svelte'
     import { channelMenu } from "./menuchannels/channelMenu"
     import UnreadBar from './UnreadBar.svelte'
     import UnreadDivider from './UnreadDivider.svelte'
@@ -80,10 +81,8 @@
 <div class="thread-wrapper">
     <div class="header-main">
         <div class="thread-name">
-            {#if layoutState.mobile}
-                <button aria-label="Toggle channel list" class="hamburger-icon" onclick={layoutState.toggleSidePanel}>
-                    <Icon name="other/hamburger" width={20} />
-                </button>
+            {#if layoutState.mobile && layoutState.threadshown && !layoutState.mobileSearchOpen}
+                <ChannelListToggle />
             {/if}
             {#if guildState.thread?.name}
                 <ChannelIcon channel={guildState.thread} width={20} />
@@ -160,15 +159,6 @@
     .thread-tags { flex: none; padding: 6px 14px; border-bottom: 1px solid var(--edge); }
     .thread-search { color: var(--muted); padding: 4px; border-radius: 5px; display: grid; place-items: center; cursor: pointer; }
     .thread-search:hover { background: var(--hover); color: var(--text); }
-    .hamburger-icon {
-        cursor: pointer;
-        color: var(--muted);
-        margin-right: 10px;
-        &:hover {
-            color: var(--text-normal);
-        }
-    }
-
     .pin-wrapper {
         position: relative;
         .pin-btn {

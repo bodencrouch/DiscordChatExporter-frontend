@@ -4,6 +4,7 @@
     import { channelMenu } from "./menuchannels/channelMenu"
     import { archive, openChannelDetails, openSavedMessages, openThreads } from '../js/stores/archive.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
+    import ChannelListToggle from './ChannelListToggle.svelte'
     import { getGuildState } from "../js/stores/guildState.svelte";
     import { getLayoutState } from "../js/stores/layoutState.svelte";
     import InboxButton from './InboxButton.svelte'
@@ -50,10 +51,8 @@
 <div class="header-main" class:threadshown={layoutState.threadshown}>
     {#if !(layoutState.searchshown && layoutState.mobile)}
         <div class="channel-name">
-            {#if layoutState.mobile}
-                <button aria-label="Toggle channel list" class="hamburger-icon" onclick={layoutState.toggleSidePanel}>
-                    <Icon name="other/hamburger" width={20} />
-                </button>
+            {#if layoutState.mobile && !layoutState.threadshown}
+                <ChannelListToggle />
             {/if}
             {#if guildState.channel?.name}
                 <ChannelIcon channel={guildState.channel} width={20} />
@@ -159,15 +158,6 @@
 
 
 
-    .hamburger-icon {
-        cursor: pointer;
-        color: var(--muted);
-        margin-right: 10px;
-        &:hover {
-            color: var(--text-normal);
-        }
-    }
-
     .search-wrapper {
         position: relative;
     }
@@ -224,7 +214,7 @@
         font-weight: 600;
         color: var(--text);
         flex: 1; min-width: 0; overflow: hidden; align-items: center;
-        & > :global(svg), .hamburger-icon { flex: none; }
+        & > :global(svg) { flex: none; }
         .name { flex-shrink: 1; }
     }
 </style>

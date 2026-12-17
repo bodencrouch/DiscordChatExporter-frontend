@@ -175,10 +175,14 @@
             }
         } else if (key === 'escape' && !mod && !event.altKey) {
             const conversation = guildState.threadId ?? guildState.channelId
-            if (layoutState.threadpinnedshown) layoutState.hideThreadPinned()
+            if (layoutState.mobile && layoutState.mobilesidepanelshown) {
+                event.preventDefault()
+                layoutState.hideSidePanel()
+                await tick()
+                document.getElementById('archive-channel-list-toggle')?.focus({preventScroll: true})
+            } else if (layoutState.threadpinnedshown) layoutState.hideThreadPinned()
             else if (layoutState.channelpinnedshown) layoutState.hideChannelPinned()
             else if (archive.members && !layoutState.threadshown && !layoutState.searchshown) closeAuthors()
-            else if (layoutState.mobile && layoutState.mobilesidepanelshown) layoutState.hideSidePanel()
             else if (layoutState.mobileSearchOpen) {
                 search.hideSearch(true)
                 if (layoutState.threadshown) {
@@ -287,8 +291,8 @@
     class:threadshown={layoutState.threadshown} class:threadhidden={!layoutState.threadshown}
     class:mobilesearchopen={layoutState.mobileSearchOpen}
     >
-      <div data-keyboard-section class="guilds" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><Guilds /></div>
-      <div data-keyboard-section class="channels" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><MenuCategories /></div>
+      <div id="archive-server-list" data-keyboard-section class="guilds" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><Guilds /></div>
+      <div id="archive-channel-list" data-keyboard-section class="channels" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><MenuCategories /></div>
       <div class="header-main" inert={layoutState.mobile && layoutState.threadshown && !layoutState.mobileSearchOpen}><HeaderMain /></div>
       <div data-keyboard-section class="channel" inert={layoutState.mobile && (layoutState.threadshown || layoutState.mobilesidepanelshown || layoutState.searchshown)}>
         <Channel obscured={layoutState.mobile && archive.members && !layoutState.searchshown && !layoutState.threadshown} />
