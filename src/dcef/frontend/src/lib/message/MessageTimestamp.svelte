@@ -1,6 +1,5 @@
 <script lang="ts">
-    import { changeMessageId } from "../../js/stores/guildState.svelte";
-    import { archive } from "../../js/stores/archive.svelte";
+    import { jumpToMessage } from "./messageRightClick";
     import { archiveLink } from "../../js/helpers";
     import { renderTime, renderTimestamp } from "../../js/time";
 
@@ -16,10 +15,8 @@
 <a class="timestamp" class:compact href={archiveLink(guildId, channelOrThreadId, messageId)}
     title={compact ? renderTimestamp(timestamp) : undefined} on:click={(event) => {
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-    // Navigation within the same conversation keeps the current search view.
-    if (archive.panel === 'saved') return;
     event.preventDefault();
-    void changeMessageId(channelOrThreadId, messageId);
+    void jumpToMessage({guildId, channelId: channelOrThreadId, _id: messageId});
 }}>
     <time datetime={timestamp}>{compact ? renderTime(timestamp) : renderTimestamp(timestamp)}</time>
 </a>
