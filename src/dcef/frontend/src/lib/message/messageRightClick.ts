@@ -13,6 +13,7 @@ import { getSearchState } from '../search/searchState.svelte'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
 import { contextImage, imageMenuItems } from '../imagegallery/imageActions'
 import { contextLink, linkMenuItems, messageLinkMenuItems } from '../linkActions'
+import { videoMenuItems } from '../videoActions'
 import { messageKind } from './messageEnums'
 
 export async function searchArchive(prompt: string) {
@@ -89,6 +90,7 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     const anchor = contextLink(target)
     const timestamp = anchor?.matches('a.timestamp')
     if (anchor && !timestamp) items.push(...linkMenuItems(anchor))
+    items.push(...videoMenuItems(target))
     const image = contextImage(target)
     if (image) {
         items.push(...imageMenuItems(image, image.dataset.archiveImage || image.alt))
@@ -122,6 +124,6 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
         if (source) items.push(copyItem('Copy Referenced Discord Link', source))
     }
     items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
-    const trigger = target?.closest<HTMLElement>('a[href], [data-archive-image-control], [data-copy-code], button, input')
+    const trigger = target?.closest<HTMLElement>('a[href], [data-archive-image-control], [data-copy-code], video[data-context], button, input')
     showMenu(e, items, trigger ?? anchor ?? undefined)
 }
