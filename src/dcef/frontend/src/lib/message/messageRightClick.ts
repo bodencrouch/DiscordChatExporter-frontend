@@ -89,8 +89,13 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     const selection = window.getSelection()
     const items: MenuItem[] = []
     const opener = e.currentTarget instanceof HTMLElement ? e.currentTarget : null
-    if (selection && !selection.isCollapsed && row?.contains(selection.anchorNode) && row.contains(selection.focusNode)) {
-        items.push(copyItem('Copy Selection', selection.toString()))
+    if (row && selection && !selection.isCollapsed && selection.rangeCount) {
+        const scope = row.closest('.scroll-container') ?? row
+        const withinConversation = scope.contains(selection.anchorNode) && scope.contains(selection.focusNode)
+        if (withinConversation && selection.getRangeAt(0).intersectsNode(row)) {
+            const selectedText = selection.toString()
+            if (selectedText) items.push(copyItem('Copy Selection', selectedText))
+        }
     }
     const anchor = target?.closest<HTMLAnchorElement>('a[href]')
     if (anchor) items.push(...linkMenuItems(anchor))
