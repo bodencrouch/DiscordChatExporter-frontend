@@ -2,6 +2,7 @@
     import type { Asset } from '../js/interfaces'
 
     type Sort = 'activity' | 'newest' | 'messages'
+    type Layout = 'list' | 'gallery'
     type PostMessage = {
         _id?: string
         content?: string
@@ -21,6 +22,34 @@
         page?: { previews: Preview[]; next: number | null; scrollTop: number }
     }
     const forumViews = new Map<string, ForumView>()
+    const layoutKey = 'dcef.forumLayouts.v1'
+
+    function readForumLayouts(): Record<string, Layout> {
+        try {
+            const saved: unknown = JSON.parse(localStorage.getItem(layoutKey) ?? '{}')
+            if (!saved || typeof saved !== 'object') return {}
+            return Object.fromEntries(Object.entries(saved).filter(([id, layout]) =>
+                /^\d{1,24}$/.test(id) && (layout === 'list' || layout === 'gallery')))
+        } catch {
+            return {}
+        }
+    }
+
+    function legacyLayout(): Layout | undefined {
+        try {
+            const saved = localStorage.getItem('dcef.forumLayout')
+            return saved === 'list' || saved === 'gallery' ? saved : undefined
+        } catch {
+            return undefined
+        }
+    }
+
+    let forumLayouts = $state(readForumLayouts())
+    window.addEventListener('storage', event => {
+        if (event.storageArea === localStorage && (event.key === layoutKey || event.key === null)) {
+            forumLayouts = readForumLayouts()
+        }
+    })
 </script>
 
 <script lang="ts">
@@ -58,10 +87,10 @@
     let loaded = !!restoredPage
     let filter = $state(restoredView?.filter ?? '')
     let sort = $state<Sort>(restoredView?.sort ?? untrack(() => parent.forumSort ?? 'activity'))
-    let gallery = $state(untrack(() => (localStorage.getItem('dcef.forumLayout') ?? parent.forumLayout) === 'gallery'))
+    const previousLayout = legacyLayout()
     let selectedTags = $state(restoredTags)
     const tags = $derived(forum ? parent.forumTags ?? [] : [])
-    const grid = $derived(forum && gallery)
+    const grid = $derived(forum && (forumLayouts[parent._id] ?? previousLayout ?? parent.forumLayout) === 'gallery')
     let previews = $state<Preview[]>(restoredPage?.previews ?? [])
     let next = $state<number | null>(restoredPage?.next ?? null)
     let loading = $state(!restoredPage)
@@ -105,8 +134,12 @@
     }
 
     function setLayout(useGallery: boolean) {
-        gallery = useGallery
-        localStorage.setItem('dcef.forumLayout', gallery ? 'gallery' : 'list')
+        forumLayouts = {...forumLayouts, ...readForumLayouts(), [parent._id]: useGallery ? 'gallery' : 'list'}
+        try {
+            localStorage.setItem(layoutKey, JSON.stringify(forumLayouts))
+        } catch {
+            // Keep the current layout usable when browser storage is unavailable.
+        }
     }
 
     function toggleTag(id: string) {
@@ -196,20 +229,47 @@
         return openArchiveDestination({guild: post.guildId, channel: post._id, id: messageId})
     }
 
+    async function loadMore(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+        const offset = next
+        if (offset === null) return
+        const control = event.currentTarget
+        const restore = document.activeElement === control
+        const existing = new Set(cards.map(({post}) => post._id))
+        const pending = load(filter.trim(), sort, selectedTags, offset)
+        const startedRequest = request
+        await pending
+        await tick()
+        if (!restore || failed || request !== startedRequest || !postList?.isConnected ||
+            (document.activeElement !== document.body && document.activeElement !== control)) return
+        const newPost = Array.from(postList.querySelectorAll<HTMLButtonElement>('button[data-thread-post]'))
+            .find(button => !existing.has(button.dataset.threadPost ?? ''))
+        const destination = newPost ?? (control.isConnected ? control : searchInput)
+        destination?.focus()
+    }
+
     function navigate(event: KeyboardEvent) {
-        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-            (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
         const target = event.target
         if (!(target instanceof HTMLElement) || (target !== searchInput && !target.matches('button.post'))) return
+        const vertical = event.key === 'ArrowUp' || event.key === 'ArrowDown'
+        const horizontal = event.key === 'ArrowLeft' || event.key === 'ArrowRight'
+        if (!vertical && !(grid && target !== searchInput && horizontal)) return
         const rows = [...postList.querySelectorAll<HTMLButtonElement>('button.post')]
         const index = rows.findIndex(button => button === target)
-        const next = target === searchInput
-            ? rows[event.key === 'ArrowUp' ? rows.length - 1 : 0]
-            : event.key === 'ArrowUp' && index === 0 ? searchInput : rows[index + (event.key === 'ArrowUp' ? -1 : 1)]
-        if (next) {
-            event.preventDefault()
-            next.focus()
+        let destination: HTMLElement | undefined
+        if (target === searchInput) {
+            destination = rows[event.key === 'ArrowUp' ? rows.length - 1 : 0]
+        } else {
+            const columns = grid ? getComputedStyle(postList).gridTemplateColumns.split(/\s+/).length : 1
+            const column = index % columns
+            if (event.key === 'ArrowUp') destination = index < columns ? searchInput : rows[index - columns]
+            else if (event.key === 'ArrowDown' && index - column + columns < rows.length) {
+                destination = rows[Math.min(index + columns, rows.length - 1)]
+            } else if (event.key === 'ArrowLeft' && column > 0) destination = rows[index - 1]
+            else if (event.key === 'ArrowRight' && column < columns - 1) destination = rows[index + 1]
         }
+        if (destination || target !== searchInput) event.preventDefault()
+        destination?.focus()
     }
 </script>
 
@@ -292,7 +352,7 @@
         <p role="status">{(filter.trim() || selectedTags.length) ? 'No matching ' + itemName : 'No ' + itemName + ' in this archive'}</p>
     {/if}
     {#if !loading && !failed && next !== null}
-        <button class="load" type="button" onclick={() => load(filter.trim(), sort, selectedTags, next!)}>Load more {itemName}</button>
+        <button class="load" type="button" onclick={loadMore}>Load more {itemName}</button>
     {/if}
 </section>
 
