@@ -1,7 +1,9 @@
 <script lang="ts">
+    import { onMount } from 'svelte'
     import { online } from "../js/stores/settingsStore.svelte"
     import { checkUrl } from '../js/helpers'
     import { getGuildState } from '../js/stores/guildState.svelte'
+    import { getLayoutState } from '../js/stores/layoutState.svelte'
     import { closeAuthors } from '../js/stores/archive.svelte'
     import { onUserRightClick } from './message/messageRightClick'
     import { getViewUserState } from './viewuser/viewUserState.svelte'
@@ -17,6 +19,7 @@
         profile?: Pick<Author, 'nickname' | 'color' | 'isBot' | 'roles'>
     }
     const guild = getGuildState()
+    const layout = getLayoutState()
     const profileView = getViewUserState()
     let failedAvatars = $state<Record<string, string>>({})
 
@@ -34,11 +37,17 @@
 
     let filter = $state('')
     let authors = $state<AuthorResult[]>([])
-    let status = $state('')
+    let loading = $state(true)
+    let failed = $state(false)
     let limit = $state(100)
+    let displayedLimit = $state(100)
+    let revision = $state(0)
+    let panel = $state<HTMLElement>()
+    let input = $state<HTMLInputElement>()
+    let close = $state<HTMLButtonElement>()
     const groups = $derived.by(() => {
         const byRole = new Map<string | null, {role: Role | null; members: AuthorResult[]}>()
-        for (const author of authors.slice(0, limit)) {
+        for (const author of authors.slice(0, displayedLimit)) {
             // Legacy exports can omit hoist metadata. Only split out explicitly hoisted roles.
             const role = author.profile?.roles?.reduce<Role | null>((highest, candidate) => {
                 if (!(candidate.hoist === true || candidate.isHoisted === true) || !candidate._id || !candidate.name) return highest
@@ -59,12 +68,15 @@
     })
 
     $effect(() => {
+        revision
+        const requestedLimit = limit
         const params = new URLSearchParams({
             guild_id: guild.guildId || '000000000000000000000000',
             key: 'users', include_profile: 'true', value: filter.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), limit: String(limit + 1)
         })
         const controller = new AbortController()
-        status = 'Loading authors…'
+        loading = true
+        failed = false
         const timer = setTimeout(async () => {
             try {
                 const result = await fetch('/api/guild/search/autocomplete?' + params, { signal: controller.signal })
@@ -73,24 +85,48 @@
                 if (controller.signal.aborted) return
                 if (!Array.isArray(data)) throw new Error('Invalid author list')
                 authors = data
-                status = authors.length ? '' : 'No matching authors'
+                displayedLimit = requestedLimit
             } catch {
-                if (!controller.signal.aborted) status = 'Could not load authors'
+                if (!controller.signal.aborted) failed = true
+            } finally {
+                if (!controller.signal.aborted) loading = false
             }
         }, 180)
         return () => { clearTimeout(timer); controller.abort() }
     })
 
+    onMount(() => {
+        if (layout.mobile) close?.focus({preventScroll: true})
+        else input?.focus({preventScroll: true})
+    })
+
+    function filterChanged() {
+        authors = []
+        limit = 100
+        displayedLimit = 100
+        if (panel) panel.scrollTop = 0
+    }
+
+    function focusAuthors(event: KeyboardEvent) {
+        if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+            (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return
+        const rows = panel?.querySelectorAll<HTMLButtonElement>('button.author[data-keyboard-item]')
+        const target = rows?.[event.key === 'ArrowDown' ? 0 : rows.length - 1]
+        if (!target) return
+        event.preventDefault()
+        target.focus()
+    }
 </script>
 
-<aside id="archived-authors" data-keyboard-section aria-label="Archived authors">
-    <header>Archived authors
-        <button type="button" aria-label="Close author list" onclick={closeAuthors}><ArchiveIcon name="close" /></button>
-    </header>
-    <input aria-label="Find an author" placeholder="Find an author" bind:value={filter} oninput={() => limit = 100} />
-    {#if status}
-        <p role="status">{status}</p>
-    {:else}
+<aside id="archived-authors" data-keyboard-section aria-label="Archived authors" bind:this={panel}>
+    <div class="author-controls">
+        <header>Archived authors
+            <button type="button" bind:this={close} aria-label="Close author list" onclick={closeAuthors}><ArchiveIcon name="close" /></button>
+        </header>
+        <input aria-label="Find an author" placeholder="Find an author" bind:this={input} bind:value={filter}
+            oninput={filterChanged} onkeydown={focusAuthors} />
+    </div>
+    <div aria-busy={loading}>
         {#each groups as group (group.role?._id ?? null)}
           {#if group.role || groups.length > 1}
             <h3>{group.role?.name ?? 'Other authors'}</h3>
@@ -118,14 +154,22 @@
             </button>
           {/each}
         {/each}
-        {#if authors.length > limit}
-            <button class="author" onclick={() => limit += 100}>Show more</button>
+        {#if failed}
+            <button type="button" class="author" onclick={() => revision++}>Could not load authors. Retry</button>
+        {:else if loading}
+            <p role="status">Loading authors…</p>
+        {:else if !authors.length}
+            <p role="status">No matching authors</p>
+        {:else if authors.length > displayedLimit}
+            <button type="button" class="author" onclick={() => limit += 100}>Show more</button>
         {/if}
-    {/if}
+    </div>
 </aside>
 
 <style>
     aside { box-sizing: border-box; width: min(248px, 100%); height: 100%; padding: 12px 8px; overflow: auto; background: var(--sidebar); border-left: 1px solid var(--edge); scrollbar-width: thin; }
+    aside { scroll-padding-top: 82px; }
+    .author-controls { position: sticky; top: -12px; z-index: 1; padding-top: 4px; background: var(--sidebar); }
     header, button { display: flex; align-items: center; }
     header { justify-content: space-between; font-size: 13px; font-weight: 600; padding: 0 8px; }
     h3 { margin: 12px 8px 4px; color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; }
@@ -140,4 +184,5 @@
     .app-tag { flex: none; border-radius: 3px; background: #5865f2; padding: 1px 4px; color: white; font-size: 10px; }
     small, p { display: block; font-size: 12px; color: #aaaeb8; }
     @media(max-width: 1030px) { aside { position: absolute; right: 0; top: 0; z-index: 5; box-shadow: -8px 4px 25px #0005; } }
+    @media(max-width: 799px) { aside { width: 100%; border-left: 0; } }
 </style>

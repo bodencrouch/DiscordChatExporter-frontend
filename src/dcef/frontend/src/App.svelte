@@ -291,7 +291,7 @@
       <div data-keyboard-section class="channels" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><MenuCategories /></div>
       <div class="header-main" inert={layoutState.mobile && layoutState.threadshown && !layoutState.mobileSearchOpen}><HeaderMain /></div>
       <div data-keyboard-section class="channel" inert={layoutState.mobile && (layoutState.threadshown || layoutState.mobilesidepanelshown || layoutState.searchshown)}>
-        <Channel />
+        <Channel obscured={layoutState.mobile && archive.members && !layoutState.searchshown && !layoutState.threadshown} />
         {#if archive.members && !layoutState.searchshown && !layoutState.threadshown}
           {#key guildState.guildId}<Authors />{/key}
         {/if}

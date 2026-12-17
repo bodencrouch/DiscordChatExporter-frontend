@@ -15,6 +15,7 @@
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
+    let { obscured = false }: { obscured?: boolean } = $props()
 
     let apiGuildId = $derived(guildState.guildId ? guildState.guildId : "000000000000000000000000")
     let apiChannelId = $derived(guildState.channelId)
@@ -49,7 +50,7 @@
 {#snippet empty()}
     <div class="empty">No messages available in this export.</div>
 {/snippet}
-<div class="channel-wrapper" class:threadshown={layoutState.threadshown}>
+<div class="channel-wrapper" class:threadshown={layoutState.threadshown} inert={obscured}>
     {#if apiChannelId && guildState.channel}<UnreadBar channelId={apiChannelId} />{/if}
     <div class="channel" >
         {#if guildState.channelDirectoryFailed}
