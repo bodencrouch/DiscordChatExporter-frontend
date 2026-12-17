@@ -109,7 +109,8 @@
         const sourceHidden = !initialFocus?.getClientRects().length || initialFocus.closest('[inert]')
         const focusStillAtStart = active === initialFocus || (active === document.body && sourceHidden)
         const focusInDate = fromDate && initialFocus?.closest('[data-history-date]')
-        if (!focusStillAtStart || (initialFocus !== document.body && !focusInMessage && !focusInDate)) return
+        const focusInUnread = !fromDate && initialFocus?.closest('[data-unread-jump]')
+        if (!focusStillAtStart || (initialFocus !== document.body && !focusInMessage && !focusInDate && !focusInUnread)) return
 
         // A restored thread URL can also carry a parent-message cursor.
         if (row.closest('main.threadshown > .channel, [inert]')) return
