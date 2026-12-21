@@ -106,7 +106,7 @@ export function linkMenuItems(anchor: HTMLAnchorElement): MenuItem[] {
     const items = [destination ? copyLinkMenuItem('Copy Link', href) : copyItem('Copy Link', href)]
     if (destination?.channel) {
         const original = originalArchiveDestinationUrl(anchor, destination)
-        if (original) items.push(copyLinkMenuItem('Copy Original Link', original))
+        if (original) items.push(copyLinkMenuItem(isDiscordUrl(original) ? 'Copy Original Discord Link' : 'Copy Original Link', original))
     }
     items.push({
         name: 'Open Link', icon: 'link', action: () => {
