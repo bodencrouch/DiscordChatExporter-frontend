@@ -5,8 +5,9 @@
     interface MyProps {
         images: Asset[];
         isAttachment: boolean;
+        galleryAssets?: Asset[];
     }
-    let { images, isAttachment}: MyProps = $props();
+    let { images, isAttachment, galleryAssets}: MyProps = $props();
 
     let groupedImageAttachments = $derived.by(() => {
 		if (images.length == 0) {
@@ -57,7 +58,7 @@
     {#each groupedImageAttachments as imageGroup}
         <div class="image-row" >
             {#each imageGroup as image}
-                <Image assets={images} asset={image} class="global-tiledimage {(imageGroup.length > 1 || images.length == 3) ? 'global-setaspectratio' : ''}" />
+                <Image assets={galleryAssets ?? images} asset={image} class="global-tiledimage {(imageGroup.length > 1 || images.length == 3) ? 'global-setaspectratio' : ''}" />
             {/each}
         </div>
     {/each}

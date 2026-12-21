@@ -1,5 +1,6 @@
 import type { Channel, Message, Role } from '../interfaces'
 import type { MessageLocation } from '../helpers'
+import type { SharedConversation, SharedMediaAnchor } from '../../lib/sharedItems'
 
 export type Bookmark = {
     id: string
@@ -57,7 +58,7 @@ export const archive = $state({
     reopenInbox: false,
     inboxTab: 'unreads' as 'unreads' | 'mentions',
     inboxMentionScope: '',
-    sharedChannel: null as { guild: string | null; id: string; name: string } | null,
+    sharedChannel: null as SharedConversation | null,
     detailsChannel: null as (Channel & { threads?: Channel[] }) | null,
     threadsChannel: null as (Channel & { threads: Channel[] }) | null,
     members: false,
@@ -185,10 +186,10 @@ export function markGuildRead(id: string) {
 let detailsOpener: HTMLElement | null = null
 let sharedOpener: HTMLElement | null = null
 
-export function openSharedItems(channel: { guildId: string | null; _id: string; name: string }) {
+export function openSharedItems(channel: { guildId: string | null; _id: string; name: string }, anchor?: SharedMediaAnchor) {
     sharedOpener = archive.panel === 'details' ? detailsOpener
         : document.activeElement instanceof HTMLElement ? document.activeElement : null
-    archive.sharedChannel = { guild: channel.guildId, id: channel._id, name: channel.name }
+    archive.sharedChannel = { guild: channel.guildId, id: channel._id, name: channel.name, anchor }
     archive.panel = 'shared'
 }
 

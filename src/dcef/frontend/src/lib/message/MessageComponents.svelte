@@ -6,6 +6,7 @@
     import { online } from '../../js/stores/settingsStore.svelte'
     import AudioPlayer from '../audioplayer/AudioPlayer.svelte'
     import Image from '../imagegallery/Image.svelte'
+    import { isGalleryAsset } from '../imagegallery/imagegalleryState.svelte'
     import AttachmentDownload from './AttachmentDownload.svelte'
     import MessageAttachmentTxt from './MessageAttachmentTxt.svelte'
     import MediaSpoiler from './MediaSpoiler.svelte'
@@ -34,7 +35,7 @@
             {#if !asset || !url}
                 <span class="unavailable">{label} · {asset && checkUrl(asset, true) ? 'Online mode is off' : 'Unavailable in this archive'}</span>
             {:else if !file && kind === 'video'}
-                <MessageVideo attachment={asset} />
+                <MessageVideo attachment={asset} galleryAssets={assets} />
             {:else if !file && kind === 'audio'}
                 <AudioPlayer src={url} />
             {:else if file && isTextAttachment(asset)}
@@ -104,10 +105,10 @@
             {@const entries = componentGallery(component).map(item => ({
                 asset: componentMedia(item.media, attachments, undefined, item.spoiler), item
             }))}
-            {@const images = entries.flatMap(({asset}) => asset && attachmentKind(asset) === 'image' && checkUrl(asset, $online) ? [asset] : [])}
+            {@const galleryAssets = entries.map(({asset}) => asset).filter(asset => isGalleryAsset(asset, $online))}
             <div class="gallery" class:single={entries.length === 1}>
                 {#each entries as {asset, item}}
-                    <div>{@render media(asset, item.description || asset?.filenameWithoutHash || 'Gallery media', !!item.spoiler, false, images)}</div>
+                    <div>{@render media(asset, item.description || asset?.filenameWithoutHash || 'Gallery media', !!item.spoiler, false, galleryAssets)}</div>
                 {/each}
             </div>
         {:else if kind === 13}

@@ -5,7 +5,7 @@ from heapq import merge
 from itertools import islice
 from typing import Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from ..common.helpers import pad_id
 from ..common.cursor_pagination import cursor_pagination
@@ -118,9 +118,13 @@ def get_shared_messages(
 	guild_id: str = Query(pattern=r"^\d{1,24}$"),
 	kind: Literal["media", "files", "links"] = "media",
 	before: str | None = Query(default=None, pattern=r"^\d{1,24}$"),
+	after: str | None = Query(default=None, pattern=r"^\d{1,24}$"),
+	around: str | None = Query(default=None, pattern=r"^\d{1,24}$"),
 	limit: int = Query(default=24, ge=1, le=60),
 ):
-	"""Return recent messages with shared items in this exact conversation."""
+	"""Page through messages with shared items in this exact conversation."""
+	if sum(cursor is not None for cursor in (before, after, around)) > 1:
+		raise HTTPException(status_code=422, detail="Supply only one shared-media cursor")
 	collection = Database.get_guild_collection(pad_id(guild_id), "messages")
 	prefixes = ("", "forwardedMessage.")
 	if kind == "files":
@@ -138,9 +142,6 @@ def get_shared_messages(
 		"author._id": {"$nin": Database.get_denylisted_user_ids()},
 		"$or": matches,
 	}
-	if before:
-		query["_id"] = {"$lt": pad_id(before)}
-
 	fields = {field: 1 for field in ("author.name", "author.nickname", "timestamp", "channelId", "channelName",
 		"guildId", "isPinned", "components", "forwardedMessage.components")}
 	if kind == "links":
@@ -156,11 +157,44 @@ def get_shared_messages(
 			fields.update({"content": {"$slice": 1}, "forwardedMessage.content": 1})
 			for prefix in prefixes:
 				fields.update({f"{prefix}embeds.{field}": 1 for field in ("url", "images", "image", "thumbnail", "video")})
-	messages = list(collection.find(query, fields).sort("_id", -1).limit(limit + 1))
+	def scan(bound, direction, count):
+		scope = {**query, "_id": bound} if bound else query
+		return list(collection.find(scope, fields).sort("_id", direction).limit(count + 1))
+
+	older = newer = None
+	if around:
+		pivot = pad_id(around)
+		newer_limit = limit // 2
+		older_limit = limit - newer_limit
+		rising = scan({"$gt": pivot}, 1, newer_limit)
+		falling = scan({"$lte": pivot}, -1, older_limit)
+		if len(falling) < older_limit and len(rising) > newer_limit:
+			newer_limit = limit - len(falling)
+			rising = scan({"$gt": pivot}, 1, newer_limit)
+		elif len(rising) < newer_limit and len(falling) > older_limit:
+			older_limit = limit - len(rising)
+			falling = scan({"$lte": pivot}, -1, older_limit)
+		messages = rising[:newer_limit][::-1] + falling[:older_limit]
+		if len(rising) > newer_limit:
+			newer = messages[0]["_id"] if messages else pivot
+		if len(falling) > older_limit:
+			older = messages[-1]["_id"]
+	elif after:
+		rising = scan({"$gt": pad_id(after)}, 1, limit)
+		messages = rising[:limit][::-1]
+		if len(rising) > limit:
+			newer = messages[0]["_id"]
+	else:
+		falling = scan({"$lt": pad_id(before)} if before else None, -1, limit)
+		messages = falling[:limit]
+		if len(falling) > limit:
+			older = messages[-1]["_id"]
 	for message in messages:
 		message["isPinned"] = bool(message.get("isPinned"))
-	older = messages[limit - 1]["_id"] if len(messages) > limit else None
-	return {"messages": messages[:limit], "older": older}
+	result = {"messages": messages, "older": older}
+	if around or after:
+		result["newer"] = newer
+	return result
 
 
 @router.get("/inbox/mentions")

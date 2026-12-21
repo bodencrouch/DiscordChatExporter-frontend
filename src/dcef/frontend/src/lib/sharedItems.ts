@@ -6,6 +6,8 @@ import { embedSpoilerForText, embedSpoilerSource, markdownLinks, type MarkdownLi
 import type { MediaMessageSource } from './message/messageMenuItems'
 
 export type SharedKind = 'media' | 'files' | 'links'
+export type SharedMediaAnchor = {messageId: string; assetId?: string; path?: string}
+export type SharedConversation = {guild: string | null; id: string; name: string; anchor?: SharedMediaAnchor}
 type SharedBody = { components?: Message['components']; flags?: Message['flags']; attachments?: Asset[] | null; embeds?: Message['embeds'] }
 export type SharedMessage = MediaMessageSource & Pick<Message, 'timestamp'> & SharedBody & {
     author: Pick<Message['author'], 'name' | 'nickname'>

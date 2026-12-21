@@ -6,7 +6,7 @@
     import { contextMenu, showMenu, type MenuItem } from '../js/stores/menuStore'
     import { humanFileSize, isSpoilerAttachment } from '../js/helpers'
     import { attachmentKind, isTextAttachment } from '../js/attachment'
-    import { sharedAssetUrl, sharedItems, type SharedItem, type SharedKind, type SharedMessage } from './sharedItems'
+    import { sharedAssetUrl, sharedItems, type SharedConversation, type SharedItem, type SharedKind, type SharedMessage } from './sharedItems'
     import { contextLink, linkMenuItems, showMessageLinkMenu } from './linkActions'
     import { mediaMessageMenuItems } from './message/messageMenuItems'
     import { videoMenuItems } from './videoActions'
@@ -23,7 +23,8 @@
     import AudioPlayer from './audioplayer/AudioPlayer.svelte'
     import Menu from './components/menu/Menu.svelte'
 
-    let { channel }: { channel: { guild: string | null; id: string; name: string } } = $props()
+    let { channel }: { channel: SharedConversation } = $props()
+    type Cursor = { direction: 'around' | 'after' | 'before'; id: string }
     const types = [
         {value: 'media', label: 'Media'},
         {value: 'files', label: 'Files'},
@@ -34,6 +35,7 @@
     let kind = $state<SharedKind>('media')
     let messages = $state<SharedMessage[]>([])
     let older = $state<string | null>(null)
+    let newer = $state<string | null>(null)
     let loading = $state(true)
     let failed = $state(false)
     let imageStatus = $state('')
@@ -41,13 +43,22 @@
     let term = $derived(filter.trim().toLowerCase())
     let searchingOlder = $state(false)
     let retryOlderSearch = false
+    let failedCursor: Cursor | undefined
     let filterInput = $state<HTMLInputElement>()
     let request: AbortController | undefined
     let items = $derived(messages.flatMap(message => sharedItems(message, kind, $hideSpoilers))
         .filter(item => matches(item, term, $hideSpoilers)))
     let galleryItems = $derived(galleryEntries(items))
-    let images = $derived(galleryItems.map(item => item.asset))
-    let imageSources = $derived(galleryItems.map(item => item.message))
+    let galleryAssets = $derived(galleryItems.map(item => item.asset))
+    let gallerySources = $derived(galleryItems.map(item => item.message))
+    const sourceItem = $derived.by(() => {
+        const anchor = channel.anchor
+        if (!anchor || kind !== 'media') return undefined
+        const entries = items.filter((item): item is Exclude<SharedItem, {kind: 'link'}> =>
+            item.message._id === anchor.messageId && item.kind !== 'link')
+        return entries.find(item => item.asset.path === anchor.path) ??
+            entries.find(item => item.asset._id === anchor.assetId) ?? entries[0]
+    })
 
     function close() { archive.panel = '' }
 
@@ -69,10 +80,11 @@
 
     function galleryEntries(items: SharedItem[]): GalleryEntry[] {
         return items.flatMap(item =>
-            item.kind === 'image' && sharedAssetUrl(item.asset) ? [{asset: item.asset, message: item.message}] : [])
+            (item.kind === 'image' || item.kind === 'video') && sharedAssetUrl(item.asset)
+                ? [{asset: item.asset, message: item.message}] : [])
     }
 
-    async function load(cursor?: string, mode: 'page' | 'search' | 'images' = 'page', signal?: AbortSignal) {
+    async function load(cursor?: Cursor, mode: 'page' | 'search' | 'gallery' = 'page', signal?: AbortSignal) {
         if (signal?.aborted) return
         request?.abort()
         const controller = new AbortController()
@@ -82,17 +94,19 @@
         const selectedKind = kind
         const query = term
         const hide = $hideSpoilers
+        const towardNewer = cursor?.direction === 'after'
         const loaded: SharedItem[] = []
         loading = true
         failed = false
+        failedCursor = undefined
         searchingOlder = mode === 'search'
         retryOlderSearch = searchingOlder
         if (searchingOlder) filterInput?.focus({preventScroll: true})
         try {
-            const seen = new Set(cursor ? messages.map(message => message._id) : [])
+            const seen = new Set(cursor && cursor.direction !== 'around' ? messages.map(message => message._id) : [])
             do {
                 const params = new URLSearchParams({guild_id: channel.guild ?? '0', channel_id: channel.id, kind: selectedKind})
-                if (cursor) params.set('before', cursor)
+                if (cursor) params.set(cursor.direction, cursor.id)
                 const response = await fetch('/api/guild/shared?' + params, {signal: controller.signal})
                 if (!response.ok) throw new Error('Could not load shared items')
                 const page = await response.json()
@@ -103,18 +117,32 @@
                     seen.add(message._id)
                     return true
                 }).map((message: SharedMessage) => message.channelName ? message : {...message, channelName: channel.name})
-                messages = cursor ? [...messages, ...added] : added
-                older = page.older && (!cursor || page.older < cursor) ? page.older : null
+                if (cursor?.direction === 'before') {
+                    messages = [...messages, ...added]
+                    older = page.older && page.older < cursor.id ? page.older : null
+                } else if (cursor?.direction === 'after') {
+                    messages = [...added, ...messages]
+                    newer = page.newer && page.newer > cursor.id ? page.newer : null
+                } else {
+                    messages = added
+                    older = page.older ?? null
+                    newer = page.newer ?? null
+                }
                 if (mode === 'page') break
                 const visible = added.flatMap((message: SharedMessage) => sharedItems(message, selectedKind, hide))
                     .filter((item: SharedItem) => matches(item, query, hide))
                 loaded.push(...visible)
-                if (mode === 'images' ? galleryEntries(visible).length : visible.length) break
-                cursor = older ?? undefined
+                if (mode === 'gallery' ? galleryEntries(visible).length : visible.length) break
+                cursor = towardNewer
+                    ? newer ? {direction: 'after', id: newer} : undefined
+                    : older ? {direction: 'before', id: older} : undefined
             } while (cursor)
             return loaded
         } catch {
-            if (!controller.signal.aborted) failed = true
+            if (!controller.signal.aborted) {
+                failedCursor = cursor
+                failed = true
+            }
         } finally {
             signal?.removeEventListener('abort', abort)
             if (request === controller) {
@@ -124,12 +152,13 @@
         }
     }
 
-    const imagePagination: GalleryPagination = {
-        hasOlder: () => older !== null,
-        async loadOlder(signal) {
-            if (!older) return []
-            const items = await load(older, 'images', signal)
-            if (!items && !signal.aborted) throw new Error('Could not load older images')
+    const galleryPagination: GalleryPagination = {
+        hasMore: direction => (direction === 'newer' ? newer : older) !== null,
+        async loadPage(direction, signal) {
+            const cursor = direction === 'newer' ? newer : older
+            if (!cursor) return []
+            const items = await load({direction: direction === 'newer' ? 'after' : 'before', id: cursor}, 'gallery', signal)
+            if (!items && !signal.aborted) throw new Error(`Could not load ${direction} media`)
             return galleryEntries(items ?? [])
         }
     }
@@ -149,9 +178,55 @@
         kind = next
         messages = []
         older = null
+        newer = null
         imageStatus = ''
         list.scrollTop = 0
-        void load()
+        void loadStartingPage()
+    }
+
+    async function revealSourceItem(restoreRetryFocus = false) {
+        await tick()
+        const source = list?.querySelector<HTMLElement>('[data-shared-source]')
+        source?.scrollIntoView({block: 'center', inline: 'nearest'})
+        const active = document.activeElement
+        if (active === dialog || active === dialog?.querySelector('.close') ||
+            (restoreRetryFocus && active === document.body)) {
+            (source ?? filterInput)?.focus({preventScroll: true})
+        }
+    }
+
+    async function loadStartingPage(cursor = kind === 'media' && channel.anchor
+        ? {direction: 'around' as const, id: channel.anchor.messageId} : undefined) {
+        const result = await load(cursor)
+        if (result && cursor?.direction === 'around') await revealSourceItem()
+    }
+
+    async function retryPage(event: MouseEvent & {currentTarget: HTMLButtonElement}) {
+        const cursor = failedCursor
+        const focused = event.currentTarget === document.activeElement
+        const result = await load(cursor, retryOlderSearch ? 'search' : 'page')
+        if (result && cursor?.direction === 'around') await revealSourceItem(focused)
+    }
+
+    async function loadNewerItems(event: MouseEvent & {currentTarget: HTMLButtonElement}) {
+        if (!newer) return
+        const current = list.querySelector('article')
+        const before = current?.getBoundingClientRect().top
+        const trigger = event.currentTarget
+        const focused = document.activeElement === trigger
+        await load({direction: 'after', id: newer})
+        await tick()
+        if (current?.isConnected && before !== undefined) list.scrollTop += current.getBoundingClientRect().top - before
+        if (focused && !trigger.isConnected && (document.activeElement === document.body || document.activeElement === dialog)) {
+            filterInput?.focus({preventScroll: true})
+        }
+    }
+
+    async function jumpToLatest() {
+        if (!await load()) return
+        list.scrollTop = 0
+        await tick()
+        filterInput?.focus({preventScroll: true})
     }
 
     function jump(message: SharedMessage) {
@@ -180,7 +255,7 @@
         const element = dialog
         if (!element) return
         element.showModal()
-        void load()
+        void loadStartingPage()
         return () => {
             request?.abort()
             if ($contextMenu?.trigger?.closest('dialog') === element) contextMenu.set(null)
@@ -206,12 +281,22 @@
             bind:this={filterInput} bind:value={filter} oninput={filterChanged} />
         <p class="image-status" role="status">{imageStatus}</p>
         <div class="list" bind:this={list} aria-busy={loading}>
+            {#if newer}
+                <div class="newer">
+                    <button type="button" class="load" disabled={loading} onclick={loadNewerItems}>Load newer items</button>
+                    <button type="button" class="load" disabled={loading} onclick={jumpToLatest}>Jump to latest</button>
+                </div>
+            {/if}
             <div class="items" class:media={kind === 'media'}>
                 {#each items as item (item.key)}
-                    <article data-context oncontextmenu={event => {
+                    {@const centered = item.key === sourceItem?.key}
+                    <!-- svelte-ignore a11y_no_noninteractive_tabindex (the selected card can only be focused programmatically) -->
+                    <article data-context data-shared-source={centered ? '' : undefined}
+                        tabindex={centered ? -1 : undefined} class:source-match={centered} oncontextmenu={event => {
                         const control = event.currentTarget.querySelector<HTMLElement>('.source-actions')
                         if (control) sharedItemMenu(event, item.message, control)
                     }}>
+                        {#if centered}<p class="source-label">Source message</p>{/if}
                         {#if item.kind === 'link'}
                             <a href={item.href} data-original-discord-link={item.original} data-context
                                 target={item.original && new URL(item.href).origin === window.location.origin ? undefined : '_blank'}
@@ -221,14 +306,15 @@
                         {:else}
                             {@const url = sharedAssetUrl(item.asset)}
                             {#if url && item.kind === 'image'}
-                                <Image asset={item.asset} assets={images} sources={imageSources}
-                                    pagination={imagePagination} alt={item.label} class="preview" />
+                                <Image asset={item.asset} assets={galleryAssets} sources={gallerySources}
+                                    pagination={galleryPagination} alt={item.label} class="preview" />
                             {:else}
                                 <MediaSpoiler spoiler={isSpoilerAttachment(item.asset)} label="Reveal spoiler attachment">
                                     {#if !url}
                                         <p class="unavailable">File unavailable in this archive</p>
                                     {:else if item.kind === 'video'}
-                                        <MessageVideo attachment={item.asset} source={item.message} onJump={() => jump(item.message)} />
+                                        <MessageVideo attachment={item.asset} source={item.message} onJump={() => jump(item.message)}
+                                            {galleryAssets} {gallerySources} {galleryPagination} />
                                     {:else if isTextAttachment(item.asset)}
                                         <MessageAttachmentTxt attachment={item.asset} source={item.message} onJump={() => jump(item.message)} />
                                     {:else}
@@ -257,16 +343,16 @@
                 {/each}
             </div>
             {#if failed}
-                <button type="button" class="load" onclick={() => load(older || undefined, retryOlderSearch ? 'search' : 'page')}>Could not load shared items. Retry</button>
+                <button type="button" class="load" onclick={retryPage}>Could not load shared items. Retry</button>
             {:else if loading}
                 <p class="state" role="status">{searchingOlder ? 'Searching older items…' : 'Loading shared items…'}</p>
             {:else}
                 {#if !items.length}
                     <p class="state" role="status">{term
-                        ? older ? 'No matches in loaded items.' : 'No matching shared items.'
-                        : older ? 'No visible items on this page.' : 'No shared items found.'}</p>
+                        ? older || newer ? 'No matches in loaded items.' : 'No matching shared items.'
+                        : older || newer ? 'No visible items on this page.' : 'No shared items found.'}</p>
                 {/if}
-                {#if older}<button type="button" class="load" onclick={() => load(older!, term ? 'search' : 'page')}>{term ? 'Search older items' : 'Load older items'}</button>{/if}
+                {#if older}<button type="button" class="load" onclick={() => load({direction: 'before', id: older!}, term ? 'search' : 'page')}>{term ? 'Search older items' : 'Load older items'}</button>{/if}
             {/if}
         </div>
     </section>
@@ -293,7 +379,11 @@
     .list { overflow: auto; padding: 12px 18px 18px; min-height: 72px; }
     .items { display: grid; gap: 8px; }
     .items.media { grid-template-columns: repeat(auto-fill, minmax(min(175px, 100%), 1fr)); }
+    .newer { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    .newer .load { margin-top: 0; }
     article { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 8px; gap: 8px; background: var(--sidebar); border: 1px solid var(--edge); border-radius: 8px; }
+    article.source-match { border-color: var(--link); }
+    .source-label { color: var(--link); font-size: 12px; font-weight: 600; }
     .items :global(.preview) { aspect-ratio: 4 / 3; }
     .link { display: flex; align-items: center; gap: 8px; color: var(--link); text-decoration: none; padding: 5px; overflow-wrap: anywhere; }
     .link:hover { text-decoration: underline; }

@@ -3,7 +3,7 @@
     import { online } from "../../js/stores/settingsStore.svelte"
     import { checkUrl } from "../../js/helpers";
     import { contextMenu, showMenu } from '../../js/stores/menuStore'
-    import { imageMessageContext } from '../imagegallery/imagegalleryState.svelte'
+    import { getImagegalleryState, imageMessageContext, type GalleryPagination } from '../imagegallery/imagegalleryState.svelte'
     import { linkMenuItems } from '../linkActions'
     import { mediaMessageMenuItems, type MediaMessageSource } from './messageMenuItems'
     import { videoKeyboard, videoMenuItems } from '../videoActions'
@@ -12,11 +12,16 @@
     import AttachmentDownload from "./AttachmentDownload.svelte";
     import type { Asset } from "../../js/interfaces";
 
-    let { attachment, autoplay = false, source, onJump }: {
+    let { attachment, autoplay = false, source, onJump, inGallery = false, startAt = 0, galleryAssets, gallerySources, galleryPagination }: {
         attachment: Asset;
         autoplay?: boolean;
         source?: MediaMessageSource;
         onJump?: () => void;
+        inGallery?: boolean
+        startAt?: number
+        galleryAssets?: Asset[]
+        gallerySources?: MediaMessageSource[]
+        galleryPagination?: GalleryPagination
     } = $props();
     const url = $derived(checkUrl(attachment, $online))
     const contextSource = getContext<(() => MediaMessageSource) | undefined>(imageMessageContext)
@@ -42,12 +47,26 @@
         if (restoreFocus && document.activeElement === document.body) retryButton?.focus({preventScroll: true})
     }
 
+    function openViewer(trigger: HTMLElement) {
+        const time = video?.currentTime ?? 0
+        video?.pause()
+        getImagegalleryState().showMultipleAssets(galleryAssets ?? [attachment], attachment, trigger,
+            gallerySources ?? location, galleryPagination, time)
+    }
+
+    function loadVideo(event: Event & {currentTarget: HTMLVideoElement}) {
+        if (startAt > 0 && Number.isFinite(event.currentTarget.duration)) {
+            event.currentTarget.currentTime = Math.min(startAt, event.currentTarget.duration)
+        }
+    }
+
     function showOptions(event: MouseEvent) {
         const control = event.currentTarget
         if (!(control instanceof HTMLButtonElement)) return
         const wrapper = control.closest('[data-archive-video]')
         const file = wrapper?.querySelector<HTMLAnchorElement>('a[data-archive-file]')
         const items = videoMenuItems(control)
+        if (!inGallery && url) items.push({name: 'Open in Media Viewer', icon: 'media', action: () => openViewer(control)})
         if (file) items.push(...linkMenuItems(file))
         const target = location
         if (target) {
@@ -57,11 +76,11 @@
     }
 </script>
 
-<div class="video-wrapper" data-archive-file-card data-archive-video>
+<div class="video-wrapper" class:in-gallery={inGallery} data-archive-file-card data-archive-video>
     {#if url && !failed}
         <video class="message-video" controls playsinline {autoplay} preload="metadata" data-context tabindex="0"
             onkeydown={videoKeyboard} aria-keyshortcuts={document.fullscreenEnabled ? 'J K L M F' : 'J K L M'}
-            src={url} bind:this={video} onerror={videoFailed} aria-label={attachment.filenameWithoutHash}
+            src={url} bind:this={video} onerror={videoFailed} onloadedmetadata={loadVideo} aria-label={attachment.filenameWithoutHash}
             style:aspect-ratio={attachment.width && attachment.height ? attachment.width / attachment.height : undefined}></video>
     {:else}
         <div class="unavailable">
@@ -73,6 +92,10 @@
     {#if url || location}
         <div class="video-actions">
             <AttachmentDownload {attachment} />
+            {#if !inGallery && url}
+                <button type="button" aria-label="Open video in media viewer" title="Open in media viewer"
+                    onclick={event => openViewer(event.currentTarget)}><ArchiveIcon name="media" size={18} /></button>
+            {/if}
             <button type="button" data-context data-touch-context bind:this={options} aria-haspopup="menu"
                 aria-expanded={!!options && $contextMenu?.trigger === options}
                 aria-label="Video options" title="Video options" onclick={showOptions} oncontextmenu={showOptions}>
@@ -100,6 +123,9 @@
     .unavailable { max-width: 300px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--sidebar); overflow-wrap: anywhere; }
     .unavailable button { padding: 6px 8px; border-radius: 5px; background: var(--hover); cursor: pointer; }
     .video-actions { display: flex; justify-content: end; max-width: 300px; }
+    .in-gallery { max-width: 100%; width: 100%; }
+    .in-gallery .message-video { max-width: 100%; max-height: var(--gallery-video-height, 56dvh); object-fit: contain; }
+    .in-gallery .video-actions { max-width: 100%; }
     .video-actions button { display: grid; place-items: center; width: 34px; height: 34px; color: var(--muted); border-radius: 5px; cursor: pointer; }
     .video-actions button:hover, .video-actions button[aria-expanded="true"] { background: var(--hover); color: var(--text); }
     @media (pointer: coarse) { .video-actions button { width: 44px; height: 44px; } }

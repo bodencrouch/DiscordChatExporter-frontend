@@ -1,11 +1,20 @@
 import type { Asset } from "../../js/interfaces";
+import { attachmentKind } from '../../js/attachment'
+import { checkUrl } from '../../js/helpers'
 import type { MediaMessageSource } from '../message/messageMenuItems'
 
 export const imageMessageContext = Symbol('image message location')
 export type GalleryEntry = {asset: Asset; message: MediaMessageSource}
+export type GalleryDirection = 'newer' | 'older'
 export type GalleryPagination = {
-    hasOlder: () => boolean;
-    loadOlder: (signal: AbortSignal) => Promise<GalleryEntry[]>;
+    hasMore: (direction: GalleryDirection) => boolean
+    loadPage: (direction: GalleryDirection, signal: AbortSignal) => Promise<GalleryEntry[]>
+}
+
+export function isGalleryAsset(asset: Asset | undefined, allowRemote = false): asset is Asset {
+    if (!asset) return false
+    const kind = attachmentKind(asset)
+    return (kind === 'image' || kind === 'video') && !!checkUrl(asset, allowRemote)
 }
 
 let isGalleryShown = $state(false);
@@ -13,12 +22,15 @@ let assets: Asset[] = $state([]);
 let sources = $state<MediaMessageSource | MediaMessageSource[]>();
 let shownAssetIndex = $state(0);
 let shownAsset = $derived(assets[shownAssetIndex] ?? null);
-let revealedIndexes: number[] = $state([]);
+let assetKeys: number[] = $state([])
+let nextKey = 0
+let revealedKeys: number[] = $state([])
 let opener: HTMLElement | null = null;
 let pagination = $state<GalleryPagination>();
+let videoStart = $state(0)
 
 function showMultipleAssets(newAssets: Asset[], assetToShow: Asset, trigger?: HTMLElement,
-    locations?: MediaMessageSource | MediaMessageSource[], pages?: GalleryPagination) {
+    locations?: MediaMessageSource | MediaMessageSource[], pages?: GalleryPagination, startAt = 0) {
     if (!assetToShow) return;
     const index = newAssets.indexOf(assetToShow);
     const match = index >= 0 ? index : newAssets.findIndex(asset => asset._id === assetToShow._id);
@@ -26,8 +38,10 @@ function showMultipleAssets(newAssets: Asset[], assetToShow: Asset, trigger?: HT
     assets = match >= 0 ? newAssets : [assetToShow];
     sources = match < 0 && Array.isArray(locations) ? undefined : locations;
     pagination = Array.isArray(sources) ? pages : undefined;
+    videoStart = startAt
     shownAssetIndex = Math.max(0, match);
-    revealedIndexes = trigger ? [shownAssetIndex] : [];
+    assetKeys = assets.map(() => nextKey++)
+    revealedKeys = trigger ? [assetKeys[shownAssetIndex]] : []
     if (!isGalleryShown) {
         opener = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     }
@@ -39,17 +53,31 @@ function showSingleAsset(asset: Asset, trigger?: HTMLElement, location?: MediaMe
 }
 
 function selectAsset(index: number) {
-    if (Number.isInteger(index) && index >= 0 && index < assets.length) shownAssetIndex = index;
+    if (Number.isInteger(index) && index >= 0 && index < assets.length) {
+        videoStart = 0
+        shownAssetIndex = index;
+    }
 }
 
 function assetSource(index: number) {
     return Array.isArray(sources) ? sources[index] : sources;
 }
 
-function appendEntries(entries: GalleryEntry[]) {
+function addEntries(entries: GalleryEntry[], direction: GalleryDirection) {
     if (!Array.isArray(sources)) return;
-    assets = [...assets, ...entries.map(entry => entry.asset)];
-    sources = [...sources, ...entries.map(entry => entry.message)];
+    const addedAssets = entries.map(entry => entry.asset)
+    const addedSources = entries.map(entry => entry.message)
+    const addedKeys = entries.map(() => nextKey++)
+    if (direction === 'newer') {
+        assets = [...addedAssets, ...assets]
+        sources = [...addedSources, ...sources]
+        assetKeys = [...addedKeys, ...assetKeys]
+        shownAssetIndex += entries.length
+    } else {
+        assets = [...assets, ...addedAssets]
+        sources = [...sources, ...addedSources]
+        assetKeys = [...assetKeys, ...addedKeys]
+    }
 }
 
 function closeGallery() {
@@ -77,16 +105,19 @@ export function getImagegalleryState() {
         get assets() { return assets; },
         get assetsCount() { return assets.length; },
         get pagination() { return pagination; },
-        get isRevealed() { return revealedIndexes.includes(shownAssetIndex); },
-        isAssetRevealed(index: number) { return revealedIndexes.includes(index); },
+        get videoStart() { return videoStart },
+        get isRevealed() { return revealedKeys.includes(assetKeys[shownAssetIndex]) },
+        assetKey(index: number) { return assetKeys[index] },
+        isAssetRevealed(index: number) { return revealedKeys.includes(assetKeys[index]) },
         revealAsset() {
-            if (!revealedIndexes.includes(shownAssetIndex)) revealedIndexes.push(shownAssetIndex);
+            const key = assetKeys[shownAssetIndex]
+            if (!revealedKeys.includes(key)) revealedKeys.push(key)
         },
         showSingleAsset,
         showMultipleAssets,
         closeGallery,
         selectAsset,
         assetSource,
-        appendEntries,
+        addEntries,
     };
 }

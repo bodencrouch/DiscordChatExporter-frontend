@@ -10,6 +10,7 @@
     import Icon from "../icons/Icon.svelte";
     import MediaSpoiler from "./MediaSpoiler.svelte";
     import MessageVideo from "./MessageVideo.svelte";
+    import { isGalleryAsset } from '../imagegallery/imagegalleryState.svelte'
 
 	interface MyProps {
         attachments: Asset[];
@@ -17,17 +18,15 @@
     }
     let { attachments, flags }: MyProps = $props();
 
-    function canPreviewImage(attachment: Asset, allowRemote: boolean) {
-        return attachmentKind(attachment) === 'image' && Boolean(checkUrl(attachment, allowRemote))
-    }
-
-    const imageAttachments = $derived(attachments.filter(attachment => canPreviewImage(attachment, $online)))
-    const otherAttachments = $derived(attachments.filter(attachment => !canPreviewImage(attachment, $online)))
+    const galleryAssets = $derived(attachments.filter(attachment => isGalleryAsset(attachment, $online)))
+    const imageAttachments = $derived(galleryAssets.filter(attachment => attachmentKind(attachment) === 'image'))
+    const displayedImages = $derived(new Set(imageAttachments))
+    const otherAttachments = $derived(attachments.filter(attachment => !displayedImages.has(attachment)))
 </script>
 
 {#if imageAttachments.length > 0}
 	<div class="image-attachments-wrapper">
-		<MessageTiledImages images={imageAttachments} isAttachment={true}/>
+		<MessageTiledImages images={imageAttachments} isAttachment={true} {galleryAssets} />
 	</div>
 {/if}
 
@@ -46,7 +45,7 @@
                     <AttachmentDownload {attachment} />
                 </div>
 			{:else if kind === 'video' && url}
-				<MessageVideo attachment={attachment} />
+				<MessageVideo attachment={attachment} {galleryAssets} />
 			{:else if isTextAttachment(attachment) && url}
 				<MessageAttachmentTxt attachment={attachment} />
 			{:else}
