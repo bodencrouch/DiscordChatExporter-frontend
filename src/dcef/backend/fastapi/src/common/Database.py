@@ -38,6 +38,13 @@ class Database:
 		return denylisted_user_ids
 
 	@staticmethod
+	def visible_author_pair(user_id, viewer_id):
+		users = (pad_id(user_id), pad_id(viewer_id))
+		if pad_id("0") in users or users[0] == users[1] or set(users).intersection(Database.get_denylisted_user_ids()):
+			return None
+		return users
+
+	@staticmethod
 	def get_guild_collection(guild_id, collection_name):
 		allowlisted_guild_ids = Database.get_allowlisted_guild_ids()
 		padded_guild_id = pad_id(guild_id)

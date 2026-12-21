@@ -39,10 +39,8 @@ def mutual_archived_guilds(
 	viewer_id: str = Query(pattern=r"^[0-9]{1,24}$"),
 ):
 	"""Return archive-visible servers with messages by both selected authors."""
-	users = [pad_id(user_id), pad_id(viewer_id)]
-	if not int(user_id) or not int(viewer_id) or users[0] == users[1]:
-		return []
-	if set(users).intersection(Database.get_denylisted_user_ids()):
+	users = Database.visible_author_pair(user_id, viewer_id)
+	if users is None:
 		return []
 
 	direct_messages = pad_id("0")

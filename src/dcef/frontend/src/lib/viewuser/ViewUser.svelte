@@ -12,6 +12,7 @@
     import { roleCopyItems } from '../message/mentionActions'
     import { getLayoutState } from '../../js/stores/layoutState.svelte'
     import ProfileMutualServers from './ProfileMutualServers.svelte'
+    import ProfileDirectMessage from './ProfileDirectMessage.svelte'
 
     const viewUserState = getViewUserState()
     const layout = getLayoutState()
@@ -223,6 +224,11 @@
                         <p class="profile-note">Roles unavailable in this export</p>
                     {/if}
                     {#if canSearch}
+                        {#if !showTabs || tab === 'info'}
+                            {#key `${user._id}:${$currentUserId}`}
+                                <ProfileDirectMessage userId={user._id} viewerId={$currentUserId} onOpen={() => dismissProfile()} />
+                            {/key}
+                        {/if}
                         <button type="button" class="search" onclick={findMessages}>Search Messages</button>
                     {/if}
                 </div>

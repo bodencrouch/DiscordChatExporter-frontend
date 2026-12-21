@@ -15,6 +15,17 @@ export async function fetchMutualGuilds(userId: string, viewerId: string, signal
     return data
 }
 
+export async function findArchivedDirectConversation(userId: string, viewerId: string, signal: AbortSignal) {
+    const params = new URLSearchParams({user_id: userId, viewer_id: viewerId})
+    const response = await fetch('/api/conversations/direct?' + params, {signal})
+    if (!response.ok) throw new Error(`Could not find a direct conversation (${response.status})`)
+    const {channel_id: channelId} = await response.json()
+    if (channelId !== null && (typeof channelId !== 'string' || !/^[0-9]{24}$/.test(channelId) || /^0+$/.test(channelId))) {
+        throw new Error('Invalid direct conversation')
+    }
+    return channelId as string | null
+}
+
 export async function fetchConversations(signal: AbortSignal): Promise<ConversationDestination[]> {
     const response = await fetch('/api/conversations', { signal });
     if (!response.ok) throw new Error(`Could not load archive conversations (${response.status})`);

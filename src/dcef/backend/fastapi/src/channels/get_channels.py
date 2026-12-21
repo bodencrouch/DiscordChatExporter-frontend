@@ -8,6 +8,7 @@ from ..common.Database import Database, pad_id
 FORUM_TYPES = ("GuildForum", "15", 15)
 THREAD_TYPES = ("GuildPublicThread", "GuildPrivateThread", "GuildNewsThread", "10", "11", "12", 10, 11, 12)
 CATEGORY_TYPES = ("GuildCategory", "4", 4)
+DIRECT_MESSAGE_TYPES = ("DirectTextChat", "1", 1)
 AVAILABLE_TAG_FIELDS = ("availableTags", "available_tags")
 APPLIED_TAG_FIELDS = ("appliedTags", "applied_tags")
 MAX_TAGS = 20
@@ -88,6 +89,41 @@ async def get_channels(guild_id: str):
 	collection_channels = Database.get_guild_collection(guild_id, "channels")
 	cursor = collection_channels.find()
 	return [channel_metadata(channel) for channel in cursor]
+
+
+@router.get("/conversations/direct")
+def find_archived_direct_conversation(
+	user_id: str = Query(pattern=r"^[0-9]{1,24}$"),
+	viewer_id: str = Query(pattern=r"^[0-9]{1,24}$"),
+):
+	"""Find a one-to-one archive with messages from both selected authors."""
+	users = Database.visible_author_pair(user_id, viewer_id)
+	direct_messages = pad_id("0")
+	allowed = Database.get_allowlisted_guild_ids()
+	if users is None or (allowed and direct_messages not in allowed):
+		return {"channel_id": None}
+
+	channels = Database.get_guild_collection(direct_messages, "channels")
+	messages = Database.get_guild_collection(direct_messages, "messages")
+	pipeline = [{"$match": {"type": {"$in": DIRECT_MESSAGE_TYPES}}}]
+	for user, field in zip(users, ("subject", "viewer")):
+		pipeline.extend([
+			{"$lookup": {
+				"from": messages.name, "localField": "_id", "foreignField": "channelId", "as": field,
+				"pipeline": [
+					{"$match": {"author._id": user}}, {"$sort": {"_id": -1}}, {"$limit": 1},
+					{"$project": {"_id": 1}},
+				],
+			}},
+			{"$match": {f"{field}.0": {"$exists": True}}},
+		])
+	pipeline.extend([
+		{"$project": {"latest": {"$max": [{"$first": "$subject._id"}, {"$first": "$viewer._id"}]}}},
+		{"$sort": {"latest": -1, "_id": 1}},
+		{"$limit": 1},
+	])
+	match = next(channels.aggregate(pipeline), None)
+	return {"channel_id": match["_id"] if match else None}
 
 
 ThreadSort = Literal["activity", "newest", "messages"]
