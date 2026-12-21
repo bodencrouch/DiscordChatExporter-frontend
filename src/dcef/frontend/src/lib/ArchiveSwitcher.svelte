@@ -1,15 +1,15 @@
 <script lang="ts">
     import { onMount } from 'svelte'
     import { archive } from '../js/stores/archive.svelte'
-    import { archiveLink, importedConversationLink } from '../js/helpers'
+    import { archiveLink, importedConversationLink, originalDiscordChannelLink } from '../js/helpers'
     import type { ConversationDestination } from '../js/interfaces'
     import { fetchConversations } from '../js/stores/api'
     import { archiveDestinationFromHref, openArchiveDestination, type ArchiveDestination } from '../js/stores/archiveNavigation'
     import { getGuildState } from '../js/stores/guildState.svelte'
     import { unreadIndicator } from '../js/stores/mutedConversations.svelte'
     import { conversationKey, readRecentConversations } from '../js/stores/recentConversations'
-    import { contextMenu, copyItem, showMenu } from '../js/stores/menuStore'
-    import { messageLinkMenuItems, openInNewTabItem } from './linkActions'
+    import { contextMenu, showMenu } from '../js/stores/menuStore'
+    import { copyLinkMenuItem, messageLinkMenuItems, openInNewTabItem } from './linkActions'
     import Menu from './components/menu/Menu.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
 
@@ -34,10 +34,11 @@
     let selectedKey = $state<string | null>(null)
     let request: AbortController | undefined
     const permalink = $derived.by(() => {
-        const text = query.trim()
+        const pasted = query.trim()
+        const text = pasted.startsWith('<') && pasted.endsWith('>') ? pasted.slice(1, -1) : pasted
         if (!text) return null
         if (text === archiveLink(null)) return {guild: null}
-        return archiveDestinationFromHref(importedConversationLink(text) ?? text)
+        return archiveDestinationFromHref(importedConversationLink(text) ?? text, true)
     })
 
     function key(item: ConversationDestination) {
@@ -201,7 +202,11 @@
         }
         const href = archiveLink(item.guild, item.channel)
         const kind = item.channel ? 'Conversation' : item.guild ? 'Server' : 'Direct Messages'
-        showMenu(event, [copyItem(`Copy ${kind} Link`, href), openInNewTabItem(`Open ${kind} in New Tab`, navigationHref(item))], input)
+        const items = [copyLinkMenuItem(`Copy ${kind} Link`, href)]
+        const original = item.channel && originalDiscordChannelLink(item.guild, item.channel)
+        if (original) items.push(copyLinkMenuItem('Copy Original Discord Link', original))
+        items.push(openInNewTabItem(`Open ${kind} in New Tab`, navigationHref(item)))
+        showMenu(event, items, input)
     }
 
     const marks = { server: '●', home: '@', channel: '#', forum: '▤', thread: '↳', post: '▤', dm: '@' }

@@ -28,7 +28,7 @@ export async function closeArchiveThread(restoreFocus = false) {
     }
 }
 
-export function archiveDestinationFromHref(href: string): ArchiveDestination | null {
+export function archiveDestinationFromHref(href: string, allowSearch = false): ArchiveDestination | null {
     let url: URL
     try {
         url = new URL(href, window.location.href)
@@ -39,7 +39,9 @@ export function archiveDestinationFromHref(href: string): ArchiveDestination | n
 
     const params = url.searchParams
     const keys = [...params.keys()]
-    if (!keys.length || keys.some(key => !['guild', 'channel', 'channelmessage', 'thread', 'threadmessage'].includes(key)) ||
+    const destinationKeys = ['guild', 'channel', 'channelmessage', 'thread', 'threadmessage']
+    if (allowSearch && (params.has('channel') || params.has('thread'))) destinationKeys.push('search')
+    if (!keys.length || keys.some(key => !destinationKeys.includes(key)) ||
         new Set(keys).size !== keys.length) return null
 
     const guild = params.get('guild')
