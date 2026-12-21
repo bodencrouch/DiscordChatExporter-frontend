@@ -28,7 +28,7 @@
     setContext(channelMentionGuildContext, () => reference === null ? undefined : location?.guildId)
     const snapshotMedia = () => ({
         attachments: forward?.attachments?.filter(asset => asset?._id) ?? [],
-        stickers: forward?.stickers?.filter(sticker => sticker?.source) ?? [],
+        stickers: forward?.stickers?.filter(Boolean) ?? [],
         embeds: forward?.embeds ?? []
     })
     let media = $derived(snapshotMedia())

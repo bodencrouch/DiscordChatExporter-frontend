@@ -11,7 +11,7 @@ import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
 import { contextImage, imageMenuItems } from '../imagegallery/imageActions'
-import { contextLink, copyLinkMenuItem, linkMenuItems, messageLinkMenuItems, openInNewTabItem } from '../linkActions'
+import { contextLink, copyLinkMenuItem, downloadFileItem, linkMenuItems, messageLinkMenuItems, openInNewTabItem } from '../linkActions'
 import { videoMenuItems } from '../videoActions'
 import { audioMenuItems } from '../audioplayer/audioActions'
 import { textPreviewMenuItem } from '../textAttachmentActions'
@@ -170,6 +170,19 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
         items.push(copyItem('Copy Emoji', emoji.dataset.archiveEmoji))
         if (emoji.dataset.archiveEmojiId) items.push(copyItem('Copy Emoji ID', BigInt(emoji.dataset.archiveEmojiId).toString()))
     }
+    const sticker = target?.closest<HTMLElement>('[data-archive-sticker]')
+    if (sticker) {
+        const {stickerId, stickerName, stickerFile, stickerFilename} = sticker.dataset
+        if (stickerName) items.push(copyItem('Copy Sticker Name', stickerName))
+        if (stickerId && /^\d{1,24}$/.test(stickerId) && !/^0+$/.test(stickerId)) {
+            items.push(copyItem('Copy Sticker ID', BigInt(stickerId).toString()))
+        }
+        if (stickerFile?.startsWith('/input/')) {
+            const href = new URL(stickerFile, window.location.origin).href
+            items.push(copyLinkMenuItem('Copy Sticker File Link', href),
+                downloadFileItem('Download Sticker File', href, stickerFilename || 'sticker.json'))
+        }
+    }
     const image = contextImage(target)
     if (image) {
         items.push(...imageMenuItems(image, image.dataset.archiveImage || image.alt))
@@ -201,5 +214,5 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     }
     items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
     const trigger = target?.closest<HTMLElement>('a[href], time[data-context], [data-archive-image-control], [data-copy-code], [data-archive-text-preview], video[data-context], .text-spoiler[tabindex], button, input')
-    showMenu(e, items, trigger ?? anchor ?? options.opener)
+    showMenu(e, items, trigger ?? anchor ?? sticker ?? options.opener)
 }

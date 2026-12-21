@@ -19,6 +19,15 @@ export function copyLinkMenuItem(name: string, href: string, divider = false): M
     return {name, icon: 'link', divider, action: () => copyLink(name, href)}
 }
 
+export function downloadFileItem(name: string, href: string, filename: string): MenuItem {
+    return {name, icon: 'media', action: () => {
+        const download = document.createElement('a')
+        download.href = href
+        download.download = filename
+        download.click()
+    }}
+}
+
 export function messageLinkMenuItems(message: MessageLocation, divider = false): MenuItem[] {
     const href = archiveMessageLink(message)
     const items = [copyLinkMenuItem('Copy Message Link', href, divider)]
@@ -35,12 +44,7 @@ export function linkMenuItems(anchor: HTMLAnchorElement): MenuItem[] {
         const items = [copyItem('Copy File Link', href)]
         const filename = anchor.download || anchor.dataset.archiveFile
         if (filename && anchor.origin === window.location.origin) {
-            items.push({name: 'Download File', icon: 'media', action: () => {
-                const download = document.createElement('a')
-                download.href = href
-                download.download = filename
-                download.click()
-            }})
+            items.push(downloadFileItem('Download File', href, filename))
         } else {
             items.push({name: 'Open File', icon: 'link', action: () => window.open(href, '_blank', 'noopener,noreferrer')})
         }
