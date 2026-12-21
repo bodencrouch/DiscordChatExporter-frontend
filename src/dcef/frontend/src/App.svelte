@@ -106,12 +106,15 @@
     }
 
     function jumpSection(direction: number) {
+        const drawerOpen = layoutState.mobile && layoutState.mobilesidepanelshown
         const groups = Array.from(document.querySelectorAll<HTMLElement>('[data-keyboard-section]'))
-            .filter(group => !group.inert && group.getClientRects().length)
+            .filter(group => !group.closest('[inert]') && group.getClientRects().length &&
+                (!drawerOpen || group.matches('#archive-server-list, #archive-channel-list')))
             .map(group => ({
                 group,
                 items: Array.from(group.querySelectorAll<HTMLElement>(navigationItems))
-                    .filter(item => item.closest('[data-keyboard-section]') === group && item.getClientRects().length)
+                    .filter(item => item.closest('[data-keyboard-section]') === group &&
+                        !item.closest('[inert]') && item.getClientRects().length)
             }))
             .filter(section => section.items.length)
         if (!groups.length) return
@@ -125,7 +128,8 @@
             const bounds = item.getBoundingClientRect()
             return bounds.bottom > scroller.top && bounds.top < scroller.bottom
         })
-        const selected = items.find(item => item.classList.contains('selected')) || visibleMessage || items[0]
+        const selected = items.find(item => item.getAttribute('aria-current') === 'page') ??
+            items.find(item => item.classList.contains('selected')) ?? visibleMessage ?? items[0]
         selected.focus()
 
     }
@@ -215,7 +219,7 @@
         } else if (mod && key === 'u' && !layoutState.threadshown && !layoutState.searchshown) {
             event.preventDefault()
             archive.members = !archive.members
-        } else if (key === 'f6' && !layoutState.mobile) {
+        } else if (key === 'f6' && !mod && !event.altKey) {
             event.preventDefault()
             jumpSection(event.shiftKey ? -1 : 1)
         } else if (!mod && !event.altKey && (key === 'pageup' || key === 'pagedown') && !isTextControl(event.target)) {
@@ -351,7 +355,8 @@
     >
       <div id="archive-server-list" data-keyboard-section class="guilds" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><Guilds /></div>
       <div id="archive-channel-list" data-keyboard-section class="channels" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><MenuCategories /></div>
-      <div class="header-main" inert={layoutState.mobile && layoutState.threadshown && !layoutState.mobileSearchOpen}><HeaderMain /></div>
+      <div class="header-main" data-keyboard-section={layoutState.mobile ? '' : undefined}
+          inert={layoutState.mobile && layoutState.threadshown && !layoutState.mobileSearchOpen}><HeaderMain /></div>
       <div data-keyboard-section class="channel" inert={layoutState.mobile && (layoutState.threadshown || layoutState.mobilesidepanelshown || layoutState.searchshown)}>
         <Channel obscured={layoutState.mobile && archive.members && !layoutState.searchshown && !layoutState.threadshown} />
         {#if archive.members && !layoutState.searchshown && !layoutState.threadshown}

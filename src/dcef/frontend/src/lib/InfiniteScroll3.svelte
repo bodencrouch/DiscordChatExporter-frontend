@@ -255,7 +255,7 @@
                 </div>
             {/each}
         </div>
-        {#if initialized && messages.length && (nextPage || awayFromLatest)}
+        {#if initialized && !failed && messages.length && (nextPage || awayFromLatest)}
             <button type="button" class="jump-latest" onclick={() => changeMessageId(conversationId, 'last')}>
                 Jump to latest messages <span aria-hidden="true">↓</span>
             </button>

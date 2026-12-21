@@ -18,7 +18,7 @@
 </script>
 
 <button type="button" id="archive-channel-list-toggle" class="hamburger-icon"
-    aria-label="Toggle channel list" aria-expanded={layout.mobilesidepanelshown}
+    aria-label="Toggle channel list" data-keyboard-item aria-expanded={layout.mobilesidepanelshown}
     aria-controls="archive-server-list archive-channel-list" onclick={toggle}>
     <Icon name="other/hamburger" width={20} />
 </button>

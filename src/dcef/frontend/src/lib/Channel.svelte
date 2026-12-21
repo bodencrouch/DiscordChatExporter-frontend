@@ -31,7 +31,7 @@
 {/snippet}
 
 {#snippet renderMessageSnippet2(message, previousMessage)}
-    <div data-messageid={message._id}>
+    <div>
         {#if message._id === "first"}
             <div>channel start</div>
         {:else if message._id === "last"}

@@ -111,7 +111,7 @@
 {/if}
 {#if showSearchBar}
     <div class="searchbar">
-        <button aria-label="Close search" class="icon icon-back" onclick={hideSearch}>
+        <button aria-label="Close search" data-keyboard-item class="icon icon-back" onclick={hideSearch}>
             <Icon name="systemmessage/leave" width={24} />
         </button>
         <div class="searchinput">

@@ -44,7 +44,7 @@
 {/snippet}
 
 {#snippet renderMessageSnippet2(message, previousMessage)}
-    <div data-messageid={message._id}>
+    <div>
         {#if message._id === "first"}
             <div>thread start</div>
         {:else if message._id === "last"}
@@ -66,7 +66,7 @@
 {/snippet}
 
 <div class="thread-wrapper">
-    <div class="header-main">
+    <div class="header-main" data-keyboard-section={layoutState.mobile ? '' : undefined}>
         <div class="thread-name">
             {#if layoutState.mobile && layoutState.threadshown && !layoutState.mobileSearchOpen}
                 <ChannelListToggle />
