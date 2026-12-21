@@ -34,6 +34,7 @@ export const messageDisplay = writable<"cozy" | "compact">("cozy");
 export const chatFontSize = writable(16);
 export const messageGroupSpacing = writable(17);
 export const motionPreference = writable<'system' | 'reduce' | 'allow'>('system');
+export const roleColorDisplay = writable<'name' | 'dot' | 'none'>('name');
 
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const deviceReducedMotion = readable(motionQuery.matches, set => {
@@ -83,6 +84,7 @@ withLocalStorage(hideSpoilers, "hideSpoilers", "bool");
 withLocalStorage(font, "font", "string");
 withLocalStorage(messageDisplay, "messageDisplay", "string", value => value === "compact" ? value : "cozy");
 withLocalStorage(motionPreference, "motionPreference", "string", value => value === 'allow' || value === 'reduce' ? value : 'system');
+withLocalStorage(roleColorDisplay, 'roleColorDisplay', 'string', value => value === 'dot' || value === 'none' ? value : 'name');
 withLocalStorage(chatFontSize, "chatFontSize", "int", value => {
     const size = Number(value);
     return Number.isInteger(size) && size >= 12 && size <= 24 ? size : 16;

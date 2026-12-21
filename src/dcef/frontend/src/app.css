@@ -223,6 +223,25 @@ input {
     scroll-behavior: auto !important;
 }
 
+:root:not([data-role-colors="dot"]):not([data-role-colors="none"]) [data-role-color] {
+    color: color-mix(in srgb, var(--archive-role-color), black var(--author-darken));
+}
+
+:root:not([data-role-colors="dot"]):not([data-role-colors="none"]) .message-mention[data-role-color] {
+    background-color: color-mix(in srgb, var(--archive-role-color) 12%, transparent);
+}
+
+:root[data-role-colors="dot"] [data-role-color]::before {
+    content: '';
+    display: inline-block;
+    width: 0.5em;
+    height: 0.5em;
+    margin-inline-end: 0.3em;
+    vertical-align: 0.1em;
+    border-radius: 50%;
+    background: var(--archive-role-color);
+}
+
 :root[data-message-display="compact"] {
     --message-heading-spacing: calc(var(--chat-group-spacing) * 0.4);
 }

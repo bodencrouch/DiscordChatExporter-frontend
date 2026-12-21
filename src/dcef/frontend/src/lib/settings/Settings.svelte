@@ -1,5 +1,5 @@
 <script>
-    import { nameRenderer, startingDayOfTheWeek, developerMode, online, gifs, channelScrollPosition, hideSpoilers, font, timestampFormat, dateFormat, timeFormat, locale, theme, messageDisplay, chatFontSize, messageGroupSpacing, motionPreference } from '../../js/stores/settingsStore.svelte';
+    import { nameRenderer, startingDayOfTheWeek, developerMode, online, gifs, channelScrollPosition, hideSpoilers, font, timestampFormat, dateFormat, timeFormat, locale, theme, messageDisplay, chatFontSize, messageGroupSpacing, motionPreference, roleColorDisplay } from '../../js/stores/settingsStore.svelte';
     import { dateFormats, timeFormats, formatMoment, browserLocales } from '../../js/time';
     import RadioButton from './RadioButton.svelte';
     import RadioGroup from './RadioGroup.svelte';
@@ -276,6 +276,15 @@
                     <RadioButton title="Reduce motion" name="motionPreference" value="reduce" bind:group={$motionPreference} />
                     <RadioButton title="Allow motion" name="motionPreference" value="allow" bind:group={$motionPreference} />
                 </RadioGroup>
+
+                <hr>
+
+                <RadioGroup title="Role colors" description="Choose how role colors appear on names and role mentions.">
+                    <RadioButton title="Show colors in names" name="roleColorDisplay" value="name" bind:group={$roleColorDisplay} />
+                    <RadioButton title="Show colors next to names" name="roleColorDisplay" value="dot" bind:group={$roleColorDisplay} />
+                    <RadioButton title="Hide role colors" name="roleColorDisplay" value="none" bind:group={$roleColorDisplay} />
+                </RadioGroup>
+                <MessageAppearancePreview />
 
                 <hr>
 

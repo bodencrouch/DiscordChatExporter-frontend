@@ -309,7 +309,7 @@
     import Settings from "./lib/settings/Settings.svelte";
     import ContextMenu from "./lib/components/menu/ContextMenu.svelte";
     import { onMount } from "svelte";
-    import { chatFontSize, font, messageDisplay, messageGroupSpacing, reducedMotion, theme } from './js/stores/settingsStore.svelte';
+    import { chatFontSize, font, messageDisplay, messageGroupSpacing, reducedMotion, roleColorDisplay, theme } from './js/stores/settingsStore.svelte';
     import { getGuildState } from './js/stores/guildState.svelte';
     import { getLayoutState } from './js/stores/layoutState.svelte';
     import ViewUser from './lib/viewuser/ViewUser.svelte';
@@ -343,6 +343,9 @@
       const unsubscribeMotion = reducedMotion.subscribe(value => {
         document.documentElement.toggleAttribute('data-reduced-motion', value);
       });
+      const unsubscribeRoleColors = roleColorDisplay.subscribe(value => {
+        document.documentElement.dataset.roleColors = value;
+      });
 
       return () => {
         unsubscribeTheme()
@@ -352,6 +355,7 @@
         unsubscribeSize()
         unsubscribeSpacing()
         unsubscribeMotion()
+        unsubscribeRoleColors()
       }
     })
 

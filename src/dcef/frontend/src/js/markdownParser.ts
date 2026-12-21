@@ -67,20 +67,19 @@ const newRole = {
             roleId,
             roleName: role?.name || 'role',
             archived: Boolean(role?.name) && !/^0+$/.test(roleId),
-            roleColor: color ?? '#D4E0FC',
-            backgroundColor: color ? color + '15' : '#414675',
+            roleColor: color,
         };
     },
     html: function(node, recurseOutput, state) {
         const text = SimpleMarkdown.sanitizeText('@' + node.roleName)
-        const style = `color:${node.roleColor};background-color:${node.backgroundColor}`
+        const color = node.roleColor ? {'data-role-color': 'true', style: `--archive-role-color:${node.roleColor}`} : {}
         if (node.archived && state.interactiveRoles && !state.inLink) {
             return SimpleMarkdown.htmlTag('button', text, {
-                type: 'button', class: 'message-mention', style, 'data-context': 'role-mention',
+                type: 'button', class: 'message-mention', ...color, 'data-context': 'role-mention',
                 'data-role-mention-id': node.roleId, 'aria-haspopup': 'dialog'
             })
         }
-        return SimpleMarkdown.htmlTag('span', text, {class: 'message-mention', style})
+        return SimpleMarkdown.htmlTag('span', text, {class: 'message-mention', ...color})
     }
 }
 

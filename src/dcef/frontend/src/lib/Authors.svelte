@@ -187,7 +187,8 @@
                 {/if}
                 <span class="author-label">
                     <span class="author-name">
-                        <span class="nickname" style:color={person.color || null}>{person.nickname}</span>
+                        <span class="nickname" data-role-color={person.color ? '' : undefined}
+                            style:--archive-role-color={person.color || undefined}>{person.nickname}</span>
                         {#if person.isBot}<span class="app-tag">APP</span>{/if}
                     </span>
                     <small>{author.description2}</small>

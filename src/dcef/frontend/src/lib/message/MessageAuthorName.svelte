@@ -34,13 +34,10 @@
 
 <button class="username" data-context class:verified={tag === "SYSTEM"} title={nickname_only(author)} data-user-id={author._id} on:click on:contextmenu|preventDefault={e=>onUserRightClick(e, author)}>
     {#if avatar}<img class="inline-avatar" src={avatar} alt="" />{/if}
-    {#if $nameRenderer === 'handle' }
-        <span class="hover-underline" style:--author-color={author.color || undefined}>{full_name(author)}</span>
-    {:else if $nameRenderer === 'nickname' }
-        <span class="hover-underline" style:--author-color={author.color || undefined}>{nickname_only(author)}</span>
-    {:else if $nameRenderer === 'both'}
-        <span class="hover-underline" style:--author-color={author.color || undefined}>{nickname_only(author)}</span>
-        {#if nickname_only(author) !== full_name(author) }
+    {#if ['handle', 'nickname', 'both'].includes($nameRenderer)}
+        <span class="hover-underline" data-role-color={author.color ? '' : undefined}
+            style:--archive-role-color={author.color || undefined}>{$nameRenderer === 'handle' ? full_name(author) : nickname_only(author)}</span>
+        {#if $nameRenderer === 'both' && nickname_only(author) !== full_name(author)}
             <span class="secondary-name"> ({full_name(author)})</span>
         {/if}
     {/if}
@@ -72,9 +69,6 @@
         border-radius: 50%;
         margin-right: 4px;
         vertical-align: text-bottom;
-    }
-    .hover-underline {
-        color: color-mix(in srgb, var(--author-color, var(--text)), black var(--author-darken));
     }
     .secondary-name { color: var(--subtle); }
     .hover-underline:hover {

@@ -5,7 +5,7 @@
     const layout = getLayoutState()
     const visible = $derived(layout.settingsshown)
 
-    const robin: Author = {_id: '1', name: 'robin', nickname: 'Robin', color: '', isBot: false, avatar: null}
+    const robin: Author = {_id: '1', name: 'robin', nickname: 'Robin', color: '#81b1ff', isBot: false, avatar: null}
     const avery: Author = {_id: '2', name: 'avery', nickname: 'Avery', color: '', isBot: false, avatar: null}
 
     function sample(author: Author, minute: number, content: string): ArchiveMessage {
