@@ -16,6 +16,7 @@ import { videoMenuItems } from '../videoActions'
 import { audioMenuItems } from '../audioplayer/audioActions'
 import { textPreviewMenuItem } from '../textAttachmentActions'
 import { textSelectionMenuItem } from '../selectionActions'
+import { spoilerTextMenuItem } from './spoilerTextActions'
 import { messageKind } from './messageEnums'
 import { buildPoll } from './messagePollData'
 import { pollMenuItems } from './pollActions'
@@ -132,6 +133,8 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     const selectionScope = options.selectionScope ?? selectionRow?.closest('.scroll-container') ?? selectionRow
     const selectedText = textSelectionMenuItem(e, selectionRow, selectionScope)
     if (selectedText) items.push(selectedText)
+    const spoilerText = spoilerTextMenuItem(target)
+    if (spoilerText) items.push(spoilerText)
     const anchor = contextLink(target)
     const timestamp = anchor?.matches('a.timestamp')
     const time = target?.closest<HTMLTimeElement>('time[data-discord-timestamp]') ??
@@ -180,6 +183,6 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
         items.push(...sourceLinkItems(message, !!(forward || message.forwardedMessage || message.reference?.type === 'Forward')))
     }
     items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
-    const trigger = target?.closest<HTMLElement>('a[href], time[data-context], [data-archive-image-control], [data-copy-code], [data-archive-text-preview], video[data-context], button, input')
+    const trigger = target?.closest<HTMLElement>('a[href], time[data-context], [data-archive-image-control], [data-copy-code], [data-archive-text-preview], video[data-context], .text-spoiler[tabindex], button, input')
     showMenu(e, items, trigger ?? anchor ?? options.opener)
 }

@@ -14,9 +14,10 @@
     import type { Guild, Message } from '../js/interfaces'
     import Menu from './components/menu/Menu.svelte'
     import { contextLink, linkMenuItems, messageLinkMenuItems } from './linkActions'
-    import { onMessageRightClick } from './message/messageRightClick'
+    import { concealedSpoilerButton, onMessageRightClick } from './message/messageRightClick'
     import { bookmarkMenuItem } from './message/messageMenuItems'
     import { textSelectionMenuItem } from './selectionActions'
+    import { spoilerTextMenuItem } from './message/spoilerTextActions'
     import MessageMarkdown from './message/MessageMarkdown.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
 
@@ -134,7 +135,7 @@
 
     function menuOpener(event: MouseEvent) {
         const target = event.target instanceof Element ? event.target : null
-        return target?.closest<HTMLElement>('button, a[href]') ??
+        return target?.closest<HTMLElement>('button, a[href], .text-spoiler[tabindex]') ??
             target?.closest(inboxRow)?.querySelector<HTMLElement>('[data-inbox-actions]')
     }
 
@@ -158,10 +159,15 @@
     function mentionMenu(event: MouseEvent, message: Mention, location: MessageLocation) {
         const opener = menuOpener(event)
         if (!opener) return
-        const anchor = contextLink(event.target instanceof Element ? event.target : null)
+        const target = event.target instanceof Element ? event.target : null
+        const anchor = contextLink(target)
         const items = anchor && !anchor.hasAttribute('data-message-destination') ? linkMenuItems(anchor) : []
         const selectedText = textSelectionMenuItem(event, opener.closest(inboxRow), list)
         if (selectedText) items.unshift(selectedText)
+        const reveal = target?.closest<HTMLButtonElement>(concealedSpoilerButton)
+        if (reveal) items.unshift({name: 'Reveal Spoiler', action: () => reveal.click()})
+        const spoilerText = spoilerTextMenuItem(target)
+        if (spoilerText) items.push(spoilerText)
         const text = message.content?.[0]?.content
         if (text) items.push(copyItem('Copy Text', text))
         items.push(
