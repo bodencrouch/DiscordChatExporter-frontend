@@ -37,6 +37,14 @@ with open("src/search/search_categories.json", "r", encoding="utf-8") as f:
 LITERAL_PHRASE = re.compile(r'literal:("(?:[^"\\]|\\.)*")(?= |$)', re.IGNORECASE)
 
 
+def literal_pattern(phrase: str) -> str:
+	"""Match visible words when Markdown emphasis delimiters split a phrase."""
+	words = re.split(r'\s+', phrase.strip())
+	if len(words) < 2:
+		return re.escape(phrase)
+	return r'[\s*_~\x60]+'.join(re.escape(word) for word in words)
+
+
 
 def username_discriminate_user(username: str):
 	"""
@@ -583,7 +591,7 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 				query["$or"] = [{"isDeleted": False}, {"isDeleted": None}]
 
 
-		text_patterns = [*message_contains, *(re.escape(phrase) for phrase in literal_phrases)]
+		text_patterns = [*message_contains, *(literal_pattern(phrase) for phrase in literal_phrases)]
 		if text_patterns:
 			text_fields = (
 				"content.content", "forwardedMessage.content", "embeds.title", "embeds.description",
