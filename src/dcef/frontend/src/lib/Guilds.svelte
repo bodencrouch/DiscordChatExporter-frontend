@@ -5,7 +5,7 @@
     import { hideMutedMenuItem, isMuted, muteMenuItem, unreadIndicator } from '../js/stores/mutedConversations.svelte'
     import { online } from "../js/stores/settingsStore.svelte"
 	import { archiveLink, checkUrl } from "../js/helpers"
-    import { archive, markGuildRead } from '../js/stores/archive.svelte'
+    import { archive, markGuildRead, markRead } from '../js/stores/archive.svelte'
     import { resetOrderItem, serverOrderGroup, sidebarDrag, startSidebarDrag } from '../js/stores/sidebarOrder.svelte'
     import { createFolder, dissolveFolder, moveServer, removeFromFolder, resetServerRailOrder, updateFolder, type ServerFolder } from '../js/stores/serverFolders.svelte'
     import type { Guild } from '../js/interfaces'
@@ -14,6 +14,8 @@
     import Icon from "./icons/Icon.svelte";
     import ArchiveIcon from './ArchiveIcon.svelte'
     import { openInNewTabItem } from './linkActions'
+    import UnreadSidebarNavigation from './menuchannels/UnreadSidebarNavigation.svelte'
+    import { revealSidebarItem } from './menuchannels/sidebarViewport'
 
     const guildState = getGuildState()
     const rail = $derived(guildState.serverRail)
@@ -23,10 +25,40 @@
     let renameField: HTMLInputElement
     let editing = $state<ServerFolder | null>(null)
     let folderName = $state('')
+    let scroller = $state<HTMLDivElement>()
+    let content = $state<HTMLDivElement>()
+    const selectedEntry = $derived.by(() => {
+        const id = guildState.guildId
+        if (!id) return 'direct-messages'
+        const entry = rail.find(item => item.servers.some(server => server._id === id))
+        return entry?.folder?.collapsed ? entry.id : id
+    })
+
+    function railButton(id: string) {
+        return scroller?.querySelector<HTMLButtonElement>(`button[data-rail-entry="${CSS.escape(id)}"]`)
+    }
+
+    $effect(() => {
+        const id = selectedEntry
+        const list = scroller
+        if (!list) return
+        void tick().then(() => {
+            if (!list.isConnected || id !== selectedEntry) return
+            const button = railButton(id)
+            if (button?.getClientRects().length) revealSidebarItem(list, button)
+        })
+    })
 
     async function focusRail(id: string) {
         await tick()
-        document.querySelector<HTMLElement>(`[data-sidebar-group='${serverOrderGroup}'][data-sidebar-id="${CSS.escape(id)}"]`)?.focus({preventScroll: true})
+        let button = railButton(id)
+        if (!button?.getClientRects().length) {
+            const folder = rail.find(entry => entry.folder?.collapsed && entry.servers.some(server => server._id === id))
+            if (folder) button = railButton(folder.id)
+        }
+        if (!scroller || !button?.getClientRects().length) return
+        revealSidebarItem(scroller, button)
+        button.focus({preventScroll: true})
     }
 
     async function editFolder(folder: ServerFolder) {
@@ -60,7 +92,11 @@
     }
 
     function folderMenu(event: MouseEvent, folder: ServerFolder) {
+        const members = new Set(folder.members)
+        const unread = Object.entries(archive.unread)
+            .filter(([, marker]) => marker.guild && members.has(marker.guild)).map(([id]) => id)
         showMenu(event, [
+            ...(unread.length ? [{name: 'Mark as Read', action: () => markRead(...unread)}] : []),
             {name: folder.collapsed ? 'Expand Folder' : 'Collapse Folder', action: () => toggleFolder(folder)},
             {name: 'Rename Folder', action: () => editFolder(folder)},
             ...moveItems(folder.id, rail.map(entry => entry.id)),
@@ -135,10 +171,12 @@
         oncontextmenu={e => onRightClick(e, guild._id, guild.name, folder)}
         class:selected={guildState.guildId === guild._id} class:unread={unreadGuilds.has(guild._id)} class:muted={isMuted(guild._id)}
         data-sidebar-group={serverOrderGroup} data-sidebar-id={guild._id}
+        data-rail-entry={guild._id} data-sidebar-unread={unreadGuilds.has(guild._id) ? guild._id : undefined}
         class:drop-center={sidebarDrag.current?.group === serverOrderGroup && sidebarDrag.current.over === guild._id && sidebarDrag.current.center}
         class:drop-before={sidebarDrag.current?.group === serverOrderGroup && sidebarDrag.current.over === guild._id && !sidebarDrag.current.center && !sidebarDrag.current.after}
         class:drop-after={sidebarDrag.current?.group === serverOrderGroup && sidebarDrag.current.over === guild._id && !sidebarDrag.current.center && sidebarDrag.current.after}
         onpointerdown={event => startDrag(event, guild._id)}
+        aria-current={guildState.guildId === guild._id ? 'page' : undefined}
         aria-describedby={unreadGuilds.has(guild._id) ? 'archive-unread-status' : isMuted(guild._id) ? 'archive-muted-status' : undefined}
         onclick={() => changeGuildId(guild._id)}>
         <span class="guild-selected-indicator"></span>
@@ -146,8 +184,11 @@
     </button>
 {/snippet}
 
-<div class="guilds" data-sidebar-scroll>
-	<button type="button" title="Direct Messages" aria-label="Direct Messages" data-context data-keyboard-item class="guild" class:selected={!guildState.guildId} class:unread={unreadGuilds.has(null)} aria-describedby={unreadGuilds.has(null) ? 'archive-unread-status' : undefined} onclick={() => changeGuildId(null)} oncontextmenu={directMessagesMenu}>
+<div class="guilds-frame">
+<UnreadSidebarNavigation {scroller} {content} serverRail />
+<div class="guilds" data-sidebar-scroll bind:this={scroller}>
+    <div bind:this={content}>
+	<button type="button" title="Direct Messages" aria-label="Direct Messages" data-context data-keyboard-item class="guild" class:selected={!guildState.guildId} class:unread={unreadGuilds.has(null)} data-rail-entry="direct-messages" data-sidebar-unread={unreadGuilds.has(null) ? 'direct-messages' : undefined} aria-current={!guildState.guildId ? 'page' : undefined} aria-describedby={unreadGuilds.has(null) ? 'archive-unread-status' : undefined} onclick={() => changeGuildId(null)} oncontextmenu={directMessagesMenu}>
 		<span class="guild-selected-indicator"></span>
 		<span class="home-guild"><Icon name="dcef/filled" width={30} /></span>
 	</button>
@@ -163,6 +204,7 @@
                 class:unread={folder.collapsed && unread}
                 aria-describedby={folder.collapsed && unread ? 'archive-unread-status' : undefined}
                 data-context data-keyboard-item data-sidebar-group={serverOrderGroup} data-sidebar-id={folder.id}
+                data-rail-entry={folder.id} data-sidebar-unread={folder.collapsed && unread ? folder.id : undefined}
                 class:drop-center={sidebarDrag.current?.group === serverOrderGroup && sidebarDrag.current.over === folder.id && sidebarDrag.current.center}
                 class:drop-before={sidebarDrag.current?.group === serverOrderGroup && sidebarDrag.current.over === folder.id && !sidebarDrag.current.center && !sidebarDrag.current.after}
                 class:drop-after={sidebarDrag.current?.group === serverOrderGroup && sidebarDrag.current.over === folder.id && !sidebarDrag.current.center && sidebarDrag.current.after}
@@ -189,6 +231,8 @@
             {@render serverButton(entry.servers[0], null)}
         {/if}
     {/each}
+    </div>
+</div>
 </div>
 
 <dialog bind:this={renameDialog} data-server-folder-dialog aria-labelledby="rename-folder-heading"
@@ -204,6 +248,7 @@
 </dialog>
 
 <style>
+    .guilds-frame { position: relative; width: 100%; height: 100%; }
 	.guilds {
         box-sizing: border-box;
 		width: 100%;

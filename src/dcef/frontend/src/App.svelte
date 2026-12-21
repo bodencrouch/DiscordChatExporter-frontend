@@ -289,7 +289,6 @@
             const servers: (string | null)[] = [null, ...guildState.serverRail.flatMap(entry => entry.servers.map(server => server._id))]
             const next = servers.indexOf(guildState.guildId) + (key === 'arrowdown' ? 1 : -1)
             await guildState.selectServer(servers[(next + servers.length) % servers.length])
-            document.querySelector('.guild.selected')?.scrollIntoView({block: 'nearest'})
         } else if (event.altKey && !mod && ['arrowup', 'arrowdown'].includes(key)) {
             event.preventDefault()
             await navigateChannels(key === 'arrowdown' ? 1 : -1, event.shiftKey)

@@ -11,6 +11,7 @@
     import { channelMenu } from './channelMenu'
     import ChannelIcon from './ChannelIcon.svelte'
     import UnreadSidebarNavigation from './UnreadSidebarNavigation.svelte'
+    import { revealSidebarItem } from './sidebarViewport'
 
     const guildState = getGuildState()
     const visibleChannels = $derived(guildState.categories.some(category => category.channels.some(channel =>
@@ -26,14 +27,9 @@
         if (!current || !list) return
         void tick().then(() => {
             if (!list.isConnected || current !== activeConversation) return
-            const active = list.querySelector('.thread[aria-current=page], .channel[aria-current=page]') ??
-                list.querySelector('.favorite[aria-current=page], .channel.selected')
-            if (!active) return
-            const listBox = list.getBoundingClientRect()
-            const row = active.getBoundingClientRect()
-            const edge = 6
-            if (row.top < listBox.top + edge) list.scrollTop += row.top - listBox.top - edge
-            else if (row.bottom > listBox.bottom - edge) list.scrollTop += row.bottom - listBox.bottom + edge
+            const active = list.querySelector<HTMLElement>('.thread[aria-current=page], .channel[aria-current=page]') ??
+                list.querySelector<HTMLElement>('.favorite[aria-current=page], .channel.selected')
+            if (active) revealSidebarItem(list, active)
         })
     })
     let favorites = $derived(archive.favorites.flatMap<{ channel: Channel; thread: boolean }>(id => {

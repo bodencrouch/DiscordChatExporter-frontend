@@ -1,5 +1,7 @@
 <script lang="ts">
-    let { scroller, content }: { scroller?: HTMLElement; content?: HTMLElement } = $props()
+    import { revealSidebarItem } from './sidebarViewport'
+
+    let { scroller, content, serverRail = false }: { scroller?: HTMLElement; content?: HTMLElement; serverRail?: boolean } = $props()
     type Direction = 'above' | 'below'
     type Target = { button: HTMLButtonElement; direction: Direction; distance: number }
     let above = $state<HTMLButtonElement>()
@@ -70,22 +72,22 @@
         measure()
         const button = direction === 'above' ? above : below
         if (!scroller || !button?.isConnected) return
-        const box = button.getBoundingClientRect()
-        const top = scroller.getBoundingClientRect().top + scroller.clientTop
-        scroller.scrollTop += box.top - top - (scroller.clientHeight - box.height) / 2
+        revealSidebarItem(scroller, button, true)
         button.focus({preventScroll: true})
         measure()
     }
 </script>
 
 {#if above}
-    <button type="button" class="unreads above" data-keyboard-item onclick={() => reveal('above')}>
-        <span aria-hidden="true">↑</span> Unreads above
+    <button type="button" class="unreads above" class:rail={serverRail}
+        aria-label={serverRail ? 'Unread servers above' : undefined} data-keyboard-item onclick={() => reveal('above')}>
+        <span aria-hidden="true">↑</span> {serverRail ? 'Unreads' : 'Unreads above'}
     </button>
 {/if}
 {#if below}
-    <button type="button" class="unreads below" data-keyboard-item onclick={() => reveal('below')}>
-        <span aria-hidden="true">↓</span> Unreads below
+    <button type="button" class="unreads below" class:rail={serverRail}
+        aria-label={serverRail ? 'Unread servers below' : undefined} data-keyboard-item onclick={() => reveal('below')}>
+        <span aria-hidden="true">↓</span> {serverRail ? 'Unreads' : 'Unreads below'}
     </button>
 {/if}
 
@@ -109,6 +111,7 @@
         cursor: pointer;
     }
     .unreads:hover { background: #3c45a5; }
+    .rail { inset-inline: 6px; gap: 3px; font-size: 9px; }
     .above { top: 4px; }
     .below { bottom: 4px; }
     @media (pointer: coarse) { .unreads { min-height: 44px; } }
