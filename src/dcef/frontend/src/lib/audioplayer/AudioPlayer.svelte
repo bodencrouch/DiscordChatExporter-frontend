@@ -10,6 +10,7 @@
     import { linkMenuItems, messageLinkMenuItems } from '../linkActions'
     import { jumpToMessage } from '../message/messageRightClick'
     import { playbackRateItems, playbackRates } from '../playbackRates'
+    import { mediaKey, seekMediaBy } from '../mediaKeyboard'
 
     let { src, voice, source, onJump }: {
         src: string;
@@ -34,8 +35,9 @@
     let speed = $state(1)
     let volume = $derived(muted ? 0 : settings.volume)
     let canSeek = $derived(Number.isFinite(duration) && duration > 0)
+    let atEnd = $derived(atAudioEnd(currentTime, duration, ended))
     let displayDuration = $derived(canSeek ? duration : voice?.duration)
-    let playLabel = $derived((ended ? 'Replay ' : paused ? 'Play ' : 'Pause ') + (voice ? 'voice message' : 'audio'))
+    let playLabel = $derived((atEnd ? 'Replay ' : paused ? 'Play ' : 'Pause ') + (voice ? 'voice message' : 'audio'))
     const progress = $derived(canSeek ? currentTime / duration : 0)
 
     function formatTime(seconds: number) {
@@ -46,6 +48,11 @@
         return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${rest}`
     }
 
+    function atAudioEnd(time: number, length: number, didEnd: boolean) {
+        // A paused seek can land just before the declared duration because of encoder padding.
+        return didEnd || (Number.isFinite(length) && time > 0 && length - time <= 0.01)
+    }
+
     async function togglePlayback() {
         const player = audio
         if (!player) return
@@ -54,7 +61,7 @@
             return
         }
         playRejected = false
-        if (player.ended) player.currentTime = 0
+        if (atAudioEnd(player.currentTime, player.duration, player.ended)) player.currentTime = 0
         try {
             await player.play()
         } catch (error) {
@@ -92,6 +99,20 @@
         else muted = !muted
     }
 
+    function audioKeyboard(event: KeyboardEvent) {
+        if (!audio || $contextMenu) return
+        const key = mediaKey(event)
+        if (key === 'j' || key === 'l') {
+            if (seekMediaBy(audio, key === 'j' ? -5 : 5)) event.preventDefault()
+            return
+        }
+        if (key !== 'k' && key !== 'm') return
+        event.preventDefault()
+        if (event.repeat) return
+        if (key === 'k') void togglePlayback()
+        else toggleMute()
+    }
+
     function cycleSpeed() {
         speed = playbackRates[(playbackRates.indexOf(speed) + 1) % playbackRates.length]
     }
@@ -105,7 +126,12 @@
         if (!(control instanceof HTMLButtonElement)) return
         const items: MenuItem[] = []
         if (audio && !failed) {
-            items.push({name: 'Playback Speed', children: playbackRateItems(speed, rate => { speed = rate })})
+            const replay = atAudioEnd(audio.currentTime, audio.duration, audio.ended)
+            items.push(
+                {name: replay ? 'Replay Audio' : audio.paused ? 'Play Audio' : 'Pause Audio', action: togglePlayback},
+                {name: volume ? 'Mute Audio' : 'Unmute Audio', action: toggleMute},
+                {name: 'Playback Speed', children: playbackRateItems(speed, rate => { speed = rate })}
+            )
         }
         const card = control.closest('[data-archive-file-card]')
         const file = card?.querySelector<HTMLAnchorElement>('a[download][data-archive-file]')
@@ -143,9 +169,11 @@
         {@render optionsButton()}
     </div>
 {:else}
-    <div class="audioplayer" class:voice role="group" aria-label={voice ? 'Voice message' : 'Audio player'}>
-        <button type="button" class="play" bind:this={playButton} aria-label={playLabel} title={playLabel} onclick={togglePlayback}>
-            <Icon name={ended ? 'player/restart' : paused ? 'player/play' : 'player/pause'} width={22} />
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Only the focused controls in this player receive the shortcuts.) -->
+    <div class="audioplayer" class:voice role="group" aria-label={voice ? 'Voice message' : 'Audio player'} onkeydown={audioKeyboard}>
+        <button type="button" class="play" bind:this={playButton} aria-keyshortcuts="J K L M"
+            aria-label={playLabel} title={playLabel} onclick={togglePlayback}>
+            <Icon name={atEnd ? 'player/restart' : paused ? 'player/play' : 'player/pause'} width={22} />
         </button>
         <div class="position">
             <div class="seek" class:with-waveform={!!voice?.samples.length}>

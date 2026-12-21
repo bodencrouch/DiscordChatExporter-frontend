@@ -1,6 +1,7 @@
 import { notify } from '../js/stores/archive.svelte'
 import type { MenuItem } from '../js/stores/menuStore'
 import { playbackRateItems } from './playbackRates'
+import { mediaKey, seekMediaBy } from './mediaKeyboard'
 
 function canFullscreen(video: HTMLVideoElement) {
     return document.fullscreenEnabled && typeof video.requestFullscreen === 'function'
@@ -22,14 +23,11 @@ async function toggleFullscreen(video: HTMLVideoElement) {
 }
 
 export function videoKeyboard(event: KeyboardEvent & { currentTarget: HTMLVideoElement }) {
-    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     const video = event.currentTarget
-    const key = event.key.toLowerCase()
+    const key = mediaKey(event)
     // Keep the browser's Space and arrow behavior for its native media controls.
     if (key === 'j' || key === 'l') {
-        if (!Number.isFinite(video.duration) || video.duration <= 0) return
-        event.preventDefault()
-        video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + (key === 'j' ? -5 : 5)))
+        if (seekMediaBy(video, key === 'j' ? -5 : 5)) event.preventDefault()
         return
     }
     if (key !== 'k' && key !== 'm' && (key !== 'f' || !canFullscreen(video))) return
