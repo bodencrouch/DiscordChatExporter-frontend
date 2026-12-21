@@ -58,6 +58,11 @@
             <div class="empty">
                 <h2>Could not load channels</h2>
                 <button onclick={guildState.retryChannelDirectory}>Retry loading channels</button>
+                {#if guildState.directoryMessage}
+                    {@const location = guildState.directoryMessage}
+                    <UnavailableMessageActions guildId={location.guildId} channelId={location.channelId}
+                        messageId={location._id} showLabel />
+                {/if}
             </div>
         {:else if (guildState.guildId && !guildState.guild) || (apiChannelId && !guildState.channel)}
             <div class="empty">

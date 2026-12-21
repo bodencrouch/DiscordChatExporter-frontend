@@ -1,6 +1,6 @@
 import type { Category, Channel } from "../interfaces";
 import { getSearchState } from "../../lib/search/searchState.svelte";
-import { isObjectEqual } from "../helpers";
+import { isObjectEqual, type MessageLocation } from "../helpers";
 import { fetchCategoriesChannelsThreads, fetchGuilds } from "./api";
 import { orderedServers, orderedSidebar } from "./sidebarOrder.svelte";
 import { serverRail } from "./serverFolders.svelte";
@@ -17,6 +17,7 @@ let guildLoad: Promise<boolean> | undefined
 let guildRequest = 0
 let navigationRevision = 0
 let channelDirectoryFailed = $state(false)
+let directoryMessage = $state<MessageLocation>()
 let retryDirectory: (() => unknown) | undefined
 let guildId = $state<string | null>("nonExistingGuildId");  // will be changed before the first load
 let guild = $derived(guilds.find(g => g._id === guildId) || null);
@@ -38,9 +39,10 @@ function rememberCurrentConversation() {
 	if (destination) recordConversationVisit(guildId, destination._id)
 }
 
-function beginNavigation(retry?: () => unknown) {
+function beginNavigation(retry?: () => unknown, message?: MessageLocation) {
 	const revision = ++navigationRevision
 	retryDirectory = retry
+	directoryMessage = message
 	return () => revision === navigationRevision
 }
 
@@ -347,6 +349,9 @@ export function getGuildState() {
 		get channelDirectoryFailed() {
 			return channelDirectoryFailed
 		},
+	get directoryMessage() {
+		return channelDirectoryFailed ? directoryMessage : undefined
+	},
 		retryChannelDirectory() {
 			return retryDirectory?.() ?? selectServer(guildId)
 		},
@@ -391,9 +396,13 @@ export function channelOrThreadIdToName(channelId: string) {
 
 
 async function restoreGuildState(state: ArchiveHistoryState): Promise<boolean> {
+	const destinationChannel = state.thread ?? state.channel
+	const destinationMessage = state.thread ? state.threadmessage : state.channelmessage
 	const isCurrent = beginNavigation(async () => {
 		if (await restoreGuildState(state)) await guildState.replaceState()
-	})
+	}, destinationChannel && destinationMessage
+		? {guildId: state.guild, channelId: destinationChannel, _id: destinationMessage}
+		: undefined)
 	const loaded = await guildState.changeGuildId(state.guild)
 	if (!isCurrent()) return false
 	if (!loaded) {
