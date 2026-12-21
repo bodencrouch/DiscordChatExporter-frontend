@@ -79,6 +79,7 @@
     let section = $state<HTMLElement>()
     let searchInput: HTMLInputElement
     let postList: HTMLDivElement
+    let loadButton = $state<HTMLButtonElement>()
     const guild = getGuildState()
     const viewKey = untrack(() => forum && !onOpen ? parent._id : null)
     const restoredView = viewKey ? forumViews.get(viewKey) : undefined
@@ -98,6 +99,8 @@
     let loading = $state(!restoredPage)
     let failed = $state(false)
     let request: AbortController | undefined
+    let pendingPage: { done: Promise<void>; request: AbortController | undefined } | undefined
+    let scrollTimer: ReturnType<typeof setTimeout> | undefined
     const postIndex = $derived(new Map(posts.map(post => [post._id, post])))
     const cards = $derived.by(() => {
         if (failed && !previews.length) {
@@ -186,6 +189,7 @@
         const query = filter.trim()
         const sortBy = sort
         const tagIds = selectedTags
+        clearTimeout(scrollTimer)
         if (reusePage) {
             reusePage = false
             return () => request?.abort()
@@ -209,6 +213,7 @@
     onMount(() => {
         if (restoredPage) void tick().then(() => { if (section) section.scrollTop = scrollTop })
         return () => {
+            clearTimeout(scrollTimer)
             if (!viewKey) return
             forumViews.delete(viewKey)
             forumViews.set(viewKey, {
@@ -223,7 +228,17 @@
     })
 
     function rememberScroll(event: Event & {currentTarget: HTMLElement}) {
-        if (event.currentTarget.clientHeight) scrollTop = event.currentTarget.scrollTop
+        const viewport = event.currentTarget
+        if (!viewport.clientHeight) return
+        const movedDown = viewport.scrollTop > scrollTop
+        scrollTop = viewport.scrollTop
+        clearTimeout(scrollTimer)
+        if (movedDown && !loading && !failed && next !== null &&
+            viewport.scrollHeight - scrollTop - viewport.clientHeight < 120) {
+            scrollTimer = setTimeout(() => {
+                if (document.activeElement !== loadButton) fetchNextPage()
+            }, 180)
+        }
     }
 
     function openPost(post: Channel, messageId?: string) {
@@ -231,20 +246,28 @@
         return openArchiveDestination({guild: post.guildId, channel: post._id, id: messageId})
     }
 
-    async function loadMore(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+    function fetchNextPage() {
+        if (loading && pendingPage?.request === request) return pendingPage
         const offset = next
-        if (offset === null) return
-        const control = event.currentTarget
+        if (offset === null || loading) return
+        const done = load(filter.trim(), sort, selectedTags, offset)
+        pendingPage = { done, request }
+        return pendingPage
+    }
+
+    async function loadMore(control: HTMLElement, column = 0) {
+        clearTimeout(scrollTimer)
         const restore = document.activeElement === control
         const existing = new Set(cards.map(({post}) => post._id))
-        const pending = load(filter.trim(), sort, selectedTags, offset)
-        const startedRequest = request
-        await pending
+        const page = fetchNextPage()
+        if (!page) return
+        await page.done
         await tick()
-        if (!restore || failed || request !== startedRequest || !postList?.isConnected ||
+        if (!restore || failed || request !== page.request || !postList?.isConnected ||
             (document.activeElement !== document.body && document.activeElement !== control)) return
-        const newPost = Array.from(postList.querySelectorAll<HTMLButtonElement>('button[data-thread-post]'))
-            .find(button => !existing.has(button.dataset.threadPost ?? ''))
+        const added = Array.from(postList.querySelectorAll<HTMLButtonElement>('button[data-thread-post]'))
+            .filter(button => !existing.has(button.dataset.threadPost ?? ''))
+        const newPost = added[Math.min(column, added.length - 1)]
         const destination = newPost ?? (control.isConnected ? control : searchInput)
         destination?.focus()
     }
@@ -267,6 +290,9 @@
             if (event.key === 'ArrowUp') destination = index < columns ? searchInput : rows[index - columns]
             else if (event.key === 'ArrowDown' && index - column + columns < rows.length) {
                 destination = rows[Math.min(index + columns, rows.length - 1)]
+            } else if (event.key === 'ArrowDown' && next !== null) {
+                const offset = Math.max(0, index + columns - rows.length)
+                void loadMore(target, offset)
             } else if (event.key === 'ArrowLeft' && column > 0) destination = rows[index - 1]
             else if (event.key === 'ArrowRight' && column < columns - 1) destination = rows[index + 1]
         }
@@ -355,15 +381,17 @@
         {/each}
     </div>
 
-    {#if loading}
+    {#if loading && next === null}
         <p role="status">Loading {itemName}…</p>
     {:else if failed}
-        <button class="load" type="button" onclick={() => load(filter.trim(), sort, selectedTags, next ?? 0)}>Could not load {forum ? 'post' : 'thread'} previews. Retry</button>
-    {:else if !cards.length}
+        <button class="load" type="button" onclick={event => next === null
+            ? load(filter.trim(), sort, selectedTags) : loadMore(event.currentTarget)}>Could not load {forum ? 'post' : 'thread'} previews. Retry</button>
+    {:else if !loading && !cards.length}
         <p role="status">{(filter.trim() || selectedTags.length) ? 'No matching ' + itemName : 'No ' + itemName + ' in this archive'}</p>
     {/if}
-    {#if !loading && !failed && next !== null}
-        <button class="load" type="button" onclick={loadMore}>Load more {itemName}</button>
+    {#if !failed && next !== null}
+        <button class="load" type="button" bind:this={loadButton} aria-busy={loading}
+            onclick={event => loadMore(event.currentTarget)}>Load more {itemName}</button>
     {/if}
 </section>
 
