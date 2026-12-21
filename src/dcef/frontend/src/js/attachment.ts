@@ -1,7 +1,7 @@
 import type { Asset } from './interfaces'
 
 const mediaExtensions = {
-    image: new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp']),
+    image: new Set(['png', 'apng', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp']),
     video: new Set(['mp4', 'webm', 'mov', 'm4v']),
     audio: new Set(['mp3', 'ogg', 'opus', 'oga', 'wav', 'm4a', 'flac', 'aac'])
 } as const
@@ -10,6 +10,11 @@ const textExtensions = new Set(['txt', 'log', 'csv', 'tsv', 'md', 'json', 'yaml'
 export function attachmentExtension(asset: Asset) {
     return (asset.extension || /\.([^.]+)$/.exec(asset.filenameWithoutHash ?? '')?.[1] || '')
         .replace(/^\./, '').toLowerCase()
+}
+
+export function isAnimatedImage(asset: Asset) {
+    const extension = attachmentExtension(asset)
+    return extension === 'gif' || extension === 'apng'
 }
 
 export function attachmentKind(asset: Asset): Asset['type'] {

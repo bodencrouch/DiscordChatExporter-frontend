@@ -16,7 +16,7 @@
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Image from './imagegallery/Image.svelte'
     import type { GalleryEntry, GalleryPagination } from './imagegallery/imagegalleryState.svelte'
-    import { contextImage, imageMenuItems } from './imagegallery/imageActions'
+    import { contextImageMenuItems } from './imagegallery/imageActions'
     import MediaSpoiler from './message/MediaSpoiler.svelte'
     import MessageVideo from './message/MessageVideo.svelte'
     import MessageAttachmentTxt from './message/MessageAttachmentTxt.svelte'
@@ -169,12 +169,9 @@
         items.push(...videoMenuItems(target), ...audioMenuItems(target))
         const textPreview = textPreviewMenuItem(target)
         if (textPreview) items.push(textPreview)
-        const image = contextImage(target)
-        if (image?.dataset.archiveImage) {
-            items.push(...imageMenuItems(image, image.dataset.archiveImage, status => {
-                if (image.isConnected && dialog?.open) imageStatus = status
-            }))
-        }
+        items.push(...contextImageMenuItems(target, status => {
+            if (trigger.isConnected && dialog?.open) imageStatus = status
+        }))
         items.push(...mediaMessageMenuItems(message, () => jump(message)))
         showMenu(event, items, target?.closest<HTMLElement>('a[href], [data-archive-text-preview], video[data-context], button, input') ?? anchor ?? trigger)
     }

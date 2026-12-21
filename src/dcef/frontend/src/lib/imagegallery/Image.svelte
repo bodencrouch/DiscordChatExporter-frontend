@@ -1,6 +1,7 @@
 <script lang="ts">
     import { getContext } from 'svelte'
-    import { online } from '../../js/stores/settingsStore.svelte'
+    import { online, reducedMotion } from '../../js/stores/settingsStore.svelte'
+    import { isAnimatedImage } from '../../js/attachment'
     import { checkUrl, isSpoilerAttachment } from '../../js/helpers';
     import type { Asset } from '../../js/interfaces';
     import MediaSpoiler from '../message/MediaSpoiler.svelte';
@@ -15,18 +16,20 @@
 		class?: string;
 		alt?: string;
 		clickable?: boolean;
+		animated?: boolean;
 		onerror?: (event: Event) => void;
     }
-    let { assets = null, sources, pagination, asset, inline = false, class: divclass = "", alt = "", clickable = true, onerror = undefined, ...otherProps}: MyProps = $props();
+    let { assets = null, sources, pagination, asset, inline = false, class: divclass = "", alt = "", clickable = true, animated = false, onerror = undefined, ...otherProps}: MyProps = $props();
     const messageLocation = getContext<(() => MediaMessageSource) | undefined>(imageMessageContext)
     const url = $derived(checkUrl(asset, $online))
     const filename = $derived(asset.filenameWithoutHash || alt || 'Archived image')
     let failedUrl = $state('')
     const failed = $derived(!!url && failedUrl === url)
+    const deferAnimation = $derived($reducedMotion && !!url && (animated || isAnimatedImage(asset)))
     let isSpoiler = $derived(isSpoilerAttachment(asset))
 
     function viewGallery(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
-        if (failed) {
+        if (failed && !deferAnimation) {
             failedUrl = ''
             return
         }
@@ -59,7 +62,19 @@
     {#key asset?._id ?? asset?.path}
         <MediaSpoiler spoiler={isSpoiler} label="Reveal spoiler image"
             aspectRatio={asset?.width && asset.height ? asset.width / asset.height : undefined}>
-            {#if !url || (failed && !clickable)}
+            {#if deferAnimation}
+                {#if clickable}
+                    <button type="button" data-context data-archive-image-control data-archive-image-url={url}
+                        data-archive-image={filename} aria-label={`Open animated image: ${alt || filename}`} onclick={viewGallery}>
+                        <span class="unavailable">
+                            <strong>{alt || filename}</strong>
+                            <span class="retry">Play animation</span>
+                        </span>
+                    </button>
+                {:else}
+                    <span class="unavailable">{alt || filename}</span>
+                {/if}
+            {:else if !url || (failed && !clickable)}
                 {@render unavailable(false)}
             {:else if clickable}
                 <button type="button" data-archive-image-control aria-label={failed ? `Retry image preview for ${filename}` : alt || 'Open image'}

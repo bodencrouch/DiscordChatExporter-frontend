@@ -22,7 +22,7 @@
             {#if animation && sticker.source}
                 <MessageStickerLottie asset={sticker.source} name={name || "Sticker"} />
             {:else if sticker.source && !animation}
-                <Image asset={sticker.source} alt={name || "Sticker"} />
+                <Image asset={sticker.source} alt={name || "Sticker"} animated={sticker.format === 'Apng'} />
             {:else}
                 <span>{name || 'Sticker'}</span>
             {/if}

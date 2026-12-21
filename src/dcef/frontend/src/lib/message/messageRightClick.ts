@@ -10,7 +10,7 @@ import { openArchiveDestination } from '../../js/stores/archiveNavigation'
 import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
-import { contextImage, imageMenuItems } from '../imagegallery/imageActions'
+import { contextImageMenuItems } from '../imagegallery/imageActions'
 import { contextLink, copyLinkMenuItem, downloadFileItem, linkMenuItems, messageLinkMenuItems, openInNewTabItem, showMessageLinkMenu } from '../linkActions'
 import { videoMenuItems } from '../videoActions'
 import { audioMenuItems } from '../audioplayer/audioActions'
@@ -185,10 +185,7 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
                 downloadFileItem('Download Sticker File', href, stickerFilename || 'sticker.json'))
         }
     }
-    const image = contextImage(target)
-    if (image) {
-        items.push(...imageMenuItems(image, image.dataset.archiveImage || image.alt))
-    }
+    items.push(...contextImageMenuItems(target))
     const code = target?.closest('.message-code')?.querySelector('code')?.textContent
     if (code !== null && code !== undefined) items.push(copyItem('Copy Code', code))
     const forward = target?.closest('[data-forwarded]')

@@ -1,7 +1,8 @@
 <script lang="ts">
     import { tick } from 'svelte'
     import { checkUrl, copyTextToClipboard, isSpoilerAttachment } from '../../js/helpers';
-    import { online, hideSpoilers } from '../../js/stores/settingsStore.svelte';
+    import { online, hideSpoilers, reducedMotion } from '../../js/stores/settingsStore.svelte';
+    import { isAnimatedImage } from '../../js/attachment'
     import { archive } from '../../js/stores/archive.svelte'
     import { openArchiveDestination } from '../../js/stores/archiveNavigation'
     import { contextMenu, showMenu } from '../../js/stores/menuStore';
@@ -366,7 +367,7 @@
                 <div class="thumbnails" role="group" aria-label="Image thumbnails" bind:this={thumbnails}>
                     {#each gallery.assets as item, index}
                         {@const hidden = $hideSpoilers && isSpoilerAttachment(item) && !gallery.isAssetRevealed(index)}
-                        {@const preview = hidden ? '' : checkUrl(item)}
+                        {@const preview = hidden || ($reducedMotion && isAnimatedImage(item)) ? '' : checkUrl(item)}
                         {@const label = hidden ? 'Spoiler image' : item.filenameWithoutHash || 'Archived image'}
                         {@const selected = index === gallery.shownAssetIndex}
                         <button type="button" class="thumbnail" data-context data-thumbnail-index={index}

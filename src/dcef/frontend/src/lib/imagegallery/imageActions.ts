@@ -2,7 +2,7 @@ import { copyTextToClipboard, isDiscordUrl } from '../../js/helpers'
 import { notify } from '../../js/stores/archive.svelte'
 import type { MenuItem } from '../../js/stores/menuStore'
 
-export function contextImage(target: Element | null): HTMLImageElement | undefined {
+function contextImage(target: Element | null): HTMLImageElement | undefined {
     const image = target instanceof HTMLImageElement ? target :
         target?.closest('[data-archive-image-control]')?.querySelector<HTMLImageElement>('img[data-archive-image]')
     return image && !image.closest('.message-reaction') ? image : undefined
@@ -40,14 +40,28 @@ export async function copyImage(image: HTMLImageElement) {
 
 export function imageMenuItems(image: HTMLImageElement, filename: string, report = notify): MenuItem[] {
     const source = image.currentSrc || image.src
-    if (!/^https?:\/\//i.test(source) || isDiscordUrl(source)) return []
-    const items: MenuItem[] = []
-    if (canCopyImage(image)) {
-        items.push({
+    const items = imageSourceMenuItems(source, filename, report)
+    if (items.length && canCopyImage(image)) {
+        items.unshift({
             name: 'Copy Image', icon: 'copy', action: async () =>
                 report(await copyImage(image) ? 'Image copied' : 'Could not copy image')
         })
     }
+    return items
+}
+
+export function contextImageMenuItems(target: Element | null, report = notify): MenuItem[] {
+    const image = contextImage(target)
+    if (image) return imageMenuItems(image, image.dataset.archiveImage || image.alt, report)
+    const control = target?.closest<HTMLElement>('[data-archive-image-control][data-archive-image-url]')
+    const url = control?.dataset.archiveImageUrl
+    if (!url) return []
+    return imageSourceMenuItems(new URL(url, window.location.origin).href, control.dataset.archiveImage || 'Archived image', report)
+}
+
+function imageSourceMenuItems(source: string, filename: string, report: typeof notify): MenuItem[] {
+    if (!/^https?:\/\//i.test(source) || isDiscordUrl(source)) return []
+    const items: MenuItem[] = []
     items.push({
         name: 'Copy Image Link', icon: 'link', action: async () =>
             report(await copyTextToClipboard(source) ? 'Link copied' : 'Could not copy link')
