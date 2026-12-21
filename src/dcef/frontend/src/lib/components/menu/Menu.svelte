@@ -6,6 +6,8 @@
     let { menu }: { menu: {items: MenuItem[]; x: number; y: number; trigger: HTMLElement | null} } = $props()
     const trigger = untrack(() => menu.trigger)
     const compact = window.matchMedia('(hover: none), (max-width: 490px)').matches
+    const edgeMargin = 6
+    const branchGap = 4
     let root = $state<HTMLDivElement>()
     let submenu = $state<HTMLDivElement>()
     let active = $state(0)
@@ -98,9 +100,16 @@
             return
         }
         const {width, height} = submenu.getBoundingClientRect()
-        const x = rect.right + width + 10 <= innerWidth ? rect.right + 4 : rect.left - width - 4
-        submenu.style.left = Math.max(6, Math.min(x, innerWidth - width - 6)) + 'px'
-        submenu.style.top = Math.max(6, Math.min(rect.top - 6, innerHeight - height - 6)) + 'px'
+        const leftRoom = bounds.left - edgeMargin - branchGap
+        const rightRoom = innerWidth - bounds.right - edgeMargin - branchGap
+        const toRight = rightRoom >= width || (leftRoom < width && rightRoom >= leftRoom)
+        const shortfall = Math.max(0, width - (toRight ? rightRoom : leftRoom))
+        // Keep both menus usable when a centered popup leaves too little room on either side.
+        const shift = toRight ? -shortfall : shortfall
+        if (shift) root.style.left = bounds.left + shift + 'px'
+        const x = (toRight ? bounds.right + branchGap : bounds.left - width - branchGap) + shift
+        submenu.style.left = x + 'px'
+        submenu.style.top = Math.max(edgeMargin, Math.min(rect.top - edgeMargin, innerHeight - height - edgeMargin)) + 'px'
     }
 
     async function openBranch(index: number, focus: boolean) {
@@ -247,10 +256,10 @@
     onMount(() => {
         if (!root) return
         const {width, height} = root.getBoundingClientRect()
-        const x = menu.x + width + 6 > innerWidth ? menu.x - width : menu.x
-        const y = menu.y + height + 6 > innerHeight ? menu.y - height : menu.y
-        root.style.left = Math.max(6, Math.min(x, innerWidth - width - 6)) + 'px'
-        root.style.top = Math.max(6, Math.min(y, innerHeight - height - 6)) + 'px'
+        const x = menu.x + width + edgeMargin > innerWidth ? menu.x - width : menu.x
+        const y = menu.y + height + edgeMargin > innerHeight ? menu.y - height : menu.y
+        root.style.left = Math.max(edgeMargin, Math.min(x, innerWidth - width - edgeMargin)) + 'px'
+        root.style.top = Math.max(edgeMargin, Math.min(y, innerHeight - height - edgeMargin)) + 'px'
         move(0, false, false)
         const controller = new AbortController()
         const options = { capture: true, signal: controller.signal }
