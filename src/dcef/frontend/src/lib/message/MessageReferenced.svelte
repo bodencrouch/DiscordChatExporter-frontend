@@ -3,24 +3,48 @@
     import { componentAssets, componentText, remainingAttachments } from '../../js/messageComponents'
     import { attachmentKind, voicePlayback } from '../../js/attachment'
     import type { Message } from "../../js/interfaces";
+    import { contextMenu, showMenu } from '../../js/stores/menuStore'
+    import { copyMessageLinkMenuItems } from '../linkActions'
     import { getViewUserState } from "../viewuser/viewUserState.svelte";
     import MessageAuthorName from "./MessageAuthorName.svelte";
     import MessageMarkdown from "./MessageMarkdown.svelte";
     import { messageKind } from "./messageEnums"
     import { buildPoll } from './messagePollData'
+    import { loadReplyPreview } from './replyPreviews'
     import Icon from "../icons/Icon.svelte";
 
     let { message }: { message: Message } = $props();
     const viewUserState = getViewUserState();
     const excerptId = $props.id();
-    let original = $derived(referencedArchiveMessage(message));
-    let unquotedLocation = $derived(original === undefined ? referencedMessageLocation(message) : null);
+    const quoted = $derived(referencedArchiveMessage(message));
+    const referenceLocation = $derived(quoted == null ? referencedMessageLocation(message) : null);
+    const unquotedLocation = $derived(quoted === undefined ? referenceLocation : null);
+    const source = $derived(quoted?._id && quoted.channelId ? quoted : unquotedLocation);
+    let loaded = $state.raw<{ location: NonNullable<typeof unquotedLocation>; message?: Message }>();
+    const original = $derived(quoted ?? (loaded && loaded.location === unquotedLocation ? loaded.message : undefined));
+
+    $effect(() => {
+        const location = unquotedLocation;
+        if (!location) return;
+        let current = true;
+        void loadReplyPreview(location).then(message => {
+            if (current) loaded = { location, message };
+        });
+        return () => { current = false; };
+    });
     let preview = $derived(original?.content?.[0]?.content?.trim() || componentText(original?.components).trim());
     let poll = $derived(!preview && original ? buildPoll(original) : null);
     let media = $derived(!preview && !poll && original ? mediaLabel(original) : '');
     let embed = $derived(original?.embeds?.find(item => item.title?.trim() || item.description?.trim()));
     let location = $derived(original?.channelName && original.channelId !== message.channelId
         ? (original.guildId && !/^0+$/.test(original.guildId) ? '#' : '') + original.channelName : '');
+    let unavailableTrigger = $state<HTMLButtonElement>();
+
+    function openUnavailableActions(event: MouseEvent) {
+        if (referenceLocation && !event.defaultPrevented) {
+            showMenu(event, copyMessageLinkMenuItems(referenceLocation), unavailableTrigger);
+        }
+    }
 
     function mediaLabel(source: Message) {
         const attachments = source.attachments ?? [];
@@ -40,10 +64,10 @@
     }
 </script>
 
-{#if original?._id && original.channelId}
+{#if source}
     <div class="referenced">
         <div class="referenced-arrow" aria-hidden="true"></div>
-        {#if original.author}
+        {#if original?.author}
             {@const author = original.author}
             {@const avatar = checkUrl(author.avatar)}
             <span class="referenced-user">
@@ -51,13 +75,15 @@
                     on:click={() => viewUserState.setUser(author)} />
             </span>
         {/if}
-        <a class="referenced-content jump-to-original" href={archiveMessageLink(original)} data-message-source
-            data-original-discord-link={originalDiscordMessageLink(original) ?? undefined}
+        <a class="referenced-content jump-to-original" href={archiveMessageLink(source)} data-message-source
+            data-original-discord-link={originalDiscordMessageLink(source) ?? undefined}
             aria-describedby={excerptId}
-            aria-label={`Jump to original message${original.author ? ' from ' + (original.author.nickname || original.author.name) : ''}${location ? ' in ' + location : ''}`}>
+            aria-label={original ? `Jump to original message${original.author ? ' from ' + (original.author.nickname || original.author.name) : ''}${location ? ' in ' + location : ''}` : undefined}>
             {#if location}<span class="referenced-location">{location}</span>{/if}
             <span id={excerptId} class="referenced-excerpt">
-                {#if preview}
+                {#if !original}
+                    Jump to referenced message
+                {:else if preview}
                     <MessageMarkdown content={preview} emotes={original.emotes ?? []} mentions={original.mentions ?? []}
                         roles={original.roles ?? []} channels={original.channels ?? []} plainPreview />
                 {:else if poll}
@@ -83,15 +109,21 @@
             </span>
         </a>
     </div>
-{:else if unquotedLocation || message.reference?.messageId || ["Reply", "ThreadStarterMessage"].includes(messageKind(message.type))}
+{:else if message.reference?.messageId || ["Reply", "ThreadStarterMessage"].includes(messageKind(message.type))}
     <div class="referenced">
         <div class="referenced-arrow" aria-hidden="true"></div>
-        {#if unquotedLocation}
-            <a class="referenced-content jump-to-original" href={archiveMessageLink(unquotedLocation)} data-message-source
-                data-original-discord-link={originalDiscordMessageLink(unquotedLocation) ?? undefined}>Jump to referenced message</a>
-        {:else}
+        {#snippet unavailableLabel()}
             <span class="referenced-avatar unavailable" aria-hidden="true"><Icon name="reply/deleted" width={12} /></span>
             <span class="referenced-content">Original message unavailable in this export</span>
+        {/snippet}
+        {#if referenceLocation}
+            <button type="button" class="unavailable-trigger" bind:this={unavailableTrigger}
+                data-context data-touch-context aria-haspopup="menu" aria-expanded={!!unavailableTrigger && $contextMenu?.trigger === unavailableTrigger}
+                onclick={openUnavailableActions} oncontextmenu={openUnavailableActions}>
+                {@render unavailableLabel()}
+            </button>
+        {:else}
+            {@render unavailableLabel()}
         {/if}
     </div>
 {/if}
@@ -165,6 +197,19 @@
 
     .jump-to-original:focus-visible {
         outline-offset: -2px;
+    }
+
+    .unavailable-trigger {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        border-radius: 3px;
+        cursor: pointer;
+    }
+
+    .unavailable-trigger:hover, .unavailable-trigger[aria-expanded=true] {
+        background: var(--hover);
     }
 
     .attachment-preview {
