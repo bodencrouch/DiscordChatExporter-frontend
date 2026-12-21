@@ -28,6 +28,7 @@
 </script>
 
 <button type="button" data-context data-keyboard-item class="thread" class:unread class:muted
+    data-sidebar-unread={unread ? thread._id : undefined}
     aria-current={thread._id === guildState.threadId ? 'page' : undefined}
     aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined}
     class:selected={thread._id === guildState.threadId}

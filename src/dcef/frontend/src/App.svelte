@@ -293,8 +293,6 @@
         } else if (event.altKey && !mod && ['arrowup', 'arrowdown'].includes(key)) {
             event.preventDefault()
             await navigateChannels(key === 'arrowdown' ? 1 : -1, event.shiftKey)
-            await tick()
-            document.querySelector('.categories-wrapper .channel.selected')?.scrollIntoView({block: 'nearest'})
         } else {
             listKeys(event)
         }

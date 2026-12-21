@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { tick } from 'svelte'
     import { conversationMuted, showInSidebar, unreadIndicator } from '../../js/stores/mutedConversations.svelte'
     import { archive } from '../../js/stores/archive.svelte'
     import MenuCategory from "./MenuCategory.svelte";
@@ -9,11 +10,32 @@
     import { findChannel, findThread, getGuildState } from '../../js/stores/guildState.svelte'
     import { channelMenu } from './channelMenu'
     import ChannelIcon from './ChannelIcon.svelte'
+    import UnreadSidebarNavigation from './UnreadSidebarNavigation.svelte'
 
     const guildState = getGuildState()
     const visibleChannels = $derived(guildState.categories.some(category => category.channels.some(channel =>
         showInSidebar(guildState.guildId, channel._id, guildState.channelId === channel._id))))
     let switchButton = $state<HTMLButtonElement>()
+    let scroller = $state<HTMLDivElement>()
+    let content = $state<HTMLDivElement>()
+    const activeConversation = $derived(guildState.threadId ?? guildState.channelId)
+
+    $effect(() => {
+        const current = activeConversation
+        const list = scroller
+        if (!current || !list) return
+        void tick().then(() => {
+            if (!list.isConnected || current !== activeConversation) return
+            const active = list.querySelector('.thread[aria-current=page], .channel[aria-current=page]') ??
+                list.querySelector('.favorite[aria-current=page], .channel.selected')
+            if (!active) return
+            const listBox = list.getBoundingClientRect()
+            const row = active.getBoundingClientRect()
+            const edge = 6
+            if (row.top < listBox.top + edge) list.scrollTop += row.top - listBox.top - edge
+            else if (row.bottom > listBox.bottom - edge) list.scrollTop += row.bottom - listBox.bottom + edge
+        })
+    })
     let favorites = $derived(archive.favorites.flatMap<{ channel: Channel; thread: boolean }>(id => {
         const channel = findChannel(id)
         if (channel) return showInSidebar(channel.guildId, id, id === guildState.channelId)
@@ -26,37 +48,43 @@
 <div class="categories-col">
     <MenuGuildName />
     <button bind:this={switchButton} class="switch" onclick={() => archive.panel = 'switch'}>Find a conversation <kbd>Ctrl K</kbd></button>
-    <div class="categories-wrapper" data-sidebar-scroll>
-        {#if favorites.length}
-            <section aria-label="Favorites" class="favorites">
-                <h2>Favorites</h2>
-                {#each favorites as { channel, thread } (channel._id)}
-                    {@const selected = (thread ? guildState.threadId : !guildState.threadId && guildState.channelId) === channel._id}
-                    {@const muted = conversationMuted(channel.guildId, channel._id)}
-                    {@const unread = unreadIndicator(channel.guildId, channel._id)}
-                    <button type="button" class="favorite" class:selected class:unread class:muted
-                        aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined} data-context data-keyboard-item
-                        aria-current={selected ? 'page' : undefined}
-                        onclick={() => openArchiveDestination({guild: guildState.guildId, channel: channel._id})}
-                        oncontextmenu={(event) => channelMenu(event, channel, thread, {afterRemove: () => switchButton?.focus()})}>
-                        {#if guildState.guildId === null}
-                            <span class="initial" aria-hidden="true">{channel.name.slice(0, 1).toUpperCase()}</span>
-                        {:else}
-                            <ChannelIcon {channel} width={20} />
-                        {/if}
-                        <span class="favorite-name">{channel.name}</span>
-                    </button>
+    <div class="channel-list">
+        <UnreadSidebarNavigation {scroller} {content} />
+        <div class="categories-wrapper" data-sidebar-scroll bind:this={scroller}>
+            <div bind:this={content}>
+                {#if favorites.length}
+                    <section aria-label="Favorites" class="favorites">
+                        <h2>Favorites</h2>
+                        {#each favorites as { channel, thread } (channel._id)}
+                            {@const selected = (thread ? guildState.threadId : !guildState.threadId && guildState.channelId) === channel._id}
+                            {@const muted = conversationMuted(channel.guildId, channel._id)}
+                            {@const unread = unreadIndicator(channel.guildId, channel._id)}
+                            <button type="button" class="favorite" class:selected class:unread class:muted
+                                data-sidebar-unread={unread ? channel._id : undefined}
+                                aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined} data-context data-keyboard-item
+                                aria-current={selected ? 'page' : undefined}
+                                onclick={() => openArchiveDestination({guild: guildState.guildId, channel: channel._id})}
+                                oncontextmenu={(event) => channelMenu(event, channel, thread, {afterRemove: () => switchButton?.focus()})}>
+                                {#if guildState.guildId === null}
+                                    <span class="initial" aria-hidden="true">{channel.name.slice(0, 1).toUpperCase()}</span>
+                                {:else}
+                                    <ChannelIcon {channel} width={20} />
+                                {/if}
+                                <span class="favorite-name">{channel.name}</span>
+                            </button>
+                        {/each}
+                    </section>
+                {/if}
+                {#if guildState.categories.length === 0}
+                    <div class="error">No channels found</div>
+                {:else if !visibleChannels && !favorites.length}
+                    <div class="error">No visible channels</div>
+                {/if}
+                {#each guildState.categories as category (JSON.stringify([guildState.guildId, category._id]))}
+                    <MenuCategory category={category} />
                 {/each}
-            </section>
-        {/if}
-        {#if guildState.categories.length === 0}
-            <div class="error">No channels found</div>
-        {:else if !visibleChannels && !favorites.length}
-            <div class="error">No visible channels</div>
-        {/if}
-        {#each guildState.categories as category (JSON.stringify([guildState.guildId, category._id]))}
-            <MenuCategory category={category} />
-        {/each}
+            </div>
+        </div>
     </div>
     <AccountSwitcher />
 </div>
@@ -92,6 +120,7 @@
         letter-spacing: 0.24px;
         font-weight: 600;
     }
+    .channel-list { display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; }
     .categories-wrapper {
         overflow-y: scroll;
         flex: 1; min-height: 0;

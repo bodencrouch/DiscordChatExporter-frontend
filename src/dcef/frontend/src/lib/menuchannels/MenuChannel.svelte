@@ -29,8 +29,11 @@
     const visibleThreads = $derived(isOpen ? threads : threads.filter(thread =>
         thread._id === guildState.threadId || archive.followedThreads.includes(thread._id)))
     let channelButton: HTMLButtonElement
-    const unread = $derived(unreadIndicator(channel.guildId, channel._id) ||
+    const ownUnread = $derived(unreadIndicator(channel.guildId, channel._id))
+    const unread = $derived(ownUnread ||
         threads.some(thread => unreadIndicator(thread.guildId, thread._id)))
+    const sidebarUnread = $derived(ownUnread || (!isOpen && threads.some(thread =>
+        unreadIndicator(thread.guildId, thread._id) && thread._id !== guildState.threadId && !archive.followedThreads.includes(thread._id))))
 
 
     async function toggle() {
@@ -59,7 +62,9 @@
     class:drop-after={sidebarDrag.current?.group === group && sidebarDrag.current.over === channel._id && sidebarDrag.current.after}
     data-sidebar-group={group} data-sidebar-id={channel._id}>
     <button bind:this={channelButton} id={channelButtonId} type="button" data-context data-keyboard-item class="channel" class:unread class:muted
+        data-sidebar-unread={sidebarUnread ? channel._id : undefined}
         aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined}
+        aria-current={guildState.channelId === channel._id && !guildState.threadId ? 'page' : undefined}
         class:selected={guildState.channelId === channel._id}
         onclick={toggle}
         oncontextmenu={(e) => channelMenu(e, channel, false, {order: orderMenuItems(group, siblings, channel._id)})}
