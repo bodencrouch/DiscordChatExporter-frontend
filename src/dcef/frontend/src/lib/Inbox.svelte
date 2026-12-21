@@ -1,19 +1,20 @@
 <script lang="ts">
     import { onMount, tick, untrack } from 'svelte'
-    import { archive, markRead, notify, restoreInboxFocus } from '../js/stores/archive.svelte'
+    import { archive, markRead, markUnread, notify, restoreInboxFocus } from '../js/stores/archive.svelte'
     import { getGuildState, findChannel, findThread } from '../js/stores/guildState.svelte'
     import { getLayoutState } from '../js/stores/layoutState.svelte'
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
     import { archiveMessageBatchSize, fetchArchiveMessagePreviews, messageLocationKey, validMessageLocation } from '../js/stores/api'
     import { currentUserId, currentUserName1 } from '../js/stores/settingsStore.svelte'
     import { archivedConversation, conversationMuted } from '../js/stores/mutedConversations.svelte'
-    import { contextMenu, showMenu } from '../js/stores/menuStore'
+    import { contextMenu, copyItem, showMenu, type MenuItem } from '../js/stores/menuStore'
     import { archiveLink, type MessageLocation } from '../js/helpers'
     import { componentText } from '../js/messageComponents'
     import { renderTimestamp } from '../js/time'
     import type { Guild, Message } from '../js/interfaces'
     import Menu from './components/menu/Menu.svelte'
-    import { messageLinkMenuItems } from './linkActions'
+    import { contextLink, linkMenuItems, messageLinkMenuItems } from './linkActions'
+    import { bookmarkMenuItem, onMessageRightClick } from './message/messageRightClick'
     import MessageMarkdown from './message/MessageMarkdown.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
 
@@ -118,15 +119,53 @@
         list.scrollTop = 0
     }
 
-    function jump(event: MouseEvent, server: string | null, channel: string, id: string) {
-        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
-        event.preventDefault()
+    function openMessage({guildId, channelId, _id}: MessageLocation) {
         close()
-        void openArchiveDestination({guild: server, channel, id})
+        return openArchiveDestination({guild: guildId, channel: channelId, id: _id})
     }
 
-    function messageMenu(event: MouseEvent, server: string | null, channel: string, id: string) {
-        showMenu(event, messageLinkMenuItems({guildId: server, channelId: channel, _id: id}))
+    function jump(event: MouseEvent, location: MessageLocation) {
+        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        void openMessage(location)
+    }
+
+    function menuOpener(event: MouseEvent) {
+        const target = event.target instanceof Element ? event.target : null
+        return target?.closest<HTMLElement>('button, a[href]') ??
+            target?.closest(inboxRow)?.querySelector<HTMLElement>('[data-inbox-actions]')
+    }
+
+    function inboxMessageLinks(location: MessageLocation): MenuItem[] {
+        const items = messageLinkMenuItems(location, true)
+        if (validMessageLocation(location)) items.push(copyItem('Copy Message ID', BigInt(location._id).toString(), true))
+        return items
+    }
+
+    function unreadMenu(event: MouseEvent, location: MessageLocation, preview: Message | null | undefined) {
+        const opener = menuOpener(event)
+        if (!opener) return
+        const unreadAction: MenuItem = {name: 'Mark as Read', action: () => readRow(location.channelId, opener)}
+        const jump = () => openMessage(location)
+        if (preview) return onMessageRightClick(event, preview, {opener, jump, unreadAction})
+        showMenu(event, [unreadAction, {name: 'Jump to Message', action: jump}, ...inboxMessageLinks(location)], opener)
+    }
+
+    function mentionMenu(event: MouseEvent, message: Mention, location: MessageLocation) {
+        const opener = menuOpener(event)
+        if (!opener) return
+        const anchor = contextLink(event.target instanceof Element ? event.target : null)
+        const items = anchor && !anchor.hasAttribute('data-message-destination') ? linkMenuItems(anchor) : []
+        const text = message.content?.[0]?.content
+        if (text) items.push(copyItem('Copy Text', text))
+        items.push(
+            bookmarkMenuItem(message),
+            {name: 'Mark Unread', action: () => markUnread(message)},
+            {name: 'Dismiss', action: () => dismiss(message._id, opener)},
+            {name: 'Jump to Message', action: () => openMessage(location)},
+            ...inboxMessageLinks(location)
+        )
+        showMenu(event, items, opener)
     }
 
     function activeTab() {
@@ -324,7 +363,8 @@
                 {#each visibleUnreads as row (row.channel)}
                     {@const location = unreadLocation(row)}
                     {@const preview = unreadPreviews[messageLocationKey(location)]}
-                    <article data-inbox-row class="unread" class:muted={row.muted}>
+                    <article data-inbox-row data-context class="unread" class:muted={row.muted}
+                        oncontextmenu={event => unreadMenu(event, location, preview)}>
                         <div class="source"><strong>{row.name}</strong><span>{row.server}{row.muted ? ' · Muted' : ''}</span></div>
                         {#if preview}
                             {@const text = preview.content?.[0]?.content || componentText(preview.components)}
@@ -344,10 +384,10 @@
                             <p class="state">This unread message is unavailable in this archive.</p>
                         {/if}
                         <div class="actions">
-                            <a data-inbox-jump data-context href={archiveLink(row.guild, row.channel, row.message)}
-                                oncontextmenu={event => messageMenu(event, row.guild, row.channel, row.message)} onclick={event => jump(event, row.guild, row.channel, row.message)}>Jump to unread</a>
+                            <a data-inbox-jump data-message-destination href={archiveLink(row.guild, row.channel, row.message)}
+                                onclick={event => jump(event, location)}>Jump to unread</a>
                             <button type="button" data-inbox-remove onclick={event => readRow(row.channel, event.currentTarget)}>Mark as Read</button>
-                            {@render messageActions(row.guild, row.channel, row.message)}
+                            {@render messageActions(event => unreadMenu(event, location, preview))}
                         </div>
                     </article>
                 {:else}
@@ -365,7 +405,8 @@
                 <div aria-busy={loading}>
                     {#each visibleMentions as message (message._id)}
                         {@const server = message.guildId === home ? null : message.guildId}
-                        <article data-inbox-row class="mention">
+                        {@const location = {guildId: server, channelId: message.channelId, _id: message._id}}
+                        <article data-inbox-row data-context class="mention" oncontextmenu={event => mentionMenu(event, message, location)}>
                             <div class="source">
                                 <strong>{message.channelName || 'Archived channel'}</strong>
                                 <span>{server ? message.guildName || 'Server' : 'Direct Messages'}</span>
@@ -382,10 +423,10 @@
                                 {/if}
                             </div>
                             <div class="actions">
-                                <a data-inbox-jump data-context href={archiveLink(server, message.channelId, message._id)}
-                                    oncontextmenu={event => messageMenu(event, server, message.channelId, message._id)} onclick={event => jump(event, server, message.channelId, message._id)}>Jump to message</a>
+                                <a data-inbox-jump data-message-destination href={archiveLink(server, message.channelId, message._id)}
+                                    onclick={event => jump(event, location)}>Jump to message</a>
                                 <button type="button" data-inbox-remove onclick={event => dismiss(message._id, event.currentTarget)}>Dismiss</button>
-                                {@render messageActions(server, message.channelId, message._id)}
+                                {@render messageActions(event => mentionMenu(event, message, location))}
                             </div>
                         </article>
                     {/each}
@@ -407,10 +448,9 @@
     {/key}
 </dialog>
 
-{#snippet messageActions(server: string | null, channel: string, id: string)}
+{#snippet messageActions(open: (event: MouseEvent) => void)}
     <button type="button" class="row-actions" data-inbox-actions data-context data-touch-context aria-haspopup="menu"
-        aria-label="Message actions" onclick={event => messageMenu(event, server, channel, id)}
-        oncontextmenu={event => messageMenu(event, server, channel, id)}><ArchiveIcon name="more" size={18} /></button>
+        aria-label="Message actions" onclick={open}><ArchiveIcon name="more" size={18} /></button>
 {/snippet}
 
 <style>

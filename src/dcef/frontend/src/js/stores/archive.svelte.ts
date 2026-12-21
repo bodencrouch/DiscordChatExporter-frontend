@@ -102,7 +102,11 @@ export function removeBookmark(id: string) {
     saveBookmarks(readBookmarks().filter(item => item.id !== id), 'Bookmark removed')
 }
 
-export function toggleBookmark(message: Message) {
+export type BookmarkMessage = Pick<Message, '_id' | 'channelId' | 'guildId' | 'channelName' | 'timestamp'> & {
+    author?: { name?: string; nickname?: string } | null
+}
+
+export function toggleBookmark(message: BookmarkMessage) {
     const bookmarks = readBookmarks()
     if (bookmarks.some(item => item.id === message._id)) {
         return saveBookmarks(bookmarks.filter(item => item.id !== message._id), 'Bookmark removed')

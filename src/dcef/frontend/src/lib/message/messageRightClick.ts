@@ -3,7 +3,7 @@ import { componentText } from '../../js/messageComponents'
 import type { Author, ForwardedMessage, Message, ReactionUser } from '../../js/interfaces'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { setCurrentUser } from '../../js/stores/settingsStore.svelte'
-import { archive, markUnread, toggleBookmark } from '../../js/stores/archive.svelte'
+import { archive, markUnread, toggleBookmark, type BookmarkMessage } from '../../js/stores/archive.svelte'
 import { messageIsPinned, toggleMessagePin } from '../../js/stores/pins.svelte'
 import { openReactionPicker } from '../../js/stores/localReactions.svelte'
 import { getGuildState } from '../../js/stores/guildState.svelte'
@@ -103,12 +103,22 @@ function sourceLinkItems(message: Message, forwarded: boolean): MenuItem[] {
     ]
 }
 
-export function onMessageRightClick(e: MouseEvent, message: Message) {
+export function bookmarkMenuItem(message: BookmarkMessage): MenuItem {
+    return {
+        name: archive.bookmarks.some(item => item.id === message._id) ? 'Remove Bookmark' : 'Save Message',
+        icon: 'saved',
+        action: () => toggleBookmark(message)
+    }
+}
+
+type MessageMenuOptions = { opener?: HTMLElement; jump?: () => unknown; unreadAction?: MenuItem }
+
+export function onMessageRightClick(e: MouseEvent, message: Message, options: MessageMenuOptions = {}) {
     const target = e.target instanceof Element ? e.target : null
     const row = target?.closest('.message[data-id]')
     const selection = window.getSelection()
     const items: MenuItem[] = []
-    const opener = e.currentTarget instanceof HTMLElement ? e.currentTarget : null
+    const opener = options.opener ?? (e.currentTarget instanceof HTMLElement ? e.currentTarget : null)
     const selectedSpoiler = target?.closest<HTMLButtonElement>(concealedSpoilerButton)
     const spoilers = Array.from(row?.querySelectorAll<HTMLButtonElement>(concealedSpoilerButton) ?? [])
         .filter(button => button.closest('.message[data-id]') === row)
@@ -137,7 +147,7 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
         if (formatted) items.push(copyItem('Copy Formatted Timestamp', formatted))
         items.push(copyItem('Copy Discord Timestamp', time.dataset.discordTimestamp))
     }
-    if (anchor && !timestamp) items.push(...linkMenuItems(anchor))
+    if (anchor && !timestamp && !anchor.hasAttribute('data-message-destination')) items.push(...linkMenuItems(anchor))
     items.push(...videoMenuItems(target), ...audioMenuItems(target))
     const textPreview = textPreviewMenuItem(target)
     if (textPreview) items.push(textPreview)
@@ -166,11 +176,10 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     items.push({name: 'Add Reaction', action: () => openReactionPicker(message, opener)})
     if (viewReactions) items.push({name: 'View Reactions', action: () => viewReactions.click()})
     items.push({name: messageIsPinned(message) ? 'Unpin Message' : 'Pin Message', action: () => toggleMessagePin(message)})
-    const saved = archive.bookmarks.some(item => item.id === message._id)
-    items.push({name: saved ? 'Remove Bookmark' : 'Save Message', icon: 'saved', action: () => toggleBookmark(message)})
-    items.push({name: 'Mark Unread', action: () => markUnread(message)})
-    if (timestamp || row?.classList.contains('jumpable') || archive.panel === 'saved') {
-        items.push({name: 'Jump to Message', action: () => jumpToMessage(message)})
+    items.push(bookmarkMenuItem(message))
+    items.push(options.unreadAction ?? {name: 'Mark Unread', action: () => markUnread(message)})
+    if (options.jump || timestamp || row?.classList.contains('jumpable') || archive.panel === 'saved') {
+        items.push({name: 'Jump to Message', action: options.jump ?? (() => jumpToMessage(message))})
     }
     items.push(...messageLinkMenuItems(message, true))
     if (!anchor?.hasAttribute('data-message-source')) {
@@ -178,5 +187,5 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     }
     items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
     const trigger = target?.closest<HTMLElement>('a[href], time[data-context], [data-archive-image-control], [data-copy-code], [data-archive-text-preview], video[data-context], button, input')
-    showMenu(e, items, trigger ?? anchor ?? undefined)
+    showMenu(e, items, trigger ?? anchor ?? options.opener)
 }
