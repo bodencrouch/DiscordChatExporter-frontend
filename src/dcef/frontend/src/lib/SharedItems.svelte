@@ -228,7 +228,7 @@
                                     {:else if item.kind === 'video'}
                                         <MessageVideo attachment={item.asset} source={item.message} onJump={() => jump(item.message)} />
                                     {:else if isTextAttachment(item.asset)}
-                                        <MessageAttachmentTxt attachment={item.asset} />
+                                        <MessageAttachmentTxt attachment={item.asset} source={item.message} onJump={() => jump(item.message)} />
                                     {:else}
                                         <div data-archive-file-card>
                                             <a href={url} data-context data-archive-file download={item.asset.filenameWithoutHash || item.label} class="link">

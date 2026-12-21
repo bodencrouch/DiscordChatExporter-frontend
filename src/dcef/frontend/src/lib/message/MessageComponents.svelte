@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { attachmentKind } from '../../js/attachment'
+    import { attachmentKind, isTextAttachment } from '../../js/attachment'
     import { checkUrl, isSpoilerAttachment } from '../../js/helpers'
     import type { Asset, Message } from '../../js/interfaces'
     import { componentButtonLink, componentGallery, componentKind, componentList, componentMedia, type MessageComponent } from '../../js/messageComponents'
@@ -7,6 +7,7 @@
     import AudioPlayer from '../audioplayer/AudioPlayer.svelte'
     import Image from '../imagegallery/Image.svelte'
     import AttachmentDownload from './AttachmentDownload.svelte'
+    import MessageAttachmentTxt from './MessageAttachmentTxt.svelte'
     import MediaSpoiler from './MediaSpoiler.svelte'
     import MessageMarkdown from './MessageMarkdown.svelte'
     import MessageVideo from './MessageVideo.svelte'
@@ -36,6 +37,8 @@
                 <MessageVideo attachment={asset} />
             {:else if !file && kind === 'audio'}
                 <AudioPlayer src={url} />
+            {:else if file && isTextAttachment(asset)}
+                <MessageAttachmentTxt attachment={asset} />
             {:else}
                 <div class="file" data-archive-file-card><span>{label}</span><AttachmentDownload attachment={asset} /></div>
             {/if}

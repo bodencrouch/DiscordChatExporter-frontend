@@ -1,11 +1,21 @@
 <script lang="ts">
+    import { getContext } from 'svelte'
     import { online } from "../../js/stores/settingsStore.svelte"
-    import { checkUrl, humanFileSize } from '../../js/helpers'
+    import { checkUrl, humanFileSize, type MessageLocation } from '../../js/helpers'
     import type { Asset } from '../../js/interfaces'
+    import { contextMenu, showMenu, type MenuItem } from '../../js/stores/menuStore'
+    import { imageMessageContext } from '../imagegallery/imagegalleryState.svelte'
+    import { linkMenuItems, messageLinkMenuItems } from '../linkActions'
+    import ArchiveIcon from '../ArchiveIcon.svelte'
     import AttachmentDownload from './AttachmentDownload.svelte'
     import { copyTextPreviewItem } from '../textAttachmentActions'
+    import { jumpToMessage } from './messageRightClick'
 
-    let { attachment }: { attachment: Asset } = $props()
+    let { attachment, source, onJump }: {
+        attachment: Asset; source?: MessageLocation; onJump?: () => void;
+    } = $props()
+    const contextSource = getContext<(() => MessageLocation) | undefined>(imageMessageContext)
+    const location = $derived(source ?? contextSource?.())
     const byteLimit = 64 * 1024
     const lineLimit = 100
     const collapsedLines = 9
@@ -16,6 +26,7 @@
     let failed = $state(false)
     let retryRequest = $state<{ source: string } | null>(null)
     let filename: HTMLElement
+    let options = $state<HTMLButtonElement>()
     const lines = $derived(preview?.text.split(/\r\n|\r|\n/) ?? [])
     const shown = $derived(lines.slice(0, expanded ? lineLimit : collapsedLines).join('\n'))
     const partial = $derived(preview?.partial || lines.length > lineLimit)
@@ -85,6 +96,20 @@
         filename?.focus({preventScroll: true})
         retryRequest = {source: url}
     }
+
+    function showOptions(event: MouseEvent) {
+        const control = event.currentTarget
+        if (!(control instanceof HTMLButtonElement)) return
+        const file = control.closest('[data-archive-file-card]')?.querySelector<HTMLAnchorElement>('a[data-archive-file]')
+        const items: MenuItem[] = file ? linkMenuItems(file) : []
+        if (shown) items.push(copyTextPreviewItem(shown))
+        const target = location
+        if (target) {
+            items.push({name: 'Jump to Message', action: () => onJump ? onJump() : jumpToMessage(target)},
+                ...messageLinkMenuItems(target, true))
+        }
+        showMenu(event, items, control)
+    }
 </script>
 
 <div class="text-card" data-archive-file-card>
@@ -93,7 +118,15 @@
             <strong tabindex="-1" bind:this={filename}>{attachment.filenameWithoutHash}</strong>
             {#if Number.isFinite(attachment.sizeBytes)}<small>{humanFileSize(attachment.sizeBytes, 0)}</small>{/if}
         </div>
-        <AttachmentDownload {attachment} />
+        <div class="file-actions">
+            <AttachmentDownload {attachment} />
+            {#if url || location}
+                <button type="button" data-context data-touch-context bind:this={options} aria-haspopup="menu"
+                    aria-expanded={!!options && $contextMenu?.trigger === options}
+                    aria-label="Text attachment options" title="Text attachment options"
+                    onclick={showOptions} oncontextmenu={showOptions}><ArchiveIcon name="more" size={20} /></button>
+            {/if}
+        </div>
     </header>
     {#if failed}
         <div class="preview-error">
@@ -125,6 +158,9 @@
     header, footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 9px; }
     footer { justify-content: start; flex-wrap: wrap; gap: 3px 6px; }
     header div { min-width: 0; }
+    .file-actions { display: flex; align-items: center; flex: none; }
+    .file-actions button { display: grid; place-items: center; width: 34px; height: 34px; }
+    @media (pointer: coarse) { .file-actions button { width: 44px; height: 44px; } }
     strong, small { display: block; }
     strong { overflow-wrap: anywhere; font-size: 14px; }
     small, p { color: var(--muted); font-size: 13px; }
