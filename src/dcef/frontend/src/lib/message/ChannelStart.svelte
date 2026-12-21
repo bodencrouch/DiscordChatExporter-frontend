@@ -1,12 +1,15 @@
 <script lang="ts">
     import type { Author } from "../../js/interfaces";
+    import type { Snippet } from 'svelte'
     import Icon from "../icons/Icon.svelte";
     import MessageAuthorName from "./MessageAuthorName.svelte";
 
 
     export let isThread: boolean;
     export let channelName: string;
-    export let messageAuthor: Author
+    export let messageAuthor: Author | undefined = undefined
+    export let starter: Author | undefined = undefined
+    export let children: Snippet | undefined = undefined
 
 </script>
 
@@ -15,8 +18,14 @@
         <div class="thread-icon">
             <Icon name="channeltype/thread" width={30} />
         </div>
-        <div class="title">{channelName}!</div>
-        <div class="subtitle">Started by <span class="subtitle-person"><MessageAuthorName author={messageAuthor} /></span></div>
+        <div class="title">{channelName}</div>
+        {#if starter ?? messageAuthor}
+            {@const author = (starter ?? messageAuthor)!}
+            <div class="subtitle">{starter ? 'Started by' : 'First archived message by'}
+                <span class="subtitle-person"><MessageAuthorName {author} /></span>
+            </div>
+        {/if}
+        {@render children?.()}
     </div>
 {:else}
     <div class="wrapper" data-messageid="first">

@@ -22,7 +22,8 @@ export async function closeArchiveThread(restoreFocus = false) {
     await tick()
     if (guild.threadId) return
 
-    const post = document.querySelector<HTMLButtonElement>(`main > .channel button[data-thread-post="${CSS.escape(thread)}"]`)
+    const id = CSS.escape(thread)
+    const post = document.querySelector<HTMLElement>(`main > .channel :is(button[data-thread-post="${id}"], a[data-thread-starter="${id}"])`)
     if (post?.getClientRects().length && !post.closest('[inert]')) {
         post.focus()
     } else {

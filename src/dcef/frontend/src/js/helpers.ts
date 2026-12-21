@@ -118,7 +118,7 @@ function fallbackCopyTextToClipboard(text: string) {
         if (active instanceof HTMLElement && active.isConnected) active.focus({ preventScroll: true });
     }
 }
-export async function copyTextToClipboard(text: string | bigint): Promise<boolean> {
+export async function copyTextToClipboard(text: string | bigint, shouldFallback?: () => boolean): Promise<boolean> {
     if (navigator.clipboard) {
         try {
             await navigator.clipboard.writeText(String(text))
@@ -127,7 +127,7 @@ export async function copyTextToClipboard(text: string | bigint): Promise<boolea
             // The browser may still allow a user-initiated legacy copy.
         }
     }
-    return fallbackCopyTextToClipboard(String(text))
+    return (shouldFallback?.() ?? true) && fallbackCopyTextToClipboard(String(text))
 }
 
 export function humanFileSize(bytes: number, decimalPlaces: number) {

@@ -227,9 +227,9 @@ const archivedText = {
     match(source: string, state: SimpleMarkdown.State, previous: string) {
         const text = SimpleMarkdown.defaultRules.text.match(source, state, previous)
         if (!text) return null
-        // The default rule stops at the first dot, after consuming part of a host without a scheme.
-        const host = /(?<![\p{L}\p{N}_@./:\\-])(?:(?:www|canary|ptb)\.)?discord(?:app)?\.com\/channels\//iu.exec(source.slice(0, text[0].length + 32))
-        if (host && host.index > 0 && host.index < text[0].length) text[0] = text[0].slice(0, host.index)
+        // Let the link rules see the entire address before the default text rule stops at a dot or colon.
+        const link = /(?<![\p{L}\p{N}_@./:\\-])(?:discord:\/\/-\/channels\/|(?:\/\/)?(?:(?:www|canary|ptb)\.)?discord(?:app)?\.com\/(?:channels|invite)\/|(?:www\.)?discord\.gg\/)/iu.exec(source.slice(0, text[0].length + 32))
+        if (link && link.index > 0 && link.index < text[0].length) text[0] = text[0].slice(0, link.index)
         return text
     },
 }
@@ -245,7 +245,16 @@ const markdownLink = {
             })
         }
         if (isDiscordUrl(node.target)) {
-            return SimpleMarkdown.htmlTag('span', output(node.content, linkState), { 'data-archived-discord-url': node.target })
+            const actionTarget = state.interactiveArchivedLinks && !state.inLink ? {
+                'data-context': 'archived-link',
+                role: 'link',
+                'aria-disabled': 'true',
+                tabindex: '0'
+            } : {}
+            return SimpleMarkdown.htmlTag('span', output(node.content, linkState), {
+                'data-archived-discord-url': node.target,
+                ...actionTarget
+            })
         }
         return SimpleMarkdown.defaultRules.link.html(node, output, linkState)
     },

@@ -67,7 +67,9 @@
 
 						<div class="file-details">
 							{#if url}
-								<a href={url} data-archive-file={attachment.filenameWithoutHash} target="_blank" rel="noopener noreferrer">{attachment.filenameWithoutHash}</a>
+								<a href={url} data-archive-file={attachment.filenameWithoutHash}
+									target={new URL(url, window.location.href).origin === window.location.origin ? undefined : '_blank'}
+									rel="noopener noreferrer">{attachment.filenameWithoutHash}</a>
 							{:else}
 								<span>{attachment.filenameWithoutHash}</span>
 							{/if}

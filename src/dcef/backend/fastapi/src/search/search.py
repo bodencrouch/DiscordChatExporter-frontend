@@ -11,7 +11,8 @@ from ..common.cursor_pagination import cursor_pagination
 from ..common.enrich_messages import enrich_messages_with_referenced
 from ..common.helpers import pad_id, print_json
 from ..common.media_query import asset_conditions, asset_extension_filter, extension_pattern, media_kind_conditions
-from ..common.component_query import FILE, component_conditions, component_file_conditions, component_link_conditions
+from ..common.component_query import FILE, component_conditions, component_file_conditions
+from ..common.link_query import link_conditions
 from ..common.pin_query import pin_condition
 from ..common.Database import Database
 from .relevance import relevance_page
@@ -33,6 +34,15 @@ SEARCH_CATEGORIES = []
 with open("src/search/search_categories.json", "r", encoding="utf-8") as f:
     SEARCH_CATEGORIES = json.load(f)
 
+LITERAL_PHRASE = re.compile(r'literal:("(?:[^"\\]|\\.)*")(?= |$)', re.IGNORECASE)
+
+
+def literal_pattern(phrase: str) -> str:
+	"""Match visible words when Markdown emphasis delimiters split a phrase."""
+	words = re.split(r'\s+', phrase.strip())
+	if len(words) < 2:
+		return re.escape(phrase)
+	return r'[\s*_~\x60]+'.join(re.escape(word) for word in words)
 
 
 
@@ -52,6 +62,7 @@ def parse_prompt(prompt: str):
 	"""
 	search = {
 		"message_contains": [],          # words that must be in the message content (and)
+		"literal_phrases": [],
 		"message_ids": [],               # message ids (strings) (or)
 		"command_names": [],             # archived interaction names (or)
 		"from_user_ids": [],             # user ids (strings) (or)
@@ -93,8 +104,24 @@ def parse_prompt(prompt: str):
 	searchCategoriesMap = {x["key"]: x for x in SEARCH_CATEGORIES}
 
 	stripped_prompt = prompt.strip() + " "
+	literal_end = 0
 
 	for i, char in enumerate(stripped_prompt):
+		if i < literal_end:
+			continue
+		if not inside_quotes and current_key is None and (i == 0 or stripped_prompt[i - 1] == " "):
+			literal = LITERAL_PHRASE.match(stripped_prompt, i)
+			if literal:
+				try:
+					phrase = json.loads(literal[1])
+				except json.JSONDecodeError:
+					pass
+				else:
+					if phrase.strip():
+						search["literal_phrases"].append(phrase)
+					literal_end = literal.end()
+					continue
+
 		# ignore escaped quote
 		if char == '\\' and (i == len(stripped_prompt) - 1 or stripped_prompt[i + 1] == '"'):
 			continue
@@ -374,6 +401,7 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 	try:
 		search = parse_prompt(prompt)
 		message_contains = search["message_contains"]
+		literal_phrases = search["literal_phrases"]
 		message_ids = search["message_ids"]
 		from_user_ids = search["from_user_ids"]
 		from_users = search["from_users"]
@@ -515,11 +543,7 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 			query["$and"].append({"$or": media_kind_conditions(media_kinds)})
 
 		if containing_links:
-			pattern = {"$regex": r"\b(?:https?://|www\.)[^\s<>]+", "$options": "i"}
-			query["$and"].append({"$or": [
-				*[{path: pattern} for path in ("content.content", "forwardedMessage.content", "embeds.url", "forwardedMessage.embeds.url")],
-				*component_link_conditions(pattern),
-			]})
+			query["$and"].append({"$or": link_conditions()})
 
 		if search["containing_polls"]:
 			# Older exports store the result summary in a single embed.
@@ -567,7 +591,8 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 				query["$or"] = [{"isDeleted": False}, {"isDeleted": None}]
 
 
-		if message_contains:
+		text_patterns = [*message_contains, *(literal_pattern(phrase) for phrase in literal_phrases)]
+		if text_patterns:
 			text_fields = (
 				"content.content", "forwardedMessage.content", "embeds.title", "embeds.description",
 				"componentText", "forwardedMessage.componentText",
@@ -576,7 +601,7 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 			)
 			query["$and"].extend(
 				{"$or": [{field: {"$regex": term, "$options": "i"}} for field in text_fields]}
-				for term in message_contains
+				for term in text_patterns
 			)
 
 		if len(query["$and"]) == 0:
@@ -590,7 +615,7 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		elif relevance:
 			if around_page_cursor is not None:
 				raise ValueError("Relevance sorting does not support an around cursor")
-			return await run_in_threadpool(relevance_page, collection_messages, query, message_contains, prev_page_cursor, next_page_cursor, limit, guild_id)
+			return await run_in_threadpool(relevance_page, collection_messages, query, [*message_contains, *literal_phrases], prev_page_cursor, next_page_cursor, limit, guild_id)
 		else:
 			return cursor_pagination(collection_messages, query, prev_page_cursor, around_page_cursor, next_page_cursor, limit, guild_id)
 

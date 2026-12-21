@@ -1,6 +1,6 @@
-import { archiveHref, checkUrl, isSpoilerAttachment } from '../js/helpers'
+import { archiveHref, checkUrl, isDiscordUrl, isSpoilerAttachment } from '../js/helpers'
 import { attachmentKind, voicePlayback, type VoicePlayback } from '../js/attachment'
-import { componentAssets, componentButtonLink, componentKind, componentTree } from '../js/messageComponents'
+import { componentAssets, componentButtonDestination, componentKind, componentTree } from '../js/messageComponents'
 import type { Asset, Message } from '../js/interfaces'
 import { embedSpoilerForText, embedSpoilerSource, markdownLinks, type MarkdownLink } from '../js/markdownLinks'
 import type { MediaMessageSource } from './message/messageMenuItems'
@@ -16,7 +16,7 @@ export type SharedMessage = MediaMessageSource & Pick<Message, 'timestamp'> & Sh
 }
 
 type AssetItem = { key: string; label: string; message: SharedMessage; asset: Asset; voice?: VoicePlayback; kind: 'image' | 'video' | 'file' }
-type LinkItem = MarkdownLink & { key: string; message: SharedMessage; kind: 'link' }
+type LinkItem = MarkdownLink & { key: string; message: SharedMessage; kind: 'link'; host: string; copyOnly: boolean }
 export type SharedItem = AssetItem | LinkItem
 
 export function sharedAssetUrl(asset: Asset) {
@@ -49,11 +49,20 @@ export function sharedItems(message: SharedMessage, kind: SharedKind, hideSpoile
     }
     const addLink = ({href, label, original, image}: MarkdownLink) => {
         if (image) return
-        const url = archiveHref(href)
-        if (!url || seen.has(url) || !/^https?:\/\//i.test(url)) return
+        const localOrWebUrl = archiveHref(href)
+        const copyOnly = !localOrWebUrl && isDiscordUrl(href)
+        if (!copyOnly && (!localOrWebUrl || !/^https?:\/\//i.test(localOrWebUrl))) return
+        const url = localOrWebUrl ?? href
+        if (seen.has(url)) return
+        let host: string
+        try {
+            host = new URL(url, window.location.href).hostname || 'Discord'
+        } catch {
+            return
+        }
         seen.add(url)
         items.push({
-            key: message._id + ':' + url, label: label || url, href: url,
+            key: message._id + ':' + url, label: label || url, href: url, host, copyOnly,
             original: original ?? (href !== url ? href : undefined), kind: 'link', message
         })
     }
@@ -71,8 +80,11 @@ export function sharedItems(message: SharedMessage, kind: SharedKind, hideSpoile
                 const kind = componentKind(component)
                 if (kind === 10 && typeof component.content === 'string') addMarkdownLinks(markdownLinks(component.content))
                 if (kind === 2) {
-                    const href = componentButtonLink(component)
-                    if (href) addLink({href, label: component.label || '', original: href !== component.url ? component.url : undefined})
+                    const destination = componentButtonDestination(component)
+                    if (destination) {
+                        const href = destination.href || destination.original
+                        addLink({href, label: component.label || '', original: href !== destination.original ? destination.original : undefined})
+                    }
                 }
             }
             const embedSpoiler = embedSpoilerSource(links)

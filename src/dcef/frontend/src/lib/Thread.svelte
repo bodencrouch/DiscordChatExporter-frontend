@@ -8,7 +8,7 @@
     import HistoryBar from './HistoryBar.svelte'
     import { archive, openChannelDetails, toggleFollowedThread } from '../js/stores/archive.svelte'
     import { closeArchiveThread } from '../js/stores/archiveNavigation'
-    import { isDateDifferent } from "../js/helpers";
+    import { archiveLink, isDateDifferent } from "../js/helpers";
     import { fetchMessages } from "../js/stores/api";
     import { getGuildState } from "../js/stores/guildState.svelte";
     import { getLayoutState } from "../js/stores/layoutState.svelte";
@@ -18,7 +18,7 @@
     import Pinned from "./Pinned.svelte";
     import Icon from "./icons/Icon.svelte";
     import ChannelIcon from "./menuchannels/ChannelIcon.svelte";
-    import ChannelStart from "./message/ChannelStart.svelte";
+    import ThreadStart from "./message/ThreadStart.svelte";
     import Message from "./message/Message.svelte";
     import { focusConversationSearch } from './search/focusConversationSearch'
     import UnavailableMessageActions from './message/UnavailableMessageActions.svelte'
@@ -34,6 +34,13 @@
     let apiGuildId = $derived(guildState.guildId ? guildState.guildId : "000000000000000000000000")
     let apiThreadId = $derived(guildState.threadId)
     const following = $derived(!!apiThreadId && archive.followedThreads.includes(apiThreadId))
+    const parent = $derived(guildState.thread?.categoryId === guildState.channel?._id ? guildState.channel : null)
+
+    function returnToParent(event: MouseEvent) {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        void closeArchiveThread(true)
+    }
 
     export async function fetchMessagesWrapper(direction: "before" | "after" | "around" | "first" | "last", messageId: string | null, limit: number, signal: AbortSignal) {
         return fetchMessages(apiGuildId, apiThreadId, direction, messageId, limit, { signal })
@@ -41,7 +48,7 @@
 </script>
 
 {#snippet channelStartSnippet(message)}
-    <ChannelStart channelName={message.channelName} isThread={true} messageAuthor={message.author} />
+    {#if guildState.thread}<ThreadStart thread={guildState.thread} {parent} firstMessage={message} />{/if}
 {/snippet}
 
 {#snippet renderMessageSnippet2(message, previousMessage)}
@@ -73,9 +80,20 @@
                 <ChannelListToggle />
             {/if}
             {#if guildState.thread?.name}
-                <ChannelIcon channel={guildState.thread} width={20} />
-                <button data-context aria-haspopup="dialog" oncontextmenu={e => guildState.thread && channelMenu(e, guildState.thread, true)}
-                    onclick={e => guildState.thread && openChannelDetails(guildState.thread, e.currentTarget)}>{guildState.thread.name}</button>
+                <div class="thread-heading">
+                    {#if parent}
+                        <a class="thread-parent" data-context href={archiveLink(parent.guildId, parent._id)}
+                            oncontextmenu={event => channelMenu(event, parent, false)} onclick={returnToParent}>
+                            <ChannelIcon channel={parent} width={13} />
+                            <span>{parent.name}</span>
+                        </a>
+                    {/if}
+                    <div class="thread-title">
+                        <ChannelIcon channel={guildState.thread} width={18} />
+                        <button data-context aria-haspopup="dialog" oncontextmenu={e => guildState.thread && channelMenu(e, guildState.thread, true)}
+                            onclick={e => guildState.thread && openChannelDetails(guildState.thread, e.currentTarget)}>{guildState.thread.name}</button>
+                    </div>
+                </div>
             {:else}
                 <span>Select a thread</span>
             {/if}
@@ -203,6 +221,7 @@
 
     .thread-name {
         display: flex;
+        align-items: center;
         gap: 8px;
         font-size: 16px;
         font-weight: 600;
@@ -210,6 +229,14 @@
         flex: 1; min-width: 0;
         button { cursor: pointer; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
     }
+    .thread-heading { display: grid; min-width: 0; gap: 1px; }
+    .thread-parent, .thread-title { display: flex; align-items: center; min-width: 0; gap: 5px; }
+    .thread-parent {
+        width: fit-content; max-width: 100%; color: var(--muted); font-size: 12px;
+        line-height: 15px; text-decoration: none; border-radius: 3px;
+    }
+    .thread-parent:hover { color: var(--text); text-decoration: underline; }
+    .thread-parent span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     .empty {
         display: grid;

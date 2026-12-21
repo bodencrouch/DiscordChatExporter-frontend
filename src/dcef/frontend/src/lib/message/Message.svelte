@@ -2,6 +2,7 @@
     import { setContext } from 'svelte'
     import { imageMessageContext } from '../imagegallery/imagegalleryState.svelte'
     import { currentUserId } from "../../js/stores/settingsStore.svelte"
+    import { findThreadStartedByMessage } from "../../js/stores/guildState.svelte"
     import { jumpToMessage, onMessageRightClick, messageCopyText } from "./messageRightClick"
     import MessageActions from './MessageActions.svelte'
     import type { Message } from "../../js/interfaces";
@@ -9,6 +10,7 @@
     import MessageOrdinary from "./MessageOrdinary.svelte";
     import { messageKind, systemEvent } from "./messageEnums";
     import { snowflakeToDate } from "../../js/time";
+    import { contextMenu } from '../../js/stores/menuStore'
     import MessageAutoModerationAction from "./MessageAutoModerationAction.svelte";
 
     interface MyProps {
@@ -22,6 +24,7 @@
     setContext(imageMessageContext, () => message)
     const kind = $derived(messageKind(message.type))
     const event = $derived(systemEvent(kind))
+    const startedThread = $derived(findThreadStartedByMessage(message))
     const isDebugModeEnabled = typeof localStorage !== "undefined" && localStorage.getItem("DEBUG") === "1";
 
     const shouldMerge = $derived.by(() => {
@@ -40,6 +43,7 @@
     // Some older exports omit a reference's server ID for same-server replies.
     const fromDifferentGuild = $derived(!!message.reference?.guildId && message.reference.guildId !== message.guildId)
     let row = $state<HTMLElement>()
+    const menuOpen = $derived(!!row && $contextMenu?.trigger?.closest('.message[data-id]') === row)
 
     $effect.pre(() => {
         if (!row) return
@@ -72,6 +76,7 @@
     <div bind:this={row} data-context data-keyboard-item tabindex="0" role="group"
         aria-keyshortcuts={showJump ? 'Enter' : undefined} onkeydown={jumpFromPreview}
         oncontextmenu={e => onMessageRightClick(e, message)} class="message"
+        class:menu-open={menuOpen}
         class:mentioned={!!$currentUserId && message.mentions?.some(user => user._id === $currentUserId)}
         class:jumpable={showJump} class:notgrouped={!shouldMerge} data-id={message._id} data-message-text={messageCopyText(message)}>
         {#if showJump || showActions}<MessageActions {message} {showJump} showMore={showActions} />{/if}
@@ -80,7 +85,7 @@
         {:else if event}
             <MessageSystemNotification {message} {kind} {event} />
         {:else}
-            <MessageOrdinary {message} {shouldMerge} {fromDifferentGuild} />
+            <MessageOrdinary {message} {shouldMerge} {fromDifferentGuild} {startedThread} />
         {/if}
         <!-- small debugging helper - show it using `localStorage.setItem("DEBUG", "1")` -->
         {#if isDebugModeEnabled}
@@ -93,12 +98,12 @@
     .message {
         margin-top: 0;
         font-size: var(--chat-font-size);
-        &:hover, &:focus-within { background: var(--hover); }
+        &:hover, &:focus-within, &.menu-open { background: var(--hover); }
         padding: 0 20px;
         position: relative;
 
         &.mentioned { background: #f0b23212; box-shadow: inset 2px 0 #f0b232; }
-        &.mentioned:hover { background: #f0b23220; }
+        &.mentioned:is(:hover, :focus-within, .menu-open) { background: #f0b23220; }
         &.notgrouped {
             margin-top: var(--message-heading-spacing, var(--chat-group-spacing));
         }

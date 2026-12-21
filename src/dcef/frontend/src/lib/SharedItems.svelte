@@ -7,7 +7,7 @@
     import { humanFileSize, isSpoilerAttachment } from '../js/helpers'
     import { attachmentKind, isTextAttachment } from '../js/attachment'
     import { sharedAssetUrl, sharedItems, type SharedConversation, type SharedItem, type SharedKind, type SharedMessage } from './sharedItems'
-    import { contextLink, linkMenuItems, showMessageLinkMenu } from './linkActions'
+    import { archivedDiscordLinkAction, contextLink, linkMenuItems, showMessageLinkMenu } from './linkActions'
     import { mediaMessageMenuItems } from './message/messageMenuItems'
     import { videoMenuItems } from './videoActions'
     import { audioMenuItems } from './audioplayer/audioActions'
@@ -237,9 +237,11 @@
     function sharedItemMenu(event: MouseEvent, message: SharedMessage, trigger: HTMLElement) {
         const target = event.target instanceof Element ? event.target : null
         const anchor = contextLink(target)
-        if (showMessageLinkMenu(event, anchor)) return
-        const items: MenuItem[] = anchor ? linkMenuItems(anchor) : []
         const selectedText = textSelectionMenuItem(event, trigger.closest('article'), list)
+        if (showMessageLinkMenu(event, anchor, selectedText ? [selectedText] : [])) return
+        const items: MenuItem[] = anchor ? linkMenuItems(anchor) : []
+        const archivedLink = archivedDiscordLinkAction(target)
+        if (archivedLink) items.push(archivedLink.item)
         if (selectedText) items.unshift(selectedText)
         items.push(...videoMenuItems(target), ...audioMenuItems(target))
         const textPreview = textPreviewMenuItem(target)
@@ -248,7 +250,8 @@
             if (trigger.isConnected && dialog?.open) imageStatus = status
         }))
         items.push(...mediaMessageMenuItems(message, () => jump(message)))
-        showMenu(event, items, target?.closest<HTMLElement>('a[href], [data-archive-text-preview], video[data-context], button, input') ?? anchor ?? trigger)
+        showMenu(event, items, target?.closest<HTMLElement>('a[href], [data-archive-text-preview], video[data-context], button, input')
+            ?? anchor ?? archivedLink?.trigger ?? trigger)
     }
 
     onMount(() => {
@@ -298,11 +301,18 @@
                     }}>
                         {#if centered}<p class="source-label">Source message</p>{/if}
                         {#if item.kind === 'link'}
-                            <a href={item.href} data-original-discord-link={item.original} data-context
-                                target={item.original && new URL(item.href).origin === window.location.origin ? undefined : '_blank'}
-                                rel="noopener noreferrer" class="link">
-                                <ArchiveIcon name="link" size={17} /><span>{item.label}<small>{new URL(item.href).hostname}</small></span>
-                            </a>
+                            {#snippet label()}
+                                <ArchiveIcon name="link" size={17} /><span>{item.label}<small>{item.host}</small></span>
+                            {/snippet}
+                            {#if item.copyOnly}
+                                <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keep a keyboard target for the copy menu.) -->
+                                <span class="link copy-only" role="link" aria-disabled="true" tabindex="0" data-context="archived-link"
+                                    data-archived-discord-url={item.href}>{@render label()}</span>
+                            {:else}
+                                <a href={item.href} data-original-discord-link={item.original} data-context
+                                    target={item.original && new URL(item.href).origin === window.location.origin ? undefined : '_blank'}
+                                    rel="noopener noreferrer" class="link">{@render label()}</a>
+                            {/if}
                         {:else}
                             {@const url = sharedAssetUrl(item.asset)}
                             {#if url && item.kind === 'image'}
@@ -386,7 +396,8 @@
     .source-label { color: var(--link); font-size: 12px; font-weight: 600; }
     .items :global(.preview) { aspect-ratio: 4 / 3; }
     .link { display: flex; align-items: center; gap: 8px; color: var(--link); text-decoration: none; padding: 5px; overflow-wrap: anywhere; }
-    .link:hover { text-decoration: underline; }
+    a.link:hover { text-decoration: underline; }
+    .copy-only { cursor: context-menu; }
     .link small { display: block; }
     .source { display: flex; justify-content: space-between; gap: 6px; align-items: center; font-size: 12px; color: var(--text-normal); }
     .source span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

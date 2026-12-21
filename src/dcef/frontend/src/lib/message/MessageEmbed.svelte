@@ -156,7 +156,8 @@
                             {/if}
                             {#if authorHref}
                                 <a href={authorHref} data-original-discord-link={authorHref !== embed.author.url ? embed.author.url : undefined}
-                                    target="_blank" rel="noopener noreferrer">{embed.author.name}</a>
+                                    target={new URL(authorHref, window.location.href).origin === window.location.origin ? undefined : '_blank'}
+                                    rel="noopener noreferrer">{embed.author.name}</a>
                             {:else}
                                 {embed.author.name}
                             {/if}
@@ -167,7 +168,8 @@
                         <div class="title">
                             {#if embedHref}
                                 <a href={embedHref} data-original-discord-link={embedHref !== embed.url ? embed.url : undefined}
-                                    target="_blank" rel="noopener noreferrer">{title}</a>
+                                    target={new URL(embedHref, window.location.href).origin === window.location.origin ? undefined : '_blank'}
+                                    rel="noopener noreferrer">{title}</a>
                             {:else}
                                 {title}
                             {/if}
@@ -218,7 +220,8 @@
                                     {#if embedHref}
                                         <a class="icon" href={embedHref} aria-label="Open source"
                                             data-original-discord-link={embedHref !== embed.url ? embed.url : undefined}
-                                            target="_blank" rel="noopener noreferrer">
+                                            target={new URL(embedHref, window.location.href).origin === window.location.origin ? undefined : '_blank'}
+                                            rel="noopener noreferrer">
                                             <Icon name="player/openLink" width={24} />
                                         </a>
                                     {/if}

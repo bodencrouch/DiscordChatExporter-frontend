@@ -29,6 +29,7 @@
     export let roleGuildId: string | null = null
     export let channels: ChannelMention[] = []
     export let plainPreview = false
+    export let archivedLinkActions = false
 
     const profile = getViewUserState()
     const gallery = getImagegalleryState()
@@ -36,30 +37,59 @@
     const mentionGuild = getContext<(() => string | null | undefined) | undefined>(channelMentionGuildContext)
     const highlight = getContext<Readable<RegExp | null>>(searchHighlightContext) ?? readable(null)
 
-    function highlightText(root: DocumentFragment, pattern: RegExp) {
-        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-            acceptNode: node => node.parentElement?.closest('button, time[data-time-style]')
-                ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
-        })
-        const nodes: Text[] = []
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text)
+    function highlightRun(nodes: Text[], pattern: RegExp) {
+        const matches = [...nodes.map(node => node.data).join('').matchAll(pattern)]
+        if (!matches.length) return
+        let start = 0
+        let index = 0
         for (const node of nodes) {
             const text = node.data
-            const matches = [...text.matchAll(pattern)]
-            if (!matches.length) continue
-            const fragment = document.createDocumentFragment()
-            let offset = 0
-            for (const match of matches) {
-                fragment.append(text.slice(offset, match.index))
-                const mark = document.createElement('mark')
-                mark.className = 'message-highlight'
-                mark.textContent = match[0]
-                fragment.append(mark)
-                offset = match.index + match[0].length
+            const end = start + text.length
+            if (index < matches.length && matches[index].index < end) {
+                const fragment = document.createDocumentFragment()
+                let offset = 0
+                while (index < matches.length && matches[index].index < end) {
+                    const match = matches[index]
+                    const matchEnd = match.index + match[0].length
+                    const from = Math.max(0, match.index - start)
+                    const to = Math.min(text.length, matchEnd - start)
+                    fragment.append(text.slice(offset, from))
+                    const mark = document.createElement('mark')
+                    mark.className = 'message-highlight'
+                    mark.textContent = text.slice(from, to)
+                    fragment.append(mark)
+                    offset = to
+                    if (matchEnd > end) break
+                    index++
+                }
+                fragment.append(text.slice(offset))
+                node.replaceWith(fragment)
             }
-            fragment.append(text.slice(offset))
-            node.replaceWith(fragment)
+            start = end
         }
+    }
+
+    function highlightText(root: DocumentFragment, pattern: RegExp) {
+        let run: Text[] = []
+        function flush() {
+            if (run.length) highlightRun(run, pattern)
+            run = []
+        }
+        function visit(parent: ParentNode) {
+            for (const child of Array.from(parent.childNodes)) {
+                if (child instanceof Text) {
+                    if (child.length) run.push(child)
+                } else if (child instanceof Element) {
+                    const excluded = child.matches('button, time[data-time-style], template, img, svg, [data-emoji-still]')
+                    const boundary = excluded || child.matches('br, hr, p, div, li, blockquote, pre, h1, h2, h3')
+                    if (boundary) flush()
+                    if (!excluded) visit(child)
+                    if (boundary) flush()
+                }
+            }
+        }
+        visit(root)
+        flush()
     }
 
     function highlightedHtml(html: string, pattern: RegExp | null) {
@@ -225,6 +255,7 @@
         roles,
         interactiveRoles: !plainPreview && !!roleGuildId && /^\d{17,24}$/.test(roleGuildId) && !/^0+$/.test(roleGuildId),
         interactiveTimestamps: !plainPreview && !!messageLocation,
+        interactiveArchivedLinks: !plainPreview && (archivedLinkActions || !!messageLocation),
         channels,
         resolveChannelMention: mentionResolver(directory, mentionGuildId),
         onlyOffline: !$online,
@@ -246,6 +277,11 @@
 
 
 <style>
+    .message-markdown :global([data-context="archived-link"]) {
+        color: var(--link);
+        cursor: context-menu;
+    }
+
     :global(mark.message-highlight) {
         background: #f0b232;
         color: #202024;

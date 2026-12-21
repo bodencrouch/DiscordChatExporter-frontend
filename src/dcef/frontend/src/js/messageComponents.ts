@@ -1,4 +1,4 @@
-import { allowedMediaUrl, importedConversationLink } from './helpers'
+import { allowedMediaUrl, importedConversationLink, isDiscordUrl } from './helpers'
 import type { Asset } from './interfaces'
 
 type ComponentMedia = {
@@ -69,14 +69,13 @@ export function componentText(components: unknown) {
     ).filter(Boolean).join('\n')
 }
 
-export function componentLink(value: unknown) {
-    if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return ''
-    return importedConversationLink(value) ?? allowedMediaUrl(value, true)
-}
-
-export function componentButtonLink(component: MessageComponent) {
+export function componentButtonDestination(component: MessageComponent) {
     const style = String(component.style ?? '5').toLowerCase()
-    return !component.disabled && (style === '5' || style === 'link') ? componentLink(component.url) : ''
+    const original = component.url
+    if (component.disabled || (style !== '5' && style !== 'link') || typeof original !== 'string') return null
+    const href = importedConversationLink(original) ?? (/^https?:\/\//i.test(original) ? allowedMediaUrl(original, true) : '')
+    if (!href && !isDiscordUrl(original)) return null
+    return {href, original}
 }
 
 function nameFromUrl(value: string) {

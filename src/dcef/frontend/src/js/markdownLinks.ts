@@ -18,7 +18,7 @@ function linkKey(href: string | null | undefined) {
 export function markdownLinks(text: string) {
     const visible: MarkdownLink[] = []
     const hidden: MarkdownLink[] = []
-    if (!/https?:\/\/|discord(?:app)?\.com|discord\.gg/i.test(text)) return { visible, hidden }
+    if (!/https?:\/\/|discord:\/\/-|discord(?:app)?\.com|discord\.gg/i.test(text)) return { visible, hidden }
     const template = document.createElement('template')
     template.innerHTML = parseMarkdown(text, {
         searchTerms: [], mentions: [], roles: [], channels: [], emotes: [], onlyOffline: true, hideSpoilers: true

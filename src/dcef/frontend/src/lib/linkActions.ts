@@ -19,6 +19,14 @@ export function copyLinkMenuItem(name: string, href: string, divider = false): M
     return {name, icon: 'link', divider, action: () => copyLink(name, href)}
 }
 
+export function archivedDiscordLinkAction(target: Element | null) {
+    const trigger = target?.closest<HTMLElement>('[data-context="archived-link"]')
+    const href = trigger?.dataset.archivedDiscordUrl
+    return trigger && href && isDiscordUrl(href)
+        ? {trigger, item: copyLinkMenuItem('Copy Original Link', href)}
+        : null
+}
+
 export function downloadFileItem(name: string, href: string, filename: string): MenuItem {
     return {name, icon: 'media', action: () => {
         const download = document.createElement('a')
@@ -65,13 +73,13 @@ export function pastedPermalinkMenuItems(link: ArchivePermalink, open: () => unk
     return items
 }
 
-export function showMessageLinkMenu(event: MouseEvent, anchor: HTMLAnchorElement | null) {
+export function showMessageLinkMenu(event: MouseEvent, anchor: HTMLAnchorElement | null, selectionItems: MenuItem[] = []) {
     if (!anchor || anchor.matches('.timestamp, [download], [data-archive-file], [data-message-destination]')) return false
     const destination = archiveDestinationFromHref(anchor.href)
     if (!destination?.channel || !destination.id) return false
 
     const original = originalArchiveDestinationUrl(anchor, destination)
-    const items = [copyLinkMenuItem('Copy Message Link', anchor.href)]
+    const items = [...selectionItems, copyLinkMenuItem('Copy Message Link', anchor.href, selectionItems.length > 0)]
     if (original) items.push(copyLinkMenuItem('Copy Original Discord Link', original))
     items.push(
         {name: 'Open Message', icon: 'link', action: () => openArchiveLink(anchor, destination)},
@@ -98,7 +106,7 @@ export function linkMenuItems(anchor: HTMLAnchorElement): MenuItem[] {
     const items = [destination ? copyLinkMenuItem('Copy Link', href) : copyItem('Copy Link', href)]
     if (destination?.channel) {
         const original = originalArchiveDestinationUrl(anchor, destination)
-        if (original) items.push(copyLinkMenuItem('Copy Original Link', original))
+        if (original) items.push(copyLinkMenuItem(isDiscordUrl(original) ? 'Copy Original Discord Link' : 'Copy Original Link', original))
     }
     items.push({
         name: 'Open Link', icon: 'link', action: () => {

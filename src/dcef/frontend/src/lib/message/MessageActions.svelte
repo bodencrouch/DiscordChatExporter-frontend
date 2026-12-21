@@ -63,6 +63,7 @@
     .actions-slot { position: absolute; inset: -15px 14px 0 auto; z-index: 2; pointer-events: none; }
     .actions { display: flex; position: sticky; top: 0; border: 1px solid var(--edge); border-radius: 8px; background: var(--chat); box-shadow: 0 2px 5px #0003; opacity: 0; pointer-events: none; }
     :global(.message[data-id]:hover) > .actions-slot > .actions,
+    :global(.message[data-id].menu-open) > .actions-slot > .actions,
     :global(.message[data-id]:focus-visible) > .actions-slot > .actions,
     :global(.message[data-id]:has(:focus-visible)) > .actions-slot > .actions,
     .actions.expanded { opacity: 1; pointer-events: auto; }
