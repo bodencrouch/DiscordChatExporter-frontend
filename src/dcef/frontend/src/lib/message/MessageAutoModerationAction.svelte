@@ -10,9 +10,8 @@
 
     interface MyProps {
         message: Message;
-        messageState: any
     }
-    let { message, messageState}: MyProps = $props();
+    let { message}: MyProps = $props();
     const viewUserState = getViewUserState()
 
 

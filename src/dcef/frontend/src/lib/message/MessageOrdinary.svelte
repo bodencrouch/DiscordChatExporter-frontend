@@ -22,7 +22,8 @@
 	import MessageTimestamp from "./MessageTimestamp.svelte";
 
 	export let message: Message;
-	export let messageState: { shouldMerge: boolean; messageContentIsLink: boolean; messageIsFromDifferentGuild: boolean };
+	export let shouldMerge: boolean;
+	export let fromDifferentGuild: boolean;
 	const viewUserState = getViewUserState();
 
 	$: poll = buildPoll(message);
@@ -37,7 +38,7 @@
 </script>
 
 {#snippet authorName()}
-	<MessageAuthorName author={message.author} on:click={() => viewUserState.setUser(message.author)} {messageState} />
+	<MessageAuthorName author={message.author} on:click={() => viewUserState.setUser(message.author)} {fromDifferentGuild} />
 {/snippet}
 
 {#if !message.forwardedMessage && message.reference?.type !== "Forward"}
@@ -47,13 +48,13 @@
 <div class="avatar-row" class:compact={$messageDisplay === 'compact'}>
 	{#if $messageDisplay === 'compact'}
 		<MessageTimestamp guildId={message.guildId} channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} compact />
-	{:else if !messageState.shouldMerge}
+	{:else if !shouldMerge}
 		<MessageAvatar author={message.author} />
 	{:else}
 		<MessageTimestamp guildId={message.guildId} channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} gutter />
 	{/if}
 	<div on:click style="width: 100%;">
-		{#if $messageDisplay !== 'compact' && !messageState.shouldMerge}
+		{#if $messageDisplay !== 'compact' && !shouldMerge}
 			<div class="authorline">
 				{@render authorName()}
 				<MessageTimestamp guildId={message.guildId} channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} />
@@ -62,7 +63,7 @@
 		<div class="message-accessories">
 			{#if $messageDisplay === 'compact'}
 				<div class="compact-lead">
-					{#if !messageState.shouldMerge}<span class="compact-author">{@render authorName()}</span>{/if}
+					{#if !shouldMerge}<span class="compact-author">{@render authorName()}</span>{/if}
 					{#if showContent}<MessageContent {message} />{/if}
 				</div>
 			{:else if showContent}

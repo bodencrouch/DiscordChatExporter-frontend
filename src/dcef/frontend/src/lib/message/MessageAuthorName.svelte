@@ -6,10 +6,10 @@
 
     interface MyProps {
         author: Author
-        messageState?: any
+        fromDifferentGuild?: boolean
         avatar?: string
     }
-    let { author, messageState, avatar }: MyProps = $props();
+    let { author, fromDifferentGuild = false, avatar }: MyProps = $props();
 
     function full_name(author: Author) {
         return author.name
@@ -19,7 +19,7 @@
 	}
 
     let tag = $derived.by(() => {
-        if (messageState && messageState.messageIsFromDifferentGuild) {
+        if (fromDifferentGuild) {
             return "SERVER"
         }
         else if (author?._id === "automod" || author.name === "discord") {
