@@ -4,6 +4,17 @@ import type { Category, Channel, ConversationDestination, Emoji, Guild, Message 
 import type { PinsByChannel } from './pins.svelte'
 import type { SearchReaction } from './localReactions.svelte'
 
+export async function fetchMutualGuilds(userId: string, viewerId: string, signal: AbortSignal): Promise<string[]> {
+    const params = new URLSearchParams({user_id: userId, viewer_id: viewerId})
+    const response = await fetch('/api/guilds/mutual?' + params, {signal})
+    if (!response.ok) throw new Error(`Could not load mutual servers (${response.status})`)
+    const data = await response.json()
+    if (!Array.isArray(data) || !data.every(id => typeof id === 'string' && /^[0-9]{24}$/.test(id))) {
+        throw new Error('Invalid mutual server list')
+    }
+    return data
+}
+
 export async function fetchConversations(signal: AbortSignal): Promise<ConversationDestination[]> {
     const response = await fetch('/api/conversations', { signal });
     if (!response.ok) throw new Error(`Could not load archive conversations (${response.status})`);

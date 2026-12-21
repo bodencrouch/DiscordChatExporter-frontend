@@ -1,6 +1,6 @@
 <script lang="ts">
     import { tick } from 'svelte'
-    import { online } from "../../js/stores/settingsStore.svelte"
+    import { currentUserId, online } from "../../js/stores/settingsStore.svelte"
     import { checkUrl } from '../../js/helpers'
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import Image from '../imagegallery/Image.svelte'
@@ -11,6 +11,7 @@
     import { getViewUserState } from './viewUserState.svelte'
     import { roleCopyItems } from '../message/mentionActions'
     import { getLayoutState } from '../../js/stores/layoutState.svelte'
+    import ProfileMutualServers from './ProfileMutualServers.svelte'
 
     const viewUserState = getViewUserState()
     const layout = getLayoutState()
@@ -19,6 +20,9 @@
     let actionsButton = $state<HTMLButtonElement>()
     const user = $derived(viewUserState.user)
     const anchor = $derived(viewUserState.anchor)
+    const tabsId = $props.id()
+    const tabs = ['info', 'mutual'] as const
+    let tab = $state<(typeof tabs)[number]>('info')
     let presentation = $state<'popup' | 'sheet' | 'modal'>('modal')
     let origin: HTMLElement | null = null
     const name = $derived(user?.nickname || user?.name || '')
@@ -28,6 +32,12 @@
         ? user.roles.slice().sort((left, right) => (right.position ?? 0) - (left.position ?? 0))
         : undefined)
     const canSearch = $derived(/^\d+$/.test(user?._id ?? ''))
+    const showTabs = $derived(presentation !== 'popup' && canSearch && !/^0+$/.test(user?._id ?? ''))
+
+    $effect(() => {
+        user
+        tab = 'info'
+    })
 
     $effect(() => {
         if (!dialog) return
@@ -113,6 +123,26 @@
         void searchArchive('from_id:' + id)
     }
 
+    function openFullProfile() {
+        if (!dialog?.open || presentation !== 'popup') return
+        dialog.close()
+        dialog.style.removeProperty('left')
+        dialog.style.removeProperty('top')
+        presentation = 'modal'
+        dialog.showModal()
+        closeButton?.focus({preventScroll: true})
+    }
+
+    function navigateTabs(event: KeyboardEvent & { currentTarget: HTMLButtonElement }) {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        if (event.key === 'Home') tab = 'info'
+        else if (event.key === 'End') tab = 'mutual'
+        else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') tab = tab === 'info' ? 'mutual' : 'info'
+        else return
+        event.preventDefault()
+        event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[id="${tabsId}-${tab}-tab"]`)?.focus()
+    }
+
     function profileActions(event: MouseEvent) {
         if (user && actionsButton) onUserRightClick(event, user, actionsButton)
     }
@@ -161,23 +191,43 @@
                     <button type="button" class="profile-actions" data-context aria-haspopup="menu" aria-label="Profile actions"
                         bind:this={actionsButton} onclick={profileActions}>•••</button>
                 </header>
-                {#if roles?.length}
-                    <section aria-label="Archived roles">
-                        <h3>Roles</h3>
-                        <ul class="roles">
-                            {#each roles as role}
-                                <li><button type="button" data-context aria-haspopup="menu" onclick={event => roleActions(event, role)}
-                                    oncontextmenu={event => roleActions(event, role)}>
-                                    <span class="role-color" aria-hidden="true" style:background-color={role.color || '#a7abb5'}></span>{role.name}
-                                </button></li>
-                            {/each}
-                        </ul>
-                    </section>
-                {:else if roles === undefined}
-                    <p class="profile-note">Roles unavailable in this export</p>
+                {#if showTabs}
+                    <div class="profile-tabs" role="tablist" aria-label="Profile sections">
+                        {#each tabs as section (section)}
+                            <button type="button" role="tab" id={`${tabsId}-${section}-tab`}
+                                aria-controls={`${tabsId}-${section}`} aria-selected={tab === section} tabindex={tab === section ? 0 : -1}
+                                onkeydown={navigateTabs} onclick={() => tab = section}>{section === 'info' ? 'User Info' : 'Mutual Servers'}</button>
+                        {/each}
+                    </div>
+                    <div role="tabpanel" id={`${tabsId}-mutual`} aria-labelledby={`${tabsId}-mutual-tab`} hidden={tab !== 'mutual'}>
+                        {#if tab === 'mutual'}
+                            <ProfileMutualServers userId={user._id} viewerId={$currentUserId} onOpen={() => dismissProfile()} />
+                        {/if}
+                    </div>
                 {/if}
-                {#if canSearch}
-                    <button type="button" class="search" onclick={findMessages}>Search Messages</button>
+                <div class="profile-info" role={showTabs ? 'tabpanel' : undefined} id={`${tabsId}-info`}
+                    aria-labelledby={showTabs ? `${tabsId}-info-tab` : undefined} hidden={showTabs && tab !== 'info'}>
+                    {#if roles?.length}
+                        <section aria-label="Archived roles">
+                            <h3>Roles</h3>
+                            <ul class="roles">
+                                {#each roles as role}
+                                    <li><button type="button" data-context aria-haspopup="menu" onclick={event => roleActions(event, role)}
+                                        oncontextmenu={event => roleActions(event, role)}>
+                                        <span class="role-color" aria-hidden="true" style:background-color={role.color || '#a7abb5'}></span>{role.name}
+                                    </button></li>
+                                {/each}
+                            </ul>
+                        </section>
+                    {:else if roles === undefined}
+                        <p class="profile-note">Roles unavailable in this export</p>
+                    {/if}
+                    {#if canSearch}
+                        <button type="button" class="search" onclick={findMessages}>Search Messages</button>
+                    {/if}
+                </div>
+                {#if presentation === 'popup'}
+                    <button type="button" class="search" onclick={openFullProfile}>View Full Profile</button>
                 {/if}
             </div>
         </div>
@@ -263,6 +313,11 @@
         border-radius: 8px;
         background: var(--surface-overlay);
     }
+    .profile-tabs { display: flex; gap: 14px; border-bottom: 1px solid var(--edge); }
+    .profile-tabs button { padding: 6px 2px; color: var(--muted); font-weight: 500; cursor: pointer; }
+    .profile-tabs button[aria-selected=true] { color: var(--text); box-shadow: inset 0 -2px var(--link); }
+    .profile-tabs button:hover { color: var(--text); }
+    .profile-info:not([hidden]) { display: grid; gap: 14px; }
 
     h2, h3, p { margin: 0; overflow-wrap: anywhere; }
     h2 { font-size: 20px; line-height: 1.25; }
