@@ -157,7 +157,7 @@
         {@const folder = entry.folder}
         {#if folder}
             {@const unread = entry.servers.some(server => unreadGuilds.has(server._id))}
-            <button type="button" class="guild folder" title={folder.name} aria-label={folder.name}
+            <button type="button" class="guild folder" id={'folder-' + folder.id} title={folder.name} aria-label={folder.name}
                 aria-expanded={!folder.collapsed} aria-controls={'servers-' + folder.id}
                 class:selected={folder.collapsed && entry.servers.some(server => server._id === guildState.guildId)}
                 class:unread={folder.collapsed && unread}
@@ -179,7 +179,8 @@
                     {/if}
                 </span>
             </button>
-            <div class="folder-servers" id={'servers-' + folder.id} hidden={folder.collapsed}>
+            <div class="folder-servers" id={'servers-' + folder.id} hidden={folder.collapsed}
+                role="group" aria-labelledby={'folder-' + folder.id} data-sidebar-children>
                 {#each entry.servers as guild (guild._id)}
                     {@render serverButton(guild, folder)}
                 {/each}

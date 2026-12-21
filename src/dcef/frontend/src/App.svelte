@@ -138,7 +138,9 @@
 
     function listKeys(event: KeyboardEvent) {
         const target = event.target
-        if (!(target instanceof HTMLElement) || !target.matches(navigationItems)) return
+        if (!(target instanceof HTMLElement)) return
+        const sidebarDisclosure = target.matches('[data-sidebar-disclosure]')
+        if (!sidebarDisclosure && !target.matches(navigationItems)) return
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c' && target.matches('.message[data-id]')) {
             if (window.getSelection()?.toString()) return
             const content = target.dataset.messageText
@@ -149,12 +151,39 @@
             return
         }
         if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
-        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
         const group = target.closest('[data-keyboard-section]')
         if (!group) return
+        const sidebar = group.matches('#archive-server-list, #archive-channel-list')
+        const item = sidebarDisclosure ? target.previousElementSibling : target
+        if (sidebar && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+            const adjacent = item?.nextElementSibling
+            const disclosure = item?.hasAttribute('aria-expanded') ? item as HTMLElement
+                : adjacent instanceof HTMLElement && adjacent.matches('[data-sidebar-disclosure]') ? adjacent : undefined
+            const expanded = disclosure?.getAttribute('aria-expanded')
+            const opening = event.key === 'ArrowRight'
+            if (disclosure && expanded === String(!opening)) {
+                event.preventDefault()
+                disclosure.click()
+                return
+            }
+            const childrenId = disclosure?.getAttribute('aria-controls')
+            const parentId = item?.closest('[data-sidebar-children]')?.getAttribute('aria-labelledby')
+            const next = opening ? document.getElementById(childrenId ?? '')?.querySelector<HTMLElement>(navigationItems)
+                : document.getElementById(parentId ?? '')
+            if (next?.getClientRects().length) {
+                event.preventDefault()
+                next.focus()
+            }
+            return
+        }
+        const vertical = event.key === 'ArrowUp' || event.key === 'ArrowDown'
+        const edge = sidebar && (event.key === 'Home' || event.key === 'End')
+        if (!vertical && !edge) return
         const items = Array.from(group.querySelectorAll<HTMLElement>(navigationItems))
             .filter(item => item.closest('[data-keyboard-section]') === group && item.getClientRects().length)
-        const next = items[items.indexOf(target) + (event.key === 'ArrowUp' ? -1 : 1)]
+        const index = item instanceof HTMLElement ? items.indexOf(item) : -1
+        const next = edge ? (event.key === 'Home' ? items[0] : items.at(-1))
+            : items[index + (event.key === 'ArrowUp' ? -1 : 1)]
         if (next) {
             event.preventDefault()
             next.focus()

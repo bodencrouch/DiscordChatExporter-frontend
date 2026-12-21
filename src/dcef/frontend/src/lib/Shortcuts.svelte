@@ -15,6 +15,8 @@
         ['Pinned messages', mod, 'P'],
         ['Return to previous channel', mod, 'B'],
         ['Move between sections', 'F6 / Shift F6'],
+        ['Expand, collapse, or move within the sidebar', '← / →'],
+        ['First or last sidebar item', 'Home / End'],
         ['Previous or next message', '↑ / ↓'],
         ['Scroll messages', 'PgUp / PgDn'],
         ['Copy focused message', mod, 'C'],

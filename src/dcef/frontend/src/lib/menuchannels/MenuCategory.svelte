@@ -11,6 +11,7 @@
     import MenuChannel from './MenuChannel.svelte'
 
     let { category }: { category: Category } = $props()
+    const categoryButtonId = $props.id()
     const guild = getGuildState()
     const layout = getLayoutState()
     const collapseKey = 'closedCategoryIds'
@@ -67,7 +68,8 @@
 </script>
 
 {#if visible.length || !category.channels.length}
-<button type="button" data-context data-keyboard-item class="category" class:muted
+<button type="button" id={categoryButtonId} data-context data-keyboard-item class="category" class:muted
+    aria-controls={`${categoryButtonId}-channels`}
     aria-expanded={isOpen} aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined}
     class:drop-before={sidebarDrag.current?.group === categoryGroup && sidebarDrag.current.over === category._id && !sidebarDrag.current.after}
     class:drop-after={sidebarDrag.current?.group === categoryGroup && sidebarDrag.current.over === category._id && sidebarDrag.current.after}
@@ -78,11 +80,13 @@
     <span title={category.msg_count === undefined ? undefined : `${category.msg_count} messages`}>{category.name || 'Uncategorized'}</span>
 </button>
 
-{#each visible as channel (channel._id)}
-    {#if isOpen || channel._id === guild.channelId || channelUnread(channel)}
-        <MenuChannel {channel} group={channelGroup} siblings={category.channels} />
-    {/if}
-{/each}
+<div id={`${categoryButtonId}-channels`} role="group" aria-labelledby={categoryButtonId} data-sidebar-children>
+    {#each visible as channel (channel._id)}
+        {#if isOpen || channel._id === guild.channelId || channelUnread(channel)}
+            <MenuChannel {channel} group={channelGroup} siblings={category.channels} />
+        {/if}
+    {/each}
+</div>
 {/if}
 
 <style>

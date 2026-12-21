@@ -18,6 +18,7 @@
         siblings: Channel[];
     }
     let { channel, group, siblings }: MyProps = $props();
+    const channelButtonId = $props.id()
 
     let isOpen: boolean = $state(false)
     const guildState = getGuildState()
@@ -57,7 +58,7 @@
     class:drop-before={sidebarDrag.current?.group === group && sidebarDrag.current.over === channel._id && !sidebarDrag.current.after}
     class:drop-after={sidebarDrag.current?.group === group && sidebarDrag.current.over === channel._id && sidebarDrag.current.after}
     data-sidebar-group={group} data-sidebar-id={channel._id}>
-    <button bind:this={channelButton} type="button" data-context data-keyboard-item class="channel" class:unread class:muted
+    <button bind:this={channelButton} id={channelButtonId} type="button" data-context data-keyboard-item class="channel" class:unread class:muted
         aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined}
         class:selected={guildState.channelId === channel._id}
         onclick={toggle}
@@ -73,19 +74,24 @@
         <span class="channel-name" title="{channel.msg_count} messages">{channel.name}</span>
     </button>
     {#if threads.length}
-        <button type="button" class="thread-toggle" class:collapsed={!isOpen}
+        <button type="button" class="thread-toggle" class:collapsed={!isOpen} data-sidebar-disclosure
+            aria-controls={`${channelButtonId}-threads`}
             aria-expanded={isOpen} aria-label={`${isOpen ? 'Collapse' : 'Expand'} threads in ${channel.name}`}
             onclick={() => isOpen = !isOpen}>
             <Icon name="other/dropdown" width={13} />
         </button>
     {/if}
 </div>
-{#each visibleThreads as thread, index (thread._id)}
-    <MenuThread {thread} isLast={index === visibleThreads.length - 1}
-        afterUnfollow={() => {
-            if (!isOpen && thread._id !== guildState.threadId) channelButton?.focus({preventScroll: true})
-        }} />
-{/each}
+{#if threads.length}
+    <div id={`${channelButtonId}-threads`} role="group" aria-labelledby={channelButtonId} data-sidebar-children>
+        {#each visibleThreads as thread, index (thread._id)}
+            <MenuThread {thread} isLast={index === visibleThreads.length - 1}
+                afterUnfollow={() => {
+                    if (!isOpen && thread._id !== guildState.threadId) channelButton?.focus({preventScroll: true})
+                }} />
+        {/each}
+    </div>
+{/if}
 
 <style>
     .channel-row { display: flex; margin: 1px 8px; border-radius: 7px; }
