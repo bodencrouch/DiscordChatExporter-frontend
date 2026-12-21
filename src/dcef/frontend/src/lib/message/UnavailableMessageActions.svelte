@@ -2,7 +2,7 @@
     import type { Snippet } from 'svelte'
     import { contextMenu, showMenu } from '../../js/stores/menuStore'
     import ArchiveIcon from '../ArchiveIcon.svelte'
-    import { copyMessageLinkMenuItems } from '../linkActions'
+    import { messageLinkMenuItems } from '../linkActions'
 
     let { guildId, channelId, messageId, showLabel = false, children }: {
         guildId: string | null
@@ -19,7 +19,7 @@
     export function open(event: MouseEvent) {
         if (!location || event.defaultPrevented) return
         const trigger = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-context]') : null
-        showMenu(event, copyMessageLinkMenuItems(location), trigger ?? button)
+        showMenu(event, messageLinkMenuItems(location), trigger ?? button)
     }
 </script>
 
