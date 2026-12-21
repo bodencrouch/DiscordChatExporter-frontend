@@ -5,7 +5,7 @@
     import { contextMenu, showMenu } from '../../js/stores/menuStore'
     import { imageMessageContext } from '../imagegallery/imagegalleryState.svelte'
     import { linkMenuItems, messageLinkMenuItems } from '../linkActions'
-    import { videoMenuItems } from '../videoActions'
+    import { videoKeyboard, videoMenuItems } from '../videoActions'
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import { jumpToMessage } from './messageRightClick'
     import AttachmentDownload from "./AttachmentDownload.svelte";
@@ -60,6 +60,7 @@
 <div class="video-wrapper" data-archive-file-card data-archive-video>
     {#if url && !failed}
         <video class="message-video" controls playsinline {autoplay} preload="metadata" data-context tabindex="0"
+            onkeydown={videoKeyboard} aria-keyshortcuts={document.fullscreenEnabled ? 'J K L M F' : 'J K L M'}
             src={url} bind:this={video} onerror={videoFailed} aria-label={attachment.filenameWithoutHash}
             style:aspect-ratio={attachment.width && attachment.height ? attachment.width / attachment.height : undefined}></video>
     {:else}

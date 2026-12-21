@@ -215,7 +215,7 @@
         if (event.defaultPrevented || event.isComposing || $contextMenu || $manualLinkCopy || archive.panel || archive.roleMembers) return
         const key = event.key.toLowerCase()
         const mod = event.ctrlKey || event.metaKey
-        if (gallery.isGalleryShown) return
+        if (gallery.isGalleryShown || document.fullscreenElement) return
         if (profile.shown || document.querySelector('dialog[data-reactions-dialog][open], dialog[data-server-folder-dialog][open], dialog[data-reaction-picker][open]')) return
         const modal = document.querySelector<HTMLElement>('.gallery-wrapper .gallery-closebtn')
         if (modal || layoutState.settingsshown) {

@@ -24,6 +24,8 @@
         ['User settings', mod, ','],
         ['Actions for focused item', 'Shift', 'F10'],
         ['Previous or next image', '← / →'],
+        ['Seek back or forward 5 seconds in a focused video', 'J / L'],
+        ['Play, mute, or toggle full screen in a focused video', 'K / M / F'],
         ['Close the current panel or mark conversation as read', 'Esc'],
         ['Mark current server as read', 'Shift', 'Esc'],
         ['Keyboard shortcuts', mod, '/']
