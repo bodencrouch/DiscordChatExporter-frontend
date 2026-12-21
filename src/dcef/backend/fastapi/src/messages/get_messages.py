@@ -141,7 +141,8 @@ def get_shared_messages(
 	if before:
 		query["_id"] = {"$lt": pad_id(before)}
 
-	fields = {field: 1 for field in ("author.name", "author.nickname", "timestamp", "channelId", "guildId", "components", "forwardedMessage.components")}
+	fields = {field: 1 for field in ("author.name", "author.nickname", "timestamp", "channelId", "channelName",
+		"guildId", "isPinned", "components", "forwardedMessage.components")}
 	if kind == "links":
 		fields.update({
 			"content": {"$slice": 1}, "embeds.url": 1, "embeds.title": 1,
@@ -156,6 +157,8 @@ def get_shared_messages(
 			for prefix in prefixes:
 				fields.update({f"{prefix}embeds.{field}": 1 for field in ("url", "images", "image", "thumbnail", "video")})
 	messages = list(collection.find(query, fields).sort("_id", -1).limit(limit + 1))
+	for message in messages:
+		message["isPinned"] = bool(message.get("isPinned"))
 	older = messages[limit - 1]["_id"] if len(messages) > limit else None
 	return {"messages": messages[:limit], "older": older}
 

@@ -8,7 +8,7 @@
     import Menu from '../components/menu/Menu.svelte';
     import MediaSpoiler from '../message/MediaSpoiler.svelte';
     import { concealedSpoilerButton } from '../message/messageRightClick'
-    import { messageLinkMenuItems } from '../linkActions'
+    import { mediaMessageMenuItems } from '../message/messageMenuItems'
     import { canCopyImage, copyImage, imageMenuItems } from './imageActions';
     import { getImagegalleryState } from './imagegalleryState.svelte';
     import ArchiveIcon from '../ArchiveIcon.svelte'
@@ -273,7 +273,7 @@
             const location = gallery.assetSource(index);
             showMenu(event, [
                 {name: 'Show Image', action: () => select(index, true)},
-                ...(location ? messageLinkMenuItems(location, true) : []),
+                ...(location ? mediaMessageMenuItems(location) : []),
             ], thumbnail);
             return;
         }
@@ -287,7 +287,7 @@
         const items = imageMenuItems(target, filename, status => {
             if (gallery.isGalleryShown && target === image) copyStatus = status;
         })
-        if (source) items.push({name: 'Jump to Message', action: jumpToSource}, ...messageLinkMenuItems(source, true))
+        if (source) items.push(...mediaMessageMenuItems(source, jumpToSource))
         showMenu(event, items, closeButton)
     }
 
@@ -300,7 +300,7 @@
     }
 
     function showSourceActions(event: MouseEvent) {
-        if (source) showMenu(event, messageLinkMenuItems(source))
+        if (source) showMenu(event, mediaMessageMenuItems(source, jumpToSource))
     }
 </script>
 

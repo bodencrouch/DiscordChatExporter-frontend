@@ -19,7 +19,7 @@
         showActions?: boolean;
     }
     let { message, previousMessage, mergeMessages=true, showJump=false, showActions=true}: MyProps = $props();
-    setContext(imageMessageContext, () => ({guildId: message.guildId, channelId: message.channelId, _id: message._id}))
+    setContext(imageMessageContext, () => message)
     const kind = $derived(messageKind(message.type))
     const event = $derived(systemEvent(kind))
     const isDebugModeEnabled = typeof localStorage !== "undefined" && localStorage.getItem("DEBUG") === "1";

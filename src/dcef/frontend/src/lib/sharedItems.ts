@@ -3,10 +3,11 @@ import { attachmentKind, voicePlayback, type VoicePlayback } from '../js/attachm
 import { componentAssets, componentButtonLink, componentKind, componentTree } from '../js/messageComponents'
 import type { Asset, Message } from '../js/interfaces'
 import { embedSpoilerForText, embedSpoilerSource, markdownLinks, type MarkdownLink } from '../js/markdownLinks'
+import type { MediaMessageSource } from './message/messageMenuItems'
 
 export type SharedKind = 'media' | 'files' | 'links'
 type SharedBody = { components?: Message['components']; flags?: Message['flags']; attachments?: Asset[] | null; embeds?: Message['embeds'] }
-export type SharedMessage = Pick<Message, '_id' | 'guildId' | 'channelId' | 'timestamp'> & SharedBody & {
+export type SharedMessage = MediaMessageSource & Pick<Message, 'timestamp'> & SharedBody & {
     author: Pick<Message['author'], 'name' | 'nickname'>
     content?: Pick<Message['content'][number], 'content'>[]
     forwardedMessage?: SharedBody & { content?: string }

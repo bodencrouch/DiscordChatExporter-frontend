@@ -3,8 +3,7 @@ import { componentText } from '../../js/messageComponents'
 import type { Author, ForwardedMessage, Message, ReactionUser } from '../../js/interfaces'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { setCurrentUser } from '../../js/stores/settingsStore.svelte'
-import { archive, markUnread, toggleBookmark, type BookmarkMessage } from '../../js/stores/archive.svelte'
-import { messageIsPinned, toggleMessagePin } from '../../js/stores/pins.svelte'
+import { archive, markUnread } from '../../js/stores/archive.svelte'
 import { openReactionPicker } from '../../js/stores/localReactions.svelte'
 import { getGuildState } from '../../js/stores/guildState.svelte'
 import { openArchiveDestination } from '../../js/stores/archiveNavigation'
@@ -19,6 +18,7 @@ import { textPreviewMenuItem } from '../textAttachmentActions'
 import { messageKind } from './messageEnums'
 import { buildPoll } from './messagePollData'
 import { pollMenuItems } from './pollActions'
+import { bookmarkMenuItem, pinMenuItem } from './messageMenuItems'
 
 export const concealedSpoilerButton = 'button[data-reveal-spoiler]:enabled'
 
@@ -103,14 +103,6 @@ function sourceLinkItems(message: Message, forwarded: boolean): MenuItem[] {
     ]
 }
 
-export function bookmarkMenuItem(message: BookmarkMessage): MenuItem {
-    return {
-        name: archive.bookmarks.some(item => item.id === message._id) ? 'Remove Bookmark' : 'Save Message',
-        icon: 'saved',
-        action: () => toggleBookmark(message)
-    }
-}
-
 type MessageMenuOptions = { opener?: HTMLElement; jump?: () => unknown; unreadAction?: MenuItem }
 
 export function onMessageRightClick(e: MouseEvent, message: Message, options: MessageMenuOptions = {}) {
@@ -175,7 +167,7 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     const viewReactions = row?.querySelector<HTMLButtonElement>('.message-view-reactions')
     items.push({name: 'Add Reaction', action: () => openReactionPicker(message, opener)})
     if (viewReactions) items.push({name: 'View Reactions', action: () => viewReactions.click()})
-    items.push({name: messageIsPinned(message) ? 'Unpin Message' : 'Pin Message', action: () => toggleMessagePin(message)})
+    items.push(pinMenuItem(message))
     items.push(bookmarkMenuItem(message))
     items.push(options.unreadAction ?? {name: 'Mark Unread', action: () => markUnread(message)})
     if (options.jump || timestamp || row?.classList.contains('jumpable') || archive.panel === 'saved') {

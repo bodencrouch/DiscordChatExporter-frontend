@@ -1,13 +1,14 @@
 <script lang="ts">
     import { getContext } from 'svelte'
     import { online } from '../../js/stores/settingsStore.svelte'
-    import { checkUrl, isSpoilerAttachment, type MessageLocation } from '../../js/helpers';
+    import { checkUrl, isSpoilerAttachment } from '../../js/helpers';
     import type { Asset } from '../../js/interfaces';
     import MediaSpoiler from '../message/MediaSpoiler.svelte';
     import { getImagegalleryState, imageMessageContext, type GalleryPagination } from './imagegalleryState.svelte';
+    import type { MediaMessageSource } from '../message/messageMenuItems'
     interface MyProps {
         assets?: Asset[] | null;
-        sources?: MessageLocation[];
+        sources?: MediaMessageSource[];
         pagination?: GalleryPagination;
         asset: Asset;
 		inline?: boolean;
@@ -17,7 +18,7 @@
 		onerror?: (event: Event) => void;
     }
     let { assets = null, sources, pagination, asset, inline = false, class: divclass = "", alt = "", clickable = true, onerror = undefined, ...otherProps}: MyProps = $props();
-    const messageLocation = getContext<(() => MessageLocation) | undefined>(imageMessageContext)
+    const messageLocation = getContext<(() => MediaMessageSource) | undefined>(imageMessageContext)
     const url = $derived(checkUrl(asset, $online))
     const filename = $derived(asset.filenameWithoutHash || alt || 'Archived image')
     let failedUrl = $state('')

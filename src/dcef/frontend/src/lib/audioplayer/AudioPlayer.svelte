@@ -1,13 +1,13 @@
 <script lang="ts">
     import { getContext, tick } from 'svelte'
     import type { VoicePlayback } from '../../js/attachment'
-    import type { MessageLocation } from '../../js/helpers'
     import Icon from '../icons/Icon.svelte'
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import { getAudioplayerState } from './audioplayerState.svelte'
     import { contextMenu, copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
     import { imageMessageContext } from '../imagegallery/imagegalleryState.svelte'
-    import { linkMenuItems, messageLinkMenuItems } from '../linkActions'
+    import { linkMenuItems } from '../linkActions'
+    import { mediaMessageMenuItems, type MediaMessageSource } from '../message/messageMenuItems'
     import { jumpToMessage } from '../message/messageRightClick'
     import { playbackRateItems, playbackRates } from '../playbackRates'
     import { mediaKey, seekMediaBy } from '../mediaKeyboard'
@@ -16,10 +16,10 @@
     let { src, voice, source, onJump }: {
         src: string;
         voice?: VoicePlayback;
-        source?: MessageLocation;
+        source?: MediaMessageSource;
         onJump?: () => void;
     } = $props()
-    const contextSource = getContext<(() => MessageLocation) | undefined>(imageMessageContext)
+    const contextSource = getContext<(() => MediaMessageSource) | undefined>(imageMessageContext)
     const location = $derived(source ?? contextSource?.())
     const settings = getAudioplayerState()
     let audio = $state<HTMLAudioElement>()
@@ -143,8 +143,7 @@
         else if (src) items.push(copyItem('Copy File Link', new URL(src, window.location.href).href))
         const target = location
         if (target) {
-            items.push({name: 'Jump to Message', action: () => onJump ? onJump() : jumpToMessage(target)},
-                ...messageLinkMenuItems(target, true))
+            items.push(...mediaMessageMenuItems(target, () => onJump ? onJump() : jumpToMessage(target)))
         }
         showMenu(event, items, control)
     }

@@ -32,11 +32,13 @@ export function pinOverridesFor(channels: string[]): PinsByChannel | undefined {
     return entries.length ? Object.fromEntries(entries) : undefined
 }
 
-export function messageIsPinned(message: Message) {
+export type PinnableMessage = Pick<Message, 'channelId' | '_id' | 'isPinned'>
+
+export function messageIsPinned(message: PinnableMessage) {
     return pinOverrides(message.channelId)?.[message._id] ?? Boolean(message.isPinned)
 }
 
-export function toggleMessagePin(message: Message) {
+export function toggleMessagePin(message: PinnableMessage) {
     if (!validId(message.channelId) || !validId(message._id)) return
     const pinned = !messageIsPinned(message)
     const next = {...pins}

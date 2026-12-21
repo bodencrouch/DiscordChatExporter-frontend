@@ -7,7 +7,8 @@
     import { humanFileSize, isSpoilerAttachment } from '../js/helpers'
     import { attachmentKind, isTextAttachment } from '../js/attachment'
     import { sharedAssetUrl, sharedItems, type SharedItem, type SharedKind, type SharedMessage } from './sharedItems'
-    import { contextLink, linkMenuItems, messageLinkMenuItems } from './linkActions'
+    import { contextLink, linkMenuItems } from './linkActions'
+    import { mediaMessageMenuItems } from './message/messageMenuItems'
     import { videoMenuItems } from './videoActions'
     import { audioMenuItems } from './audioplayer/audioActions'
     import { textPreviewMenuItem } from './textAttachmentActions'
@@ -100,7 +101,7 @@
                     if (seen.has(message._id)) return false
                     seen.add(message._id)
                     return true
-                })
+                }).map((message: SharedMessage) => message.channelName ? message : {...message, channelName: channel.name})
                 messages = cursor ? [...messages, ...added] : added
                 older = page.older && (!cursor || page.older < cursor) ? page.older : null
                 if (mode === 'page') break
@@ -170,8 +171,7 @@
                 if (image.isConnected && dialog?.open) imageStatus = status
             }))
         }
-        items.push({name: 'Jump to Message', action: () => jump(message)})
-        items.push(...messageLinkMenuItems(message, true))
+        items.push(...mediaMessageMenuItems(message, () => jump(message)))
         showMenu(event, items, target?.closest<HTMLElement>('a[href], [data-archive-text-preview], video[data-context], button, input') ?? anchor ?? trigger)
     }
 

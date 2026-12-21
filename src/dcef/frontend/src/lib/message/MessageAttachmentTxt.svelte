@@ -1,20 +1,21 @@
 <script lang="ts">
     import { getContext } from 'svelte'
     import { online } from "../../js/stores/settingsStore.svelte"
-    import { checkUrl, humanFileSize, type MessageLocation } from '../../js/helpers'
+    import { checkUrl, humanFileSize } from '../../js/helpers'
     import type { Asset } from '../../js/interfaces'
     import { contextMenu, showMenu, type MenuItem } from '../../js/stores/menuStore'
     import { imageMessageContext } from '../imagegallery/imagegalleryState.svelte'
-    import { linkMenuItems, messageLinkMenuItems } from '../linkActions'
+    import { linkMenuItems } from '../linkActions'
+    import { mediaMessageMenuItems, type MediaMessageSource } from './messageMenuItems'
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import AttachmentDownload from './AttachmentDownload.svelte'
     import { copyTextPreviewItem } from '../textAttachmentActions'
     import { jumpToMessage } from './messageRightClick'
 
     let { attachment, source, onJump }: {
-        attachment: Asset; source?: MessageLocation; onJump?: () => void;
+        attachment: Asset; source?: MediaMessageSource; onJump?: () => void;
     } = $props()
-    const contextSource = getContext<(() => MessageLocation) | undefined>(imageMessageContext)
+    const contextSource = getContext<(() => MediaMessageSource) | undefined>(imageMessageContext)
     const location = $derived(source ?? contextSource?.())
     const byteLimit = 64 * 1024
     const lineLimit = 100
@@ -105,8 +106,7 @@
         if (shown) items.push(copyTextPreviewItem(shown))
         const target = location
         if (target) {
-            items.push({name: 'Jump to Message', action: () => onJump ? onJump() : jumpToMessage(target)},
-                ...messageLinkMenuItems(target, true))
+            items.push(...mediaMessageMenuItems(target, () => onJump ? onJump() : jumpToMessage(target)))
         }
         showMenu(event, items, control)
     }

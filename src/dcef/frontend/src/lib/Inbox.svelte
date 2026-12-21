@@ -14,7 +14,8 @@
     import type { Guild, Message } from '../js/interfaces'
     import Menu from './components/menu/Menu.svelte'
     import { contextLink, linkMenuItems, messageLinkMenuItems } from './linkActions'
-    import { bookmarkMenuItem, onMessageRightClick } from './message/messageRightClick'
+    import { onMessageRightClick } from './message/messageRightClick'
+    import { bookmarkMenuItem } from './message/messageMenuItems'
     import MessageMarkdown from './message/MessageMarkdown.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
 

@@ -1,8 +1,8 @@
 import type { Asset } from "../../js/interfaces";
-import type { MessageLocation } from '../../js/helpers'
+import type { MediaMessageSource } from '../message/messageMenuItems'
 
 export const imageMessageContext = Symbol('image message location')
-export type GalleryEntry = {asset: Asset; message: MessageLocation}
+export type GalleryEntry = {asset: Asset; message: MediaMessageSource}
 export type GalleryPagination = {
     hasOlder: () => boolean;
     loadOlder: (signal: AbortSignal) => Promise<GalleryEntry[]>;
@@ -10,7 +10,7 @@ export type GalleryPagination = {
 
 let isGalleryShown = $state(false);
 let assets: Asset[] = $state([]);
-let sources = $state<MessageLocation | MessageLocation[]>();
+let sources = $state<MediaMessageSource | MediaMessageSource[]>();
 let shownAssetIndex = $state(0);
 let shownAsset = $derived(assets[shownAssetIndex] ?? null);
 let revealedIndexes: number[] = $state([]);
@@ -18,7 +18,7 @@ let opener: HTMLElement | null = null;
 let pagination = $state<GalleryPagination>();
 
 function showMultipleAssets(newAssets: Asset[], assetToShow: Asset, trigger?: HTMLElement,
-    locations?: MessageLocation | MessageLocation[], pages?: GalleryPagination) {
+    locations?: MediaMessageSource | MediaMessageSource[], pages?: GalleryPagination) {
     if (!assetToShow) return;
     const index = newAssets.indexOf(assetToShow);
     const match = index >= 0 ? index : newAssets.findIndex(asset => asset._id === assetToShow._id);
@@ -34,7 +34,7 @@ function showMultipleAssets(newAssets: Asset[], assetToShow: Asset, trigger?: HT
     isGalleryShown = true;
 }
 
-function showSingleAsset(asset: Asset, trigger?: HTMLElement, location?: MessageLocation) {
+function showSingleAsset(asset: Asset, trigger?: HTMLElement, location?: MediaMessageSource) {
     if (asset) showMultipleAssets([asset], asset, trigger, location);
 }
 

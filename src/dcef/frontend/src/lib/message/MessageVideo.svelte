@@ -1,10 +1,11 @@
 <script lang="ts">
     import { getContext, tick } from 'svelte'
     import { online } from "../../js/stores/settingsStore.svelte"
-    import { checkUrl, type MessageLocation } from "../../js/helpers";
+    import { checkUrl } from "../../js/helpers";
     import { contextMenu, showMenu } from '../../js/stores/menuStore'
     import { imageMessageContext } from '../imagegallery/imagegalleryState.svelte'
-    import { linkMenuItems, messageLinkMenuItems } from '../linkActions'
+    import { linkMenuItems } from '../linkActions'
+    import { mediaMessageMenuItems, type MediaMessageSource } from './messageMenuItems'
     import { videoKeyboard, videoMenuItems } from '../videoActions'
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import { jumpToMessage } from './messageRightClick'
@@ -14,11 +15,11 @@
     let { attachment, autoplay = false, source, onJump }: {
         attachment: Asset;
         autoplay?: boolean;
-        source?: MessageLocation;
+        source?: MediaMessageSource;
         onJump?: () => void;
     } = $props();
     const url = $derived(checkUrl(attachment, $online))
-    const contextSource = getContext<(() => MessageLocation) | undefined>(imageMessageContext)
+    const contextSource = getContext<(() => MediaMessageSource) | undefined>(imageMessageContext)
     const location = $derived(source ?? contextSource?.())
     let options = $state<HTMLButtonElement>()
     let video = $state<HTMLVideoElement>()
@@ -50,8 +51,7 @@
         if (file) items.push(...linkMenuItems(file))
         const target = location
         if (target) {
-            items.push({name: 'Jump to Message', action: () => onJump ? onJump() : jumpToMessage(target)},
-                ...messageLinkMenuItems(target, true))
+            items.push(...mediaMessageMenuItems(target, () => onJump ? onJump() : jumpToMessage(target)))
         }
         showMenu(event, items, control)
     }

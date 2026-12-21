@@ -1,4 +1,5 @@
 import type { Channel, Message, Role } from '../interfaces'
+import type { MessageLocation } from '../helpers'
 
 export type Bookmark = {
     id: string
@@ -102,7 +103,7 @@ export function removeBookmark(id: string) {
     saveBookmarks(readBookmarks().filter(item => item.id !== id), 'Bookmark removed')
 }
 
-export type BookmarkMessage = Pick<Message, '_id' | 'channelId' | 'guildId' | 'channelName' | 'timestamp'> & {
+export type BookmarkMessage = MessageLocation & Pick<Message, 'channelName' | 'timestamp'> & {
     author?: { name?: string; nickname?: string } | null
 }
 
@@ -160,7 +161,7 @@ function saveUnread(next: Record<string, UnreadMarker>, notice: string) {
     }
 }
 
-export function markUnread(message: Pick<Message, 'guildId' | 'channelId' | '_id'> & { channelName?: string }) {
+export function markUnread(message: MessageLocation & { channelName?: string }) {
     if (!isSnowflake(message.channelId) || !isSnowflake(message._id)) return
     const guild = isSnowflake(message.guildId) ? message.guildId : null
     saveUnread({ ...readUnread(), [message.channelId]: { message: message._id, guild, name: message.channelName || undefined } }, 'Marked unread from this message')
