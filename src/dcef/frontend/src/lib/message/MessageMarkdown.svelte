@@ -188,6 +188,7 @@
         emotes,
         roles,
         interactiveRoles: !plainPreview && !!roleGuildId && /^\d{17,24}$/.test(roleGuildId) && !/^0+$/.test(roleGuildId),
+        interactiveTimestamps: !plainPreview && !!messageLocation,
         channels,
         onlyOffline: !$online,
         hideSpoilers: $hideSpoilers,
@@ -332,6 +333,8 @@
         border-radius: 3px;
         padding: 0 2px;
     }
+    :global(.message-time[data-context]) { cursor: context-menu; }
+    :global(.message-time[data-context]:focus-visible) { outline: 2px solid var(--focus-ring); }
     :global(.message-quote) {
         border-left: 4px solid #4f545c;
         margin: 4px 0;

@@ -13,17 +13,19 @@
 
     $: shortTime = compact || gutter;
     $: formatted = formatMessageTime(timestamp, $dateFormat, $timeFormat, $locale, $messageCalendarDate);
+    $: seconds = Math.floor(Date.parse(timestamp) / 1000);
+    $: source = Number.isFinite(seconds) ? `<t:${seconds}:F>` : undefined;
 
 </script>
 
-<a class="timestamp" class:compact class:gutter href={archiveLink(guildId, channelOrThreadId, messageId)}
+<a class="timestamp" class:compact class:gutter data-context href={archiveLink(guildId, channelOrThreadId, messageId)}
     aria-label={gutter ? formatted.absolute : undefined}
     title={formatted.absolute} on:click={(event) => {
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     event.preventDefault();
     void jumpToMessage({guildId, channelId: channelOrThreadId, _id: messageId});
 }}>
-    <time datetime={timestamp}>{shortTime ? formatted.clock : formatted.label}</time>
+    <time datetime={timestamp} data-discord-timestamp={source}>{shortTime ? formatted.clock : formatted.label}</time>
 </a>
 
 <style>

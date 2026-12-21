@@ -169,7 +169,7 @@ const timestamp: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
     parse(capture) {
         return { seconds: Number(capture[1]), style: capture[2] ?? 'f', raw: capture[0] }
     },
-    html(node) {
+    html(node, _output, state) {
         const seconds: number = node.seconds
         const style: DiscordTimestampStyle = node.style
         const date = new Date(seconds * 1000)
@@ -178,7 +178,8 @@ const timestamp: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
         const title = SimpleMarkdown.sanitizeText(formatTimestampTitle(seconds))
         const label = SimpleMarkdown.sanitizeText(formatDiscordTimestamp(seconds, style))
         const relative = style === 'R' ? ` data-relative-seconds="${seconds}"` : ''
-        return `<time class="message-time" data-time-style="${style}" datetime="${date.toISOString()}" title="${title}"${relative}>${label}</time>`
+        const interactive = state.interactiveTimestamps && !state.inLink ? ' tabindex="0" data-context' : ''
+        return `<time class="message-time" data-time-style="${style}" data-discord-timestamp="${SimpleMarkdown.sanitizeText(node.raw)}" datetime="${date.toISOString()}" title="${title}"${relative}${interactive}>${label}</time>`
     },
 }
 

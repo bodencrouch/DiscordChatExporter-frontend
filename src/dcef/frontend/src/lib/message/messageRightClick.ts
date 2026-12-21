@@ -103,6 +103,13 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     }
     const anchor = contextLink(target)
     const timestamp = anchor?.matches('a.timestamp')
+    const time = target?.closest<HTMLTimeElement>('time[data-discord-timestamp]') ??
+        (timestamp ? anchor?.querySelector<HTMLTimeElement>('time[data-discord-timestamp]') : null)
+    if (time?.dataset.discordTimestamp) {
+        const formatted = time.title || anchor?.title
+        if (formatted) items.push(copyItem('Copy Formatted Timestamp', formatted))
+        items.push(copyItem('Copy Discord Timestamp', time.dataset.discordTimestamp))
+    }
     if (anchor && !timestamp) items.push(...linkMenuItems(anchor))
     items.push(...videoMenuItems(target))
     const textPreview = textPreviewMenuItem(target)
@@ -145,6 +152,6 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
         if (source) items.push(copyLinkMenuItem('Copy Referenced Discord Link', source))
     }
     items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
-    const trigger = target?.closest<HTMLElement>('a[href], [data-archive-image-control], [data-copy-code], [data-archive-text-preview], video[data-context], button, input')
+    const trigger = target?.closest<HTMLElement>('a[href], time[data-context], [data-archive-image-control], [data-copy-code], [data-archive-text-preview], video[data-context], button, input')
     showMenu(e, items, trigger ?? anchor ?? undefined)
 }
