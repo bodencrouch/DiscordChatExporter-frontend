@@ -304,6 +304,7 @@
     }
     .jump-latest:hover { color: var(--text); background: var(--hover); }
     .scroll-container {
+        container: messages / inline-size;
         overflow-anchor: none;
         padding-bottom: 20px;
         flex: 1;

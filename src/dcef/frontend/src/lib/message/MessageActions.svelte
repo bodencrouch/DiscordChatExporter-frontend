@@ -60,6 +60,11 @@
     .jump-actions button { background: var(--surface-overlay); }
     .jump-actions button:hover, .jump-actions .more[aria-expanded=true] { background: var(--surface-selected); }
     .jump-btn { width: auto; padding-inline: 9px; font-size: 13px; font-weight: 600; }
+    @container messages (max-width: 420px) {
+        .actions { top: 0; right: 5px; }
+        .actions button:not(.more) { display: none; }
+        :global(.message[data-id]):has(> .actions) { padding-right: 40px; }
+    }
     @media (hover:none) {
         .actions { opacity: 1; pointer-events: auto; top: 0; right: 5px; }
         .actions { background: transparent; box-shadow: none; border: none; }
