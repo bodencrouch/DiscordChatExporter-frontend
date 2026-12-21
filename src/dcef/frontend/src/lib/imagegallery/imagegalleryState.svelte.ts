@@ -16,9 +16,10 @@ let shownAsset = $derived(assets[shownAssetIndex] ?? null);
 let revealedIndexes: number[] = $state([]);
 let opener: HTMLElement | null = null;
 let pagination = $state<GalleryPagination>();
+let videoStart = $state(0)
 
 function showMultipleAssets(newAssets: Asset[], assetToShow: Asset, trigger?: HTMLElement,
-    locations?: MediaMessageSource | MediaMessageSource[], pages?: GalleryPagination) {
+    locations?: MediaMessageSource | MediaMessageSource[], pages?: GalleryPagination, startAt = 0) {
     if (!assetToShow) return;
     const index = newAssets.indexOf(assetToShow);
     const match = index >= 0 ? index : newAssets.findIndex(asset => asset._id === assetToShow._id);
@@ -26,6 +27,7 @@ function showMultipleAssets(newAssets: Asset[], assetToShow: Asset, trigger?: HT
     assets = match >= 0 ? newAssets : [assetToShow];
     sources = match < 0 && Array.isArray(locations) ? undefined : locations;
     pagination = Array.isArray(sources) ? pages : undefined;
+    videoStart = startAt
     shownAssetIndex = Math.max(0, match);
     revealedIndexes = trigger ? [shownAssetIndex] : [];
     if (!isGalleryShown) {
@@ -39,7 +41,10 @@ function showSingleAsset(asset: Asset, trigger?: HTMLElement, location?: MediaMe
 }
 
 function selectAsset(index: number) {
-    if (Number.isInteger(index) && index >= 0 && index < assets.length) shownAssetIndex = index;
+    if (Number.isInteger(index) && index >= 0 && index < assets.length) {
+        videoStart = 0
+        shownAssetIndex = index;
+    }
 }
 
 function assetSource(index: number) {
@@ -77,6 +82,7 @@ export function getImagegalleryState() {
         get assets() { return assets; },
         get assetsCount() { return assets.length; },
         get pagination() { return pagination; },
+        get videoStart() { return videoStart },
         get isRevealed() { return revealedIndexes.includes(shownAssetIndex); },
         isAssetRevealed(index: number) { return revealedIndexes.includes(index); },
         revealAsset() {

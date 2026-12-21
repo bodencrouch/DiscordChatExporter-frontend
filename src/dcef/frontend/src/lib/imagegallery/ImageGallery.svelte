@@ -2,8 +2,8 @@
     import { tick } from 'svelte'
     import { checkUrl, copyTextToClipboard, isSpoilerAttachment } from '../../js/helpers';
     import { online, hideSpoilers, reducedMotion } from '../../js/stores/settingsStore.svelte';
-    import { isAnimatedImage } from '../../js/attachment'
-    import { archive } from '../../js/stores/archive.svelte'
+    import { attachmentKind, isAnimatedImage } from '../../js/attachment'
+    import { archive, openSharedItems } from '../../js/stores/archive.svelte'
     import { openArchiveDestination } from '../../js/stores/archiveNavigation'
     import { contextMenu, showMenu } from '../../js/stores/menuStore';
     import Menu from '../components/menu/Menu.svelte';
@@ -13,6 +13,8 @@
     import { canCopyImage, copyImage, imageMenuItems } from './imageActions';
     import { getImagegalleryState } from './imagegalleryState.svelte';
     import ArchiveIcon from '../ArchiveIcon.svelte'
+    import MessageVideo from '../message/MessageVideo.svelte'
+    import { videoMenuItems } from '../videoActions'
 
     const gallery = getImagegalleryState();
 
@@ -30,13 +32,17 @@
     let fullSize = $state(false);
     let asset = $derived(gallery.shownAsset);
     let source = $derived(gallery.source);
-    let filename = $derived(asset?.filenameWithoutHash || 'Archived image');
+    const video = $derived(!!asset && attachmentKind(asset) === 'video')
+    const mixed = $derived(gallery.assets.some(item => attachmentKind(item) === 'video'))
+    const mediaLabel = $derived(mixed ? 'media' : 'image')
+    const itemLabel = $derived(video ? 'video' : 'image')
+    let filename = $derived(asset?.filenameWithoutHash || 'Archived ' + itemLabel);
     let url = $derived(checkUrl(asset, $online));
     let canDownload = $derived(!!url && new URL(url, window.location.href).origin === window.location.origin);
     let concealed = $derived($hideSpoilers && isSpoilerAttachment(asset) && !gallery.isRevealed);
     let failedUrl = $state('');
     let retryingUrl = $state('');
-    let canZoom = $derived(!concealed && !!url && loadedUrl === url && failedUrl !== url &&
+    let canZoom = $derived(!video && !concealed && !!url && loadedUrl === url && failedUrl !== url &&
         !!previewWidth && !!previewHeight &&
         (fullSize || previewWidth > viewportWidth || previewHeight > viewportHeight));
     let zoomed = $derived(canZoom && fullSize);
@@ -134,7 +140,7 @@
             if (entries.length) {
                 gallery.appendEntries(entries);
                 if (gallery.shownAssetIndex === index) select(count, focusThumbnail && document.activeElement === trigger);
-            } else if (!hasOlder) olderStatus = 'No older images';
+            } else if (!hasOlder) olderStatus = mixed ? 'No older media' : 'No older images';
         } catch {
             if (!request.signal.aborted) olderFailed = true;
         } finally {
@@ -158,6 +164,7 @@
         }
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
         if (gallery.assetsCount < 2 && !hasOlder) return;
+        if (event.target instanceof HTMLVideoElement) return
         if (zoomed && event.target instanceof Element && event.target.closest('.imgbox')) return;
         event.preventDefault();
         event.stopPropagation();
@@ -176,7 +183,7 @@
             return;
         }
         if (zoomed || event.pointerType !== 'touch' || !(target instanceof Element) ||
-            !target.closest('.imgbox') || target.closest('button, a')) return;
+            !target.closest('.imgbox') || target.closest('button, a, video')) return;
         swipe = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
     }
 
@@ -271,9 +278,11 @@
         const thumbnail = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[data-thumbnail-index]') : null;
         if (thumbnail && thumbnails?.contains(thumbnail)) {
             const index = Number(thumbnail.dataset.thumbnailIndex);
+            const item = gallery.assets[index]
+            if (!item) return
             const location = gallery.assetSource(index);
             showMenu(event, [
-                {name: 'Show Image', action: () => select(index, true)},
+                {name: attachmentKind(item) === 'video' ? 'Show Video' : 'Show Image', action: () => select(index, true)},
                 ...(location ? mediaMessageMenuItems(location) : []),
             ], thumbnail);
             return;
@@ -281,6 +290,12 @@
         if (concealed && event.target instanceof Element) {
             const reveal = event.target.closest<HTMLButtonElement>(concealedSpoilerButton)
             if (reveal) showMenu(event, [{name: 'Reveal Spoiler', action: () => reveal.click()}], reveal)
+            return
+        }
+        if (video && event.target instanceof HTMLVideoElement) {
+            const items = videoMenuItems(event.target)
+            if (source) items.push(...mediaMessageMenuItems(source, jumpToSource))
+            showMenu(event, items, event.target)
             return
         }
         if (!(event.target instanceof HTMLImageElement) || event.target !== image || concealed) return;
@@ -303,9 +318,16 @@
     function showSourceActions(event: MouseEvent) {
         if (source) showMenu(event, mediaMessageMenuItems(source, jumpToSource))
     }
+
+    function browseSourceMedia() {
+        if (!source) return
+        const channel = {guildId: source.guildId, _id: source.channelId, name: source.channelName || 'Conversation'}
+        dialog?.close()
+        openSharedItems(channel)
+    }
 </script>
 
-<dialog class="gallery-wrapper" aria-label="Image gallery" data-context-host bind:this={dialog} onclose={onClose}
+<dialog class="gallery-wrapper" aria-label={mixed ? 'Media gallery' : 'Image gallery'} data-context-host bind:this={dialog} onclose={onClose}
     oncontextmenu={showImageActions} onkeydown={handleKeys}
     onpointerdown={pointerDown} onpointermove={pointerMove} onpointerup={pointerUp}
     onpointercancel={event => { stopPan(event); swipe = null; }}
@@ -316,30 +338,33 @@
         <section class="gallery-panel" class:has-thumbnails={gallery.assetsCount > 1}>
             <header>
                 <div class="asset-info" aria-live="polite">
-                    <strong>{concealed ? 'Spoiler image' : filename}</strong>
+                    <strong>{concealed ? 'Spoiler ' + itemLabel : filename}</strong>
                     {#if gallery.assetsCount > 1}
-                        <span>Image {gallery.shownAssetIndex + 1} of {gallery.assetsCount}</span>
+                        <span>{mixed ? 'Item' : 'Image'} {gallery.shownAssetIndex + 1} of {gallery.assetsCount}</span>
                     {/if}
                 </div>
-                <button type="button" class="navigation closebtn" aria-label="Close image gallery"
+                <button type="button" class="navigation closebtn" aria-label={'Close ' + mediaLabel + ' gallery'}
                     data-context data-touch-context data-touch-suppress-click
                     bind:this={closeButton} onclick={() => dialog?.close()}>×</button>
             </header>
 
             <div class="stage">
                 {#if gallery.assetsCount > 1}
-                    <button type="button" class="navigation previous" aria-label="Previous image"
+                    <button type="button" class="navigation previous" aria-label={'Previous ' + (mixed ? 'item' : 'image')}
                         aria-disabled={hasOlder && gallery.shownAssetIndex === 0} onclick={() => navigate(-1)}>‹</button>
                 {/if}
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex (The full-size image needs a keyboard-scrollable region.) -->
                 <div class="imgbox" class:zoomed class:zoomable={canZoom} class:dragging data-context role={zoomed ? 'region' : undefined}
                     aria-label={zoomed ? 'Full size image' : undefined} tabindex={zoomed ? 0 : undefined}
-                    bind:this={imageViewport} bind:clientWidth={viewportWidth} bind:clientHeight={viewportHeight}>
+                    bind:this={imageViewport} bind:clientWidth={viewportWidth} bind:clientHeight={viewportHeight}
+                    style:--gallery-video-height={viewportHeight > 44 ? (viewportHeight - 44) + 'px' : undefined}>
                     {#key gallery.shownAssetIndex}
                         <MediaSpoiler spoiler={isSpoilerAttachment(asset)} initiallyRevealed={gallery.isRevealed}
-                            onReveal={gallery.revealAsset} label="Reveal spoiler image"
+                            onReveal={gallery.revealAsset} label={'Reveal spoiler ' + itemLabel}
                             aspectRatio={asset.width && asset.height ? asset.width / asset.height : 1}>
-                            {#if url && failedUrl !== url}
+                            {#if video}
+                                <MessageVideo attachment={asset} inGallery startAt={gallery.videoStart} {source} onJump={jumpToSource} />
+                            {:else if url && failedUrl !== url}
                                 <img src={url} alt={filename} width={asset.width || undefined} height={asset.height || undefined}
                                     style:width={zoomed ? `${previewWidth}px` : undefined}
                                     style:height={zoomed ? `${previewHeight}px` : undefined}
@@ -357,23 +382,25 @@
                     {/key}
                 </div>
                 {#if gallery.assetsCount > 1 || hasOlder || loadingOlder}
-                    <button type="button" class="navigation next" aria-label="Next image"
+                    <button type="button" class="navigation next" aria-label={'Next ' + (mixed ? 'item' : 'image')}
                         aria-disabled={loadingOlder && gallery.shownAssetIndex === gallery.assetsCount - 1}
                         onclick={() => navigate(1)}>›</button>
                 {/if}
             </div>
 
             {#if gallery.assetsCount > 1}
-                <div class="thumbnails" role="group" aria-label="Image thumbnails" bind:this={thumbnails}>
+                <div class="thumbnails" role="group" aria-label={mixed ? 'Media thumbnails' : 'Image thumbnails'} bind:this={thumbnails}>
                     {#each gallery.assets as item, index}
+                        {@const kind = attachmentKind(item) === 'video' ? 'Video' : 'Image'}
                         {@const hidden = $hideSpoilers && isSpoilerAttachment(item) && !gallery.isAssetRevealed(index)}
-                        {@const preview = hidden || ($reducedMotion && isAnimatedImage(item)) ? '' : checkUrl(item)}
-                        {@const label = hidden ? 'Spoiler image' : item.filenameWithoutHash || 'Archived image'}
+                        {@const preview = kind === 'Video' || hidden || ($reducedMotion && isAnimatedImage(item)) ? '' : checkUrl(item)}
+                        {@const label = hidden ? 'Spoiler ' + kind.toLowerCase() : item.filenameWithoutHash || 'Archived media'}
                         {@const selected = index === gallery.shownAssetIndex}
                         <button type="button" class="thumbnail" data-context data-thumbnail-index={index}
-                            aria-label={`Image ${index + 1}: ${label}`} aria-current={selected ? 'true' : undefined}
+                            aria-label={`${kind} ${index + 1}: ${label}`} aria-current={selected ? 'true' : undefined}
                             tabindex={selected ? 0 : -1} onclick={() => select(index)}>
                             {#if hidden}<span aria-hidden="true">Spoiler</span>
+                            {:else if kind === 'Video'}<ArchiveIcon name="play" size={17} />
                             {:else}<ArchiveIcon name="media" size={18} />{/if}
                             {#if preview}
                                 {#key preview}
@@ -398,7 +425,7 @@
                             <a href={url} download={filename}>Download</a>
                         {/if}
                     {/if}
-                    <button type="button" onclick={copyLink}>Copy image link</button>
+                    <button type="button" onclick={copyLink}>Copy {itemLabel} link</button>
                     {#if failedUrl !== url && loadedUrl === url && canCopyImage(image)}
                         <button type="button" onclick={copyPixels}>Copy image</button>
                     {/if}
@@ -406,13 +433,16 @@
                 {#if source}
                     <button type="button" onclick={jumpToSource}>Jump to message</button>
                     <button type="button" data-context aria-haspopup="menu" onclick={showSourceActions} oncontextmenu={showSourceActions}>Message links</button>
+                    {#if archive.panel !== 'shared'}
+                        <button type="button" onclick={browseSourceMedia}>Shared Media</button>
+                    {/if}
                 {/if}
                 {#if hasOlder || loadingOlder || olderFailed}
                     <button type="button" aria-disabled={loadingOlder} onclick={() => loadOlder()}>
-                        {olderFailed ? 'Retry loading older images' : 'Load older images'}
+                        {olderFailed ? `Retry loading older ${mixed ? 'media' : 'images'}` : `Load older ${mixed ? 'media' : 'images'}`}
                     </button>
                 {/if}
-                <span class="status" role="status">{loadingOlder ? 'Loading older images…' : olderFailed ? 'Could not load older images' : olderStatus}</span>
+                <span class="status" role="status">{loadingOlder ? `Loading older ${mixed ? 'media' : 'images'}…` : olderFailed ? `Could not load older ${mixed ? 'media' : 'images'}` : olderStatus}</span>
                 <span class="status" role="status">{copyStatus}</span>
                 {#if !concealed && url && retryingUrl === url}
                     <span class="status" role="status">Retrying image preview…</span>

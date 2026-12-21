@@ -46,8 +46,8 @@
     let items = $derived(messages.flatMap(message => sharedItems(message, kind, $hideSpoilers))
         .filter(item => matches(item, term, $hideSpoilers)))
     let galleryItems = $derived(galleryEntries(items))
-    let images = $derived(galleryItems.map(item => item.asset))
-    let imageSources = $derived(galleryItems.map(item => item.message))
+    let galleryAssets = $derived(galleryItems.map(item => item.asset))
+    let gallerySources = $derived(galleryItems.map(item => item.message))
 
     function close() { archive.panel = '' }
 
@@ -69,10 +69,11 @@
 
     function galleryEntries(items: SharedItem[]): GalleryEntry[] {
         return items.flatMap(item =>
-            item.kind === 'image' && sharedAssetUrl(item.asset) ? [{asset: item.asset, message: item.message}] : [])
+            (item.kind === 'image' || item.kind === 'video') && sharedAssetUrl(item.asset)
+                ? [{asset: item.asset, message: item.message}] : [])
     }
 
-    async function load(cursor?: string, mode: 'page' | 'search' | 'images' = 'page', signal?: AbortSignal) {
+    async function load(cursor?: string, mode: 'page' | 'search' | 'gallery' = 'page', signal?: AbortSignal) {
         if (signal?.aborted) return
         request?.abort()
         const controller = new AbortController()
@@ -109,7 +110,7 @@
                 const visible = added.flatMap((message: SharedMessage) => sharedItems(message, selectedKind, hide))
                     .filter((item: SharedItem) => matches(item, query, hide))
                 loaded.push(...visible)
-                if (mode === 'images' ? galleryEntries(visible).length : visible.length) break
+                if (mode === 'gallery' ? galleryEntries(visible).length : visible.length) break
                 cursor = older ?? undefined
             } while (cursor)
             return loaded
@@ -124,12 +125,12 @@
         }
     }
 
-    const imagePagination: GalleryPagination = {
+    const galleryPagination: GalleryPagination = {
         hasOlder: () => older !== null,
         async loadOlder(signal) {
             if (!older) return []
-            const items = await load(older, 'images', signal)
-            if (!items && !signal.aborted) throw new Error('Could not load older images')
+            const items = await load(older, 'gallery', signal)
+            if (!items && !signal.aborted) throw new Error('Could not load older media')
             return galleryEntries(items ?? [])
         }
     }
@@ -221,14 +222,15 @@
                         {:else}
                             {@const url = sharedAssetUrl(item.asset)}
                             {#if url && item.kind === 'image'}
-                                <Image asset={item.asset} assets={images} sources={imageSources}
-                                    pagination={imagePagination} alt={item.label} class="preview" />
+                                <Image asset={item.asset} assets={galleryAssets} sources={gallerySources}
+                                    pagination={galleryPagination} alt={item.label} class="preview" />
                             {:else}
                                 <MediaSpoiler spoiler={isSpoilerAttachment(item.asset)} label="Reveal spoiler attachment">
                                     {#if !url}
                                         <p class="unavailable">File unavailable in this archive</p>
                                     {:else if item.kind === 'video'}
-                                        <MessageVideo attachment={item.asset} source={item.message} onJump={() => jump(item.message)} />
+                                        <MessageVideo attachment={item.asset} source={item.message} onJump={() => jump(item.message)}
+                                            {galleryAssets} {gallerySources} {galleryPagination} />
                                     {:else if isTextAttachment(item.asset)}
                                         <MessageAttachmentTxt attachment={item.asset} source={item.message} onJump={() => jump(item.message)} />
                                     {:else}
