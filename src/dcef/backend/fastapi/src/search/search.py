@@ -11,7 +11,8 @@ from ..common.cursor_pagination import cursor_pagination
 from ..common.enrich_messages import enrich_messages_with_referenced
 from ..common.helpers import pad_id, print_json
 from ..common.media_query import asset_conditions, asset_extension_filter, extension_pattern, media_kind_conditions
-from ..common.component_query import FILE, component_conditions, component_file_conditions, component_link_conditions
+from ..common.component_query import FILE, component_conditions, component_file_conditions
+from ..common.link_query import link_conditions
 from ..common.pin_query import pin_condition
 from ..common.Database import Database
 from .relevance import relevance_page
@@ -515,11 +516,7 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 			query["$and"].append({"$or": media_kind_conditions(media_kinds)})
 
 		if containing_links:
-			pattern = {"$regex": r"\b(?:https?://|www\.)[^\s<>]+", "$options": "i"}
-			query["$and"].append({"$or": [
-				*[{path: pattern} for path in ("content.content", "forwardedMessage.content", "embeds.url", "forwardedMessage.embeds.url")],
-				*component_link_conditions(pattern),
-			]})
+			query["$and"].append({"$or": link_conditions()})
 
 		if search["containing_polls"]:
 			# Older exports store the result summary in a single embed.
