@@ -169,16 +169,13 @@
         const start = index < 0 && direction < 0 ? ids.length : index
         for (let offset = 1; offset <= ids.length; offset++) {
             const id = ids[(start + offset * direction + ids.length) % ids.length]
+            if (id === current && (unreadOnly || !guildState.threadId)) continue
             if (unreadOnly) {
-                if (id === current || !unreadIndicator(guild, id)) continue
-                await openArchiveDestination({guild, channel: id})
-                return
+                if (!unreadIndicator(guild, id)) continue
+            } else if (!showInSidebar(guild, id, id === current)) {
+                continue
             }
-            if (!showInSidebar(guild, id, id === current)) continue
-            await guildState.changeThreadId(null, null)
-            await guildState.changeChannelId(id, null)
-            layoutState.hideSidePanel()
-            await guildState.pushState()
+            await openArchiveDestination({guild, channel: id}, !unreadOnly)
             return
         }
     }
