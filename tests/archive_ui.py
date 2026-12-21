@@ -58,7 +58,7 @@ def api(route):
         return route.fulfill(json=[dict(_id=DM, type='DirectTextChat', name='Avery', guildId=HOME, msg_count=8)])
     messages = [
         dict(_id=str(1300000000000000000 + i * 2000000000000).zfill(24), type='Default',
-             guildId=guild, channelId=channel, channelName='general', timestamp=datetime.fromtimestamp(1730014553 + i * 477, timezone.utc).isoformat(),
+             guildId=guild, channelId=channel, channelName='general', isPinned=i == 4, timestamp=datetime.fromtimestamp(1730014553 + i * 477, timezone.utc).isoformat(),
              author=dict(_id=authors[i % 4]['id'], nickname=names[i % 4], name=names[i % 4],
                          avatar=dict(path=BASE + '/api/portrait/' + str(i % 4)), color=colors[i % 4]),
              content=[dict(content=body)], attachments=[], embeds=[], reactions=[], stickers=[])
@@ -185,7 +185,7 @@ def controls(page, width):
     page.keyboard.press('ArrowDown')
     expect(page.locator('.item.highlighted')).to_have_count(1)
     page.keyboard.press('Enter')
-    expect(search).to_have_value('from:')
+    expect(search).to_have_value(f'in_id:{int(CHANNEL)} from:')
     page.keyboard.press('Escape')
     page.keyboard.press('Control+p')
     pin = page.locator('.pin-messages .message[data-id]').last
@@ -256,11 +256,12 @@ with sync_playwright() as playwright:
         expect(page.get_by_role('menuitem', name='Copy User ID')).to_be_visible()
         page.keyboard.press('Escape')
         page.locator('aside .author').first.click()
+        page.get_by_role('dialog', name='Archived profile').get_by_role('button', name='Search Messages').click()
         expect(page).to_have_url(re.compile('from_id%3A' + str(int(USER))))
         page.go_back()
         page.get_by_label('Jump to date').fill('2024-10-27')
         page.get_by_role('button', name='Go', exact=True).click()
-        expect(page).to_have_url(re.compile(r'channelmessage=\d{24}'))
+        expect(page).to_have_url(re.compile(r'channelmessage=date%3A\d{24}'))
         page.get_by_role('button', name='Oldest').click()
         expect(page).to_have_url(re.compile('channelmessage=first'))
         page.get_by_role('button', name='Latest ↓').click()
