@@ -10,6 +10,7 @@
     import ChannelIcon from './menuchannels/ChannelIcon.svelte'
     import Menu from './components/menu/Menu.svelte'
     import { linkMenuItems, showMessageLinkMenu } from './linkActions'
+    import { textSelectionMenuItem } from './selectionActions'
     import MessageMarkdown from './message/MessageMarkdown.svelte'
     import { searchArchive } from './message/messageRightClick'
 
@@ -50,7 +51,12 @@
     function linkContext(event: MouseEvent) {
         if (event.defaultPrevented || !(event.target instanceof Element)) return
         const anchor = event.target.closest<HTMLAnchorElement>('a[href]')
-        if (anchor && !showMessageLinkMenu(event, anchor)) showMenu(event, linkMenuItems(anchor), anchor)
+        if (!anchor) return
+        const selectedText = textSelectionMenuItem(event, anchor.closest('.topic'))
+        const selectionItems = selectedText ? [selectedText] : []
+        if (!showMessageLinkMenu(event, anchor, selectionItems)) {
+            showMenu(event, [...selectionItems, ...linkMenuItems(anchor)], anchor)
+        }
     }
 
 </script>
