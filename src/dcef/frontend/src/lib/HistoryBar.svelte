@@ -1,6 +1,7 @@
 <script lang="ts">
     import { changeMessageId } from '../js/stores/guildState.svelte'
     import { archiveDayCursor, archiveDayFromCursor } from '../js/time'
+    import { jumpToHistoryEdge } from './historyNavigation'
     let { channelId, cursor }: {channelId: string; cursor: string | null} = $props()
     let date = $state('')
 
@@ -14,12 +15,12 @@
 </script>
 
 <nav aria-label="Message history">
-    <button type="button" onclick={() => changeMessageId(channelId, 'first')}>Oldest</button>
+    <button type="button" onclick={() => jumpToHistoryEdge(channelId, 'first')}>Oldest</button>
     <form onsubmit={jumpToDay} data-history-date>
         <input aria-label="Jump to date" title="Jump to date in local time" type="date" min="2015-01-01" max="2154-05-15" required bind:value={date} />
         <button type="submit" disabled={!date}>Go</button>
     </form>
-    <button type="button" class="latest" onclick={() => changeMessageId(channelId, 'last')}>Latest ↓</button>
+    <button type="button" class="latest" onclick={() => jumpToHistoryEdge(channelId, 'last')}>Latest ↓</button>
 </nav>
 
 <style>

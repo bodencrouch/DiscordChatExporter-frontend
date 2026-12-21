@@ -19,6 +19,7 @@
         ['First or last sidebar item', 'Home / End'],
         ['Previous or next message', '↑ / ↓'],
         ['Scroll messages', 'PgUp / PgDn'],
+        ['Oldest or latest message', mod, 'Home / End'],
         ['Copy focused message', mod, 'C'],
         ['User settings', mod, ','],
         ['Actions for focused item', 'Shift', 'F10'],

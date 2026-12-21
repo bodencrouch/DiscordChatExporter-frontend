@@ -6,8 +6,8 @@
 <script lang="ts">
     import { onMount, tick, type Snippet } from 'svelte'
     import type { Message } from '../js/interfaces'
-    import { changeMessageId } from '../js/stores/guildState.svelte'
     import { archiveDayFromCursor, localDay, renderDate, snowflakeToDate } from '../js/time'
+    import { jumpToHistoryEdge, takeHistoryEdgeFocus } from './historyNavigation'
     import { messageArrow, messageKeyboardItem } from './message/messageKeyboard'
 
     type Edge = 'before' | 'after'
@@ -46,12 +46,13 @@
         return response!
     }
 
-    async function initialize() {
+    async function initialize(retrySource: Element | null = null) {
         loading = true
         failed = false
         dateGap = ''
         highlightedDateMessage = undefined
         const initialFocus = document.activeElement
+        const edgeFocus = takeHistoryEdgeFocus(conversationId, scrollToMessageId) ?? retrySource
         const remembered = scrollToMessageId ? undefined : readingPositions.get(conversationId)
         const anchor = typeof remembered === 'object' ? remembered : undefined
         const date = archiveDayFromCursor(scrollToMessageId)
@@ -90,6 +91,11 @@
                     if (date || id === requestedMessage) focusLinkedMessage(row, initialFocus, !!date)
                 }
             }
+            if (edgeFocus && (target === 'first' || target === 'last')) {
+                const edgeMessage = target === 'first' ? messages[0] : messages.at(-1)
+                const row = edgeMessage && scrollContainer.querySelector<HTMLElement>(`:scope > [data-messageid="${CSS.escape(edgeMessage._id)}"]`)
+                if (row && focusStayedWithSource(edgeFocus)) focusMessageRow(row, true)
+            }
         } catch (error) {
             if (mounted) {
                 failed = true
@@ -103,18 +109,25 @@
         }
     }
 
-    function focusLinkedMessage(row: HTMLElement, initialFocus: Element | null, fromDate = false) {
+    function focusStayedWithSource(source: Element | null) {
         const active = document.activeElement
+        const sourceHidden = !source?.getClientRects().length || source.closest('[inert]')
+        return active === source || (active === document.body && sourceHidden)
+    }
+
+    function focusLinkedMessage(row: HTMLElement, initialFocus: Element | null, fromDate = false) {
         const focusInMessage = initialFocus?.closest('.message[data-id]')
-        const sourceHidden = !initialFocus?.getClientRects().length || initialFocus.closest('[inert]')
-        const focusStillAtStart = active === initialFocus || (active === document.body && sourceHidden)
         const focusInDate = fromDate && initialFocus?.closest('[data-history-date]')
         const focusInUnread = !fromDate && initialFocus?.closest('[data-unread-jump]')
-        if (!focusStillAtStart || (initialFocus !== document.body && !focusInMessage && !focusInDate && !focusInUnread)) return
+        if (!focusStayedWithSource(initialFocus) || (initialFocus !== document.body && !focusInMessage && !focusInDate && !focusInUnread)) return
+        focusMessageRow(row)
+    }
 
+    function focusMessageRow(row: HTMLElement, ensureVisible = false) {
         // A restored thread URL can also carry a parent-message cursor.
         if (row.closest('main.threadshown > .channel, [inert]')) return
         row.querySelector<HTMLElement>(messageKeyboardItem)?.focus({preventScroll: true})
+        if (ensureVisible) row.scrollIntoView({block: 'nearest'})
     }
 
     function rememberPosition() {
@@ -201,9 +214,17 @@
     }
 
     async function moveMessage(event: KeyboardEvent) {
+        const target = event.target
+        if (!event.defaultPrevented && !event.isComposing && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&
+            (event.key === 'Home' || event.key === 'End') && target instanceof HTMLElement && target.matches(messageKeyboardItem) &&
+            target.closest('[data-messageid]')?.parentElement === scrollContainer) {
+            event.preventDefault()
+            await jumpToHistoryEdge(conversationId, event.key === 'Home' ? 'first' : 'last')
+            return
+        }
         const arrow = messageArrow(event, scrollContainer)
         if (!arrow) return
-        const { target, row, step } = arrow
+        const { row, step } = arrow
         const edge = step < 0 ? 'before' : 'after'
 
         const adjacent = adjacentMessage(row, edge)
@@ -213,7 +234,7 @@
         } else if (edge === 'before' ? prevPage : nextPage) {
             event.preventDefault()
             await loadPage(edge)
-            if (mounted && document.activeElement === target) adjacentMessage(row, edge)?.focus()
+            if (mounted && document.activeElement === arrow.target) adjacentMessage(row, edge)?.focus()
         }
     }
 
@@ -256,12 +277,12 @@
             {/each}
         </div>
         {#if initialized && !failed && messages.length && (nextPage || awayFromLatest)}
-            <button type="button" class="jump-latest" onclick={() => changeMessageId(conversationId, 'last')}>
+            <button type="button" class="jump-latest" onclick={() => jumpToHistoryEdge(conversationId, 'last')}>
                 Jump to latest messages <span aria-hidden="true">↓</span>
             </button>
         {/if}
         {#if failed}
-            <button class="retry" onclick={() => failedEdge ? loadPage(failedEdge) : initialize()}>Could not load messages. Retry</button>
+            <button class="retry" onclick={event => failedEdge ? loadPage(failedEdge) : initialize(event.currentTarget)}>Could not load messages. Retry</button>
         {/if}
     </div>
 {/if}
