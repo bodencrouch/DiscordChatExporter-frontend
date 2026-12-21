@@ -8,6 +8,7 @@ import { serverRail } from "./serverFolders.svelte";
 import { getLayoutState } from "./layoutState.svelte";
 import { recordConversationVisit } from "./recentConversations";
 import { directMessagesId } from "../channelGroups";
+import { isDirectMessageClosed, setDirectMessageClosed } from './closedDirectMessages.svelte'
 import { archiveRouteState, beginArchiveReadingRestore, cancelArchiveReadingRestore, pushArchiveHistory, replaceArchiveHistory, restoreArchiveHistory, restoredArchiveReadingPosition } from './archiveHistory.svelte'
 
 let guilds = $state(await fetchGuilds());
@@ -243,7 +244,7 @@ export function getGuildState() {
 			await pushState()
 			return
 		}
-		const channels = categories.flatMap(c => c.channels)
+		const channels = categories.flatMap(c => c.channels).filter(channel => id !== null || !isDirectMessageClosed(channel._id))
 		const next = channels.find(c => c._id === lastChannels.get(id)) || channels[0]
 		if (!channelId && next) changeChannelId(next._id, null)
 		if (channelId) layoutState.hideSidePanel()
@@ -252,6 +253,7 @@ export function getGuildState() {
 	}
 
 	function changeChannelId(newChannelId: string | null, newChannelMessageId: string | null) {
+		if (guildId === null && newChannelId) setDirectMessageClosed(newChannelId, false)
 		if (channelId === newChannelId && channelMessageId === newChannelMessageId) {
 			if (newChannelId && (newChannelMessageId || restoredArchiveReadingPosition(guildId, newChannelId))) channelMessageRevision++
 			return;

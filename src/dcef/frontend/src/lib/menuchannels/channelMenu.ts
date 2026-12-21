@@ -1,11 +1,34 @@
 import { muteMenuItem } from '../../js/stores/mutedConversations.svelte'
+import { tick } from 'svelte'
+import { isDirectMessageClosed, setDirectMessageClosed } from '../../js/stores/closedDirectMessages.svelte'
 import { archiveLink, archiveMessageLink, originalDiscordChannelLink, originalDiscordMessageLink } from '../../js/helpers'
 import type { Channel } from '../../js/interfaces'
 import { archive, markRead, openChannelDetails, openSharedItems, openThreads, toggleFavorite, toggleFollowedThread } from '../../js/stores/archive.svelte'
-import { findChannel } from '../../js/stores/guildState.svelte'
+import { findChannel, getGuildState } from '../../js/stores/guildState.svelte'
+import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { focusConversationSearch } from '../search/focusConversationSearch'
+import { getSearchState } from '../search/searchState.svelte'
 import { copyLinkMenuItem, openInNewTabItem } from '../linkActions'
+
+export async function closeDirectMessage(channel: Channel, opener: HTMLElement) {
+    const guild = getGuildState()
+    const row = opener.closest('.channel-row')
+    const next = row?.nextElementSibling?.querySelector<HTMLButtonElement>('.channel') ??
+        row?.previousElementSibling?.querySelector<HTMLButtonElement>('.channel')
+    const active = guild.guildId === null && guild.channelId === channel._id
+    if (active) {
+        guild.beginNavigation()
+        guild.changeChannelId(null, null)
+        getSearchState().hideSearch()
+        getLayoutState().showSidePanel()
+    }
+    setDirectMessageClosed(channel._id, true)
+    if (active) await guild.pushState()
+    await tick()
+    if (next?.isConnected && next.getClientRects().length) next.focus({preventScroll: true})
+    else document.querySelector<HTMLButtonElement>('[data-find-conversation]')?.focus({preventScroll: true})
+}
 
 export function channelMenu(e: MouseEvent, channel: Channel, thread = false, options: {
     afterRemove?: () => void
@@ -46,6 +69,9 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
     }
     if (archive.unread[channel._id]) {
         items.unshift({name: 'Mark as Read', action: () => markRead(channel._id)})
+    }
+    if (!thread && /^0+$/.test(channel.guildId) && opener && !isDirectMessageClosed(channel._id)) {
+        items.push({name: 'Close DM', action: () => closeDirectMessage(channel, opener)})
     }
     if (original) items.push(copyLinkMenuItem('Copy Original Discord Link', original))
     items.push(openInNewTabItem('Open ' + kind + ' in New Tab', href))

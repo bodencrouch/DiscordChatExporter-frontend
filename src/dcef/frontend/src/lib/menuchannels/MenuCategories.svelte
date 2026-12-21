@@ -1,6 +1,6 @@
 <script lang="ts">
     import { tick } from 'svelte'
-    import { conversationMuted, showInSidebar, unreadIndicator } from '../../js/stores/mutedConversations.svelte'
+    import { conversationMuted, showInChannelList, showInSidebar, unreadIndicator } from '../../js/stores/mutedConversations.svelte'
     import { archive } from '../../js/stores/archive.svelte'
     import MenuCategory from "./MenuCategory.svelte";
     import MenuGuildName from "./MenuGuildName.svelte";
@@ -15,7 +15,7 @@
 
     const guildState = getGuildState()
     const visibleChannels = $derived(guildState.categories.some(category => category.channels.some(channel =>
-        showInSidebar(guildState.guildId, channel._id, guildState.channelId === channel._id))))
+        showInChannelList(guildState.guildId, channel._id, guildState.channelId === channel._id))))
     let switchButton = $state<HTMLButtonElement>()
     let scroller = $state<HTMLDivElement>()
     let content = $state<HTMLDivElement>()
@@ -43,7 +43,7 @@
 
 <div class="categories-col">
     <MenuGuildName />
-    <button bind:this={switchButton} class="switch" onclick={() => archive.panel = 'switch'}>Find a conversation <kbd>Ctrl K</kbd></button>
+    <button bind:this={switchButton} class="switch" data-find-conversation onclick={() => archive.panel = 'switch'}>Find a conversation <kbd>Ctrl K</kbd></button>
     <div class="channel-list">
         <UnreadSidebarNavigation {scroller} {content} />
         <div class="categories-wrapper" data-sidebar-scroll bind:this={scroller}>
@@ -61,11 +61,7 @@
                                 aria-current={selected ? 'page' : undefined}
                                 onclick={() => openArchiveDestination({guild: guildState.guildId, channel: channel._id})}
                                 oncontextmenu={(event) => channelMenu(event, channel, thread, {afterRemove: () => switchButton?.focus()})}>
-                                {#if guildState.guildId === null}
-                                    <span class="initial" aria-hidden="true">{channel.name.slice(0, 1).toUpperCase()}</span>
-                                {:else}
-                                    <ChannelIcon {channel} width={20} />
-                                {/if}
+                                <ChannelIcon {channel} width={guildState.guildId === null ? 23 : 20} />
                                 <span class="favorite-name">{channel.name}</span>
                             </button>
                         {/each}
@@ -74,7 +70,7 @@
                 {#if guildState.categories.length === 0}
                     <div class="error">No channels found</div>
                 {:else if !visibleChannels && !favorites.length}
-                    <div class="error">No visible channels</div>
+                    <div class="error">{guildState.guildId === null ? 'No open conversations' : 'No visible channels'}</div>
                 {/if}
                 {#each guildState.categories as category (JSON.stringify([guildState.guildId, category._id]))}
                     <MenuCategory category={category} />
@@ -97,7 +93,6 @@
     .favorite.muted:not(.selected):not(:hover) { color: var(--subtle); }
     .favorite.unread { color: var(--text); font-weight: 650; }
     .favorite-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .initial { flex: none; display: grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; background: #535a97; color: white; font-size: 12px; }
     .categories-col { border-right: 1px solid var(--edge); }
 
     .categories-col {

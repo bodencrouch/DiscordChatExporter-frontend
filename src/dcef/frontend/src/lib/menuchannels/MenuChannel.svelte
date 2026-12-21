@@ -4,7 +4,8 @@
     import { openArchiveDestination } from '../../js/stores/archiveNavigation'
     import { orderMenuItems, sidebarDrag, startSidebarDrag } from '../../js/stores/sidebarOrder.svelte'
     import Icon from '../icons/Icon.svelte'
-    import { channelMenu } from "./channelMenu"
+    import ArchiveIcon from '../ArchiveIcon.svelte'
+    import { channelMenu, closeDirectMessage } from "./channelMenu"
     import MenuThread from "./MenuThread.svelte";
     import type { Channel } from "../../js/interfaces";
     import { getGuildState } from "../../js/stores/guildState.svelte";
@@ -24,6 +25,7 @@
     const guildState = getGuildState()
     const layoutState = getLayoutState()
     const muted = $derived(conversationMuted(channel.guildId, channel._id))
+    const direct = $derived(/^0+$/.test(channel.guildId))
     const threads = $derived(channel.threads.filter(thread =>
         showInSidebar(thread.guildId, thread._id, thread._id === guildState.threadId)))
     const visibleThreads = $derived(isOpen ? threads : threads.filter(thread =>
@@ -57,7 +59,7 @@
 
 </script>
 
-<div class="channel-row"
+<div class="channel-row" class:direct
     class:drop-before={sidebarDrag.current?.group === group && sidebarDrag.current.over === channel._id && !sidebarDrag.current.after}
     class:drop-after={sidebarDrag.current?.group === group && sidebarDrag.current.over === channel._id && sidebarDrag.current.after}
     data-sidebar-group={group} data-sidebar-id={channel._id}>
@@ -70,14 +72,14 @@
         oncontextmenu={(e) => channelMenu(e, channel, false, {order: orderMenuItems(group, siblings, channel._id)})}
         onpointerdown={(e) => { if (!layoutState.mobile) startSidebarDrag(e, group, channel._id, siblings) }}>
         <span class="channel-icon">
-            {#if channel.type === 'DirectTextChat' || channel.type === 'DirectGroupTextChat'}
-                <span class="initial" aria-hidden="true">{channel.name.slice(0, 1).toUpperCase()}</span>
-            {:else}
-                <ChannelIcon {channel} width={20} />
-            {/if}
+            <ChannelIcon {channel} width={direct ? 27 : 20} />
         </span>
         <span class="channel-name" title="{channel.msg_count} messages">{channel.name}</span>
     </button>
+    {#if direct}
+        <button type="button" class="close-dm" aria-label={'Close DM with ' + channel.name} title="Close DM"
+            onclick={event => closeDirectMessage(channel, event.currentTarget)}><ArchiveIcon name="close" size={16} /></button>
+    {/if}
     {#if threads.length}
         <button type="button" class="thread-toggle" class:collapsed={!isOpen} data-sidebar-disclosure
             aria-controls={`${channelButtonId}-threads`}
@@ -99,7 +101,15 @@
 {/if}
 
 <style>
-    .channel-row { display: flex; margin: 1px 8px; border-radius: 7px; }
+    .channel-row { position: relative; display: flex; margin: 1px 8px; border-radius: 7px; }
+    .channel-row.direct { min-height: 40px; }
+    .direct .channel { padding-right: 32px; }
+    .close-dm { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 26px; height: 28px;
+        display: grid; place-items: center; border-radius: 4px; color: var(--muted); cursor: pointer; }
+    .close-dm:hover { background: var(--hover); color: var(--text); }
+    @media (hover: hover) and (pointer: fine) {
+        .channel-row:not(:hover):not(:focus-within) .close-dm { opacity: 0; pointer-events: none; }
+    }
     .channel-row.drop-before { box-shadow: inset 0 2px #8da0ff; }
     .channel-row.drop-after { box-shadow: inset 0 -2px #8da0ff; }
     .thread-toggle { display: grid; place-items: center; width: 26px; cursor: pointer; color: var(--muted); border-radius: 5px; }
@@ -132,8 +142,9 @@
     .channel.unread { color: var(--text); font-weight: 650; }
     .channel.unread::before { content: ''; position: absolute; left: -8px; width: 4px; height: 8px; border-radius: 0 4px 4px 0; background: var(--text); }
     .channel.selected { background: var(--surface-selected); }
-    .initial { display: grid; place-items: center; border-radius: 50%; width: 27px; height: 27px; background: #535a97; color: white; font-size: 13px; }
     .channel-icon {
+        display: grid;
+        place-items: center;
         flex: none;
 		width: 24px;
 		margin-right: 5px;

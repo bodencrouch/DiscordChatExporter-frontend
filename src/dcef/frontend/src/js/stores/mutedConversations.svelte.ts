@@ -5,6 +5,7 @@ import { fetchConversations } from './api'
 import { archive, notify } from './archive.svelte'
 import { getGuildState } from './guildState.svelte'
 import type { MenuItem } from './menuStore'
+import { isDirectMessageClosed } from './closedDirectMessages.svelte'
 
 type Preferences = { muted: Record<string, number | null>; hidden: string[] }
 const muteDurations = [
@@ -129,6 +130,10 @@ export function hideMuted(guild: string | null) {
 
 export function showInSidebar(guild: string | null, id: string, active = false) {
     return active || !hideMuted(guild) || !conversationMuted(guild, id, false)
+}
+
+export function showInChannelList(guild: string | null, id: string, active: boolean) {
+    return (active || serverKey(guild) !== directMessagesId || !isDirectMessageClosed(id)) && showInSidebar(guild, id, active)
 }
 
 export function muteMenuItem(guild: string | null, name: string, id?: string): MenuItem {

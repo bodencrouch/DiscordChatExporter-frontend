@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { conversationMuted, muteMenuItem, showInSidebar, unreadIndicator } from '../../js/stores/mutedConversations.svelte'
+    import { conversationMuted, muteMenuItem, showInChannelList, unreadIndicator } from '../../js/stores/mutedConversations.svelte'
     import { untrack } from 'svelte'
     import type { Category } from '../../js/interfaces'
     import { archive, markRead } from '../../js/stores/archive.svelte'
@@ -21,7 +21,7 @@
     let channelGroup = $derived(sidebarGroup(guild.guildId, category._id))
     const muted = $derived(conversationMuted(guild.guildId, category._id))
     const visible = $derived(category.channels.filter(channel =>
-        showInSidebar(guild.guildId, channel._id, channel._id === guild.channelId)))
+        showInChannelList(guild.guildId, channel._id, channel._id === guild.channelId)))
     const channelUnread = (channel: Category['channels'][number]) =>
         unreadIndicator(guild.guildId, channel._id) ||
         channel.threads.some(thread => unreadIndicator(guild.guildId, thread._id))
@@ -83,7 +83,7 @@
 <div id={`${categoryButtonId}-channels`} role="group" aria-labelledby={categoryButtonId} data-sidebar-children>
     {#each visible as channel (channel._id)}
         {#if isOpen || channel._id === guild.channelId || channelUnread(channel)}
-            <MenuChannel {channel} group={channelGroup} siblings={category.channels} />
+            <MenuChannel {channel} group={channelGroup} siblings={guild.guildId === null ? visible : category.channels} />
         {/if}
     {/each}
 </div>

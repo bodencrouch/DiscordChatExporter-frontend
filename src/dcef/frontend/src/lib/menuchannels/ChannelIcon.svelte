@@ -2,12 +2,21 @@
     import { channelKind, isThreadChannel } from '../../js/channelGroups'
     import type { Channel } from '../../js/interfaces'
     import Icon from '../icons/Icon.svelte'
+    import ArchiveIcon from '../ArchiveIcon.svelte'
 
     let { channel, width }: { channel: Channel; width: number } = $props()
     const kind = $derived(channelKind(channel.type))
 </script>
 
-{#if kind === 'GuildForum'}
+{#if kind === 'DirectTextChat' || kind === 'DirectGroupTextChat'}
+    <span class="direct-avatar" style:--avatar-size={width + 'px'} aria-hidden="true" data-channel-icon={kind === 'DirectGroupTextChat' ? 'group-dm' : 'dm'}>
+        {#if kind === 'DirectGroupTextChat'}
+            <ArchiveIcon name="members" size={Math.round(width * 0.65)} />
+        {:else}
+            {channel.name.slice(0, 1).toUpperCase()}
+        {/if}
+    </span>
+{:else if kind === 'GuildForum'}
     <svg {width} height={width} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" data-channel-icon="forum">
         <path d="M5 3a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3h1v3l4-3h4a3 3 0 0 0 3-3V6a3 3 0 0 0-3-3H5Zm1 5h7v2H6V8Z"/>
         <path d="M19 7v5a5 5 0 0 1-5 5h-3.4l-1.5 1.1c.5.6 1.2.9 1.9.9h4l4 3v-3h1a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-1Z"/>
@@ -25,3 +34,17 @@
 {:else}
     <Icon name="channeltype/channel" {width} />
 {/if}
+
+<style>
+    .direct-avatar {
+        display: inline-grid;
+        flex: none;
+        place-items: center;
+        border-radius: 50%;
+        width: var(--avatar-size);
+        height: var(--avatar-size);
+        background: #535a97;
+        color: white;
+        font-size: calc(var(--avatar-size) * 0.48);
+    }
+</style>
