@@ -107,7 +107,6 @@ function sourceLinkItems(message: Message, forwarded: boolean): MenuItem[] {
     const discordItem = copyLinkMenuItem(forwarded ? 'Copy Forwarded Source Discord Link' : 'Copy Referenced Discord Link', discordLink)
     const href = archiveMessageLink(location)
     const localItem = copyLinkMenuItem(forwarded ? 'Copy Forwarded Source Link' : 'Copy Referenced Message Link', href)
-    if (original === null) return [localItem, discordItem]
     return [
         localItem,
         discordItem,

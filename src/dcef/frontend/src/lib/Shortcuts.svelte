@@ -21,6 +21,7 @@
         ['Scroll messages', 'PgUp / PgDn'],
         ['Oldest or latest message', mod, 'Home / End'],
         ['Copy focused message', mod, 'C'],
+        ['Mark a message as unread', 'Alt', 'Click'],
         ['User settings', mod, ','],
         ['Actions for focused item', 'Shift', 'F10'],
         ['Previous or next image', '← / →'],
