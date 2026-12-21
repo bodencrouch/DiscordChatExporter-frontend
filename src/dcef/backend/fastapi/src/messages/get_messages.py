@@ -226,6 +226,10 @@ def get_inbox_mentions(
 		"channelId": 1, "channelName": 1, "timestamp": 1,
 		"author.name": 1, "author.nickname": 1, "mentions": 1,
 		"content": {"$slice": 1}, "attachments._id": 1,
+		"roles": 1, "channels": 1, "emotes": 1, "components": 1,
+		"forwardedMessage.content": 1, "forwardedMessage.roles": 1,
+		"forwardedMessage.channels": 1, "forwardedMessage.emotes": 1,
+		"embeds.type": 1, "stickers._id": 1, "poll.question": 1,
 	}
 
 	def decorate(cursor, guild):

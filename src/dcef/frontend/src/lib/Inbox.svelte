@@ -21,10 +21,16 @@
     import MessageMarkdown from './message/MessageMarkdown.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
 
-    type Mention = Pick<Message, '_id' | 'guildId' | 'timestamp' | 'channelId' | 'channelName' | 'content' | 'mentions'> & {
+    type Mention = Pick<Message, '_id' | 'guildId' | 'timestamp' | 'channelId' | 'channelName' | 'content' | 'mentions' |
+        'roles' | 'channels' | 'emotes' | 'components' | 'forwardedMessage' | 'embeds' | 'stickers' | 'poll'> & {
         guildName?: string
         author?: { name?: string; nickname?: string }
         attachments?: { _id: string }[]
+    }
+
+    function mentionPreview(message: Mention) {
+        const text = message.content?.[0]?.content || componentText(message.components)
+        return text ? {text, markup: message} : {text: message.forwardedMessage?.content ?? '', markup: message.forwardedMessage}
     }
 
     const guild = getGuildState()
@@ -169,7 +175,7 @@
         if (reveal) items.unshift({name: 'Reveal Spoiler', action: () => reveal.click()})
         const spoilerText = spoilerTextMenuItem(target)
         if (spoilerText) items.push(spoilerText)
-        const text = message.content?.[0]?.content
+        const {text} = mentionPreview(message)
         if (text) items.push(copyItem('Copy Text', text))
         items.push(
             bookmarkMenuItem(message),
@@ -430,6 +436,7 @@
                     {#each visibleMentions as message (message._id)}
                         {@const server = message.guildId === home ? null : message.guildId}
                         {@const location = {guildId: server, channelId: message.channelId, _id: message._id}}
+                        {@const {text, markup} = mentionPreview(message)}
                         <article data-inbox-row data-context class="mention" oncontextmenu={event => mentionMenu(event, message, location)}>
                             <div class="source">
                                 <strong>{message.channelName || 'Archived channel'}</strong>
@@ -440,10 +447,17 @@
                                 <time datetime={message.timestamp}>{renderTimestamp(message.timestamp)}</time>
                             </div>
                             <div class="excerpt">
-                                {#if message.content?.[0]?.content}
-                                    <MessageMarkdown content={message.content[0].content} mentions={message.mentions ?? []} />
+                                {#if text}
+                                    <MessageMarkdown content={text} mentions={message.mentions ?? []} roleGuildId={markup === message ? server : null}
+                                        roles={markup?.roles ?? []} channels={markup?.channels ?? []} emotes={markup?.emotes ?? []} />
+                                {:else if message.poll?.question?.text}
+                                    <MessageMarkdown content={message.poll.question.text} plainPreview />
                                 {:else if message.attachments?.length}
                                     <span>Attachment</span>
+                                {:else if message.embeds?.length}
+                                    <span>Embed</span>
+                                {:else if message.stickers?.length}
+                                    <span>Sticker</span>
                                 {/if}
                             </div>
                             <div class="actions">
