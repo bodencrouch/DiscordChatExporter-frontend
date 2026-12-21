@@ -31,6 +31,7 @@
     let loading = $state(true)
     let initialized = $state(false)
     let unavailableMessage = $state(false)
+    let unavailableNotice: HTMLDivElement | undefined = $state()
     let dateGap = $state('')
     let highlightedDateMessage = $state<string>()
     let failed = $state(false)
@@ -80,6 +81,10 @@
             initialized = true
             await tick()
             if (!mounted || !scrollContainer) return
+            if (unavailableMessage && unavailableNotice &&
+                canFocusLinkedDestination(initialFocus) && isVisibleDestination(unavailableNotice)) {
+                unavailableNotice.focus({preventScroll: true})
+            }
             if (target === 'last') {
                 scrollContainer.scrollTop = scrollContainer.scrollHeight
             } else if (target !== 'first') {
@@ -115,17 +120,24 @@
         return active === source || (active === document.body && sourceHidden)
     }
 
-    function focusLinkedMessage(row: HTMLElement, initialFocus: Element | null, fromDate = false) {
+    function canFocusLinkedDestination(initialFocus: Element | null, fromDate = false) {
         const focusInMessage = initialFocus?.closest('.message[data-id]')
         const focusInDate = fromDate && initialFocus?.closest('[data-history-date]')
         const focusInUnread = !fromDate && initialFocus?.closest('[data-unread-jump]')
-        if (!focusStayedWithSource(initialFocus) || (initialFocus !== document.body && !focusInMessage && !focusInDate && !focusInUnread)) return
-        focusMessageRow(row)
+        return focusStayedWithSource(initialFocus) && (initialFocus === document.body || !!(focusInMessage || focusInDate || focusInUnread))
+    }
+
+    function focusLinkedMessage(row: HTMLElement, initialFocus: Element | null, fromDate = false) {
+        if (canFocusLinkedDestination(initialFocus, fromDate)) focusMessageRow(row)
+    }
+
+    function isVisibleDestination(element: HTMLElement) {
+        // A restored thread URL can also carry a parent-message cursor.
+        return !element.closest('main.threadshown > .channel, [inert]')
     }
 
     function focusMessageRow(row: HTMLElement, ensureVisible = false) {
-        // A restored thread URL can also carry a parent-message cursor.
-        if (row.closest('main.threadshown > .channel, [inert]')) return
+        if (!isVisibleDestination(row)) return
         row.querySelector<HTMLElement>(messageKeyboardItem)?.focus({preventScroll: true})
         if (ensureVisible) row.scrollIntoView({block: 'nearest'})
     }
@@ -254,7 +266,7 @@
 </script>
 
 {#if unavailableMessage}
-    <div class="unavailable-message" role="status">
+    <div class="unavailable-message" role="status" tabindex="-1" bind:this={unavailableNotice}>
         {messages.length
             ? 'This message is unavailable in this archive. Showing nearby messages.'
             : 'This message is unavailable in this archive.'}
