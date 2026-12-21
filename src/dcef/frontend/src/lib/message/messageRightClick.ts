@@ -22,6 +22,7 @@ import { messageKind } from './messageEnums'
 import { buildPoll } from './messagePollData'
 import { pollMenuItems } from './pollActions'
 import { bookmarkMenuItem, pinMenuItem } from './messageMenuItems'
+import { withMessageNavigationFocus } from '../historyNavigation'
 
 export const concealedSpoilerButton = 'button[data-reveal-spoiler]:enabled'
 
@@ -73,9 +74,10 @@ export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser, c
     showMenu(e, items, trigger)
 }
 
-export async function jumpToMessage(message: MessageLocation) {
+export function jumpToMessage(message: MessageLocation) {
     if (archive.panel === 'saved') archive.panel = ''
-    return openArchiveDestination({guild: message.guildId, channel: message.channelId, id: message._id}, true)
+    return withMessageNavigationFocus(message.channelId, message._id, () =>
+        openArchiveDestination({guild: message.guildId, channel: message.channelId, id: message._id}, true))
 }
 
 function forwardedCopyText(forward: ForwardedMessage | null | undefined) {
