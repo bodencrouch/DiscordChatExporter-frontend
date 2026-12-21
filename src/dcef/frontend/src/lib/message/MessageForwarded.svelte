@@ -12,6 +12,7 @@
     import MessageEmbed from "./MessageEmbed.svelte"
     import MessagePoll from "./MessagePoll.svelte"
     import { buildPoll } from "./messagePollData"
+    import { onMessageRightClick } from './messageRightClick'
 
     let { message }: { message: Message } = $props()
     let forward = $derived(message.forwardedMessage)
@@ -39,7 +40,7 @@
     <figcaption>Forwarded</figcaption>
     {#if forward}
         {#if forward.content}<MessageMarkdown content={forward.content} emotes={forward.emotes ?? []} channels={forward.channels ?? []} />{/if}
-        {#if poll}<MessagePoll {poll} emotes={forward.emotes ?? []} />{/if}
+        {#if poll}<MessagePoll {poll} emotes={forward.emotes ?? []} onActions={event => onMessageRightClick(event, message)} />{/if}
         {#each media.embeds as embed}
             {#if embed !== poll?.summaryEmbed}<MessageEmbed {embed} channels={forward.channels} spoiler={embedSpoiler(embed.url)} />{/if}
         {/each}

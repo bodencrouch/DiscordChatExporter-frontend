@@ -16,6 +16,8 @@ import { contextLink, copyLinkMenuItem, linkMenuItems, messageLinkMenuItems } fr
 import { videoMenuItems } from '../videoActions'
 import { textPreviewMenuItem } from '../textAttachmentActions'
 import { messageKind } from './messageEnums'
+import { buildPoll } from './messagePollData'
+import { pollMenuItems } from './pollActions'
 
 export const concealedSpoilerButton = 'button[data-reveal-spoiler]:enabled'
 
@@ -126,6 +128,11 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     const code = target?.closest('.message-code')?.querySelector('code')?.textContent
     if (code !== null && code !== undefined) items.push(copyItem('Copy Code', code))
     const forward = target?.closest('[data-forwarded]')
+    if (target?.closest('[data-archive-poll]')) {
+        const pollMessage = forward ? message.forwardedMessage : message
+        const poll = pollMessage && buildPoll(pollMessage)
+        if (poll) items.push(...pollMenuItems(poll, target, pollMessage?.emotes ?? []))
+    }
     const text = forward
         ? forwardedCopyText(message.forwardedMessage)
         : messageCopyText(message)

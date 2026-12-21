@@ -20,6 +20,7 @@
 	import MessageReferenced from "./MessageReferenced.svelte";
 	import MessageStickers from "./MessageStickers.svelte";
 	import MessageTimestamp from "./MessageTimestamp.svelte";
+	import { onMessageRightClick } from './messageRightClick';
 
 	export let message: Message;
 	export let shouldMerge: boolean;
@@ -72,7 +73,7 @@
 			{#each invites as [inviteId, spoiler] (inviteId)}
 				<MediaSpoiler {spoiler} label="Reveal spoiler invitation"><MessageInvite {inviteId} /></MediaSpoiler>
 			{/each}
-			{#if poll}<div><MessagePoll {poll} emotes={message.emotes ?? []} /></div>{/if}
+			{#if poll}<div><MessagePoll {poll} emotes={message.emotes ?? []} onActions={event => onMessageRightClick(event, message)} /></div>{/if}
 			{#each message.embeds ?? [] as embed}
 				{#if embed !== poll?.summaryEmbed}<div><MessageEmbed {embed} channels={message.channels} spoiler={embedSpoiler(embed.url)} /></div>{/if}
 			{/each}
