@@ -245,7 +245,16 @@ const markdownLink = {
             })
         }
         if (isDiscordUrl(node.target)) {
-            return SimpleMarkdown.htmlTag('span', output(node.content, linkState), { 'data-archived-discord-url': node.target })
+            const actionTarget = state.interactiveArchivedLinks && !state.inLink ? {
+                'data-context': 'archived-link',
+                role: 'link',
+                'aria-disabled': 'true',
+                tabindex: '0'
+            } : {}
+            return SimpleMarkdown.htmlTag('span', output(node.content, linkState), {
+                'data-archived-discord-url': node.target,
+                ...actionTarget
+            })
         }
         return SimpleMarkdown.defaultRules.link.html(node, output, linkState)
     },

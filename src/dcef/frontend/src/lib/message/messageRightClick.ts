@@ -5,17 +5,18 @@ import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { setCurrentUser } from '../../js/stores/settingsStore.svelte'
 import { archive, markUnread } from '../../js/stores/archive.svelte'
 import { localEmoji, openReactionPicker, quickReactions, reactionKey, toggleLocalReaction } from '../../js/stores/localReactions.svelte'
-import { getGuildState } from '../../js/stores/guildState.svelte'
+import { findThreadStartedByMessage, getGuildState } from '../../js/stores/guildState.svelte'
 import { openArchiveDestination } from '../../js/stores/archiveNavigation'
 import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
+import { literalSearchPrompt } from '../search/searchQuery'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
 import { contextImageMenuItems } from '../imagegallery/imageActions'
-import { contextLink, copyLinkMenuItem, downloadFileItem, linkMenuItems, messageLinkMenuItems, openInNewTabItem, showMessageLinkMenu } from '../linkActions'
+import { archivedDiscordLinkAction, contextLink, copyLinkMenuItem, downloadFileItem, linkMenuItems, messageLinkMenuItems, openInNewTabItem, showMessageLinkMenu } from '../linkActions'
 import { videoMenuItems } from '../videoActions'
 import { audioMenuItems } from '../audioplayer/audioActions'
 import { textPreviewMenuItem } from '../textAttachmentActions'
-import { textSelectionMenuItem } from '../selectionActions'
+import { contextSelection } from '../selectionActions'
 import { spoilerTextMenuItem } from './spoilerTextActions'
 import { archivedCommandName, commandSearchFilter } from './commandText'
 import { messageKind } from './messageEnums'
@@ -26,8 +27,13 @@ import { withMessageNavigationFocus } from '../historyNavigation'
 
 export const concealedSpoilerButton = 'button[data-reveal-spoiler]:enabled'
 
-export async function searchArchive(prompt: string) {
+export async function searchArchive(prompt: string, source?: MessageLocation) {
     const guild = getGuildState()
+    if (source) {
+        const id = !source.guildId || /^0+$/.test(source.guildId) ? null : source.guildId
+        if (guild.guildId !== id) await openArchiveDestination({guild: id, channel: source.channelId})
+        if (guild.guildId !== id) return
+    }
     const search = getSearchState()
     archive.members = false
     if (archive.panel === 'inbox' || archive.panel === 'threads' || archive.panel === 'saved') archive.panel = ''
@@ -114,13 +120,7 @@ function commandMenuItems(message: Message): MenuItem[] {
     if (!name) return []
     return [
         copyItem('Copy Command', '/' + name),
-        {name: 'Search for Command', icon: 'search', action: async () => {
-            const guild = /^0+$/.test(message.guildId) ? null : message.guildId
-            if (getGuildState().guildId !== guild) {
-                await openArchiveDestination({guild, channel: message.channelId})
-            }
-            return searchArchive(commandSearchFilter(name))
-        }}
+        {name: 'Search for Command', icon: 'search', action: () => searchArchive(commandSearchFilter(name), message)}
     ]
 }
 
@@ -138,6 +138,8 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     if (showMessageLinkMenu(e, anchor)) return
     const row = target?.closest('.message[data-id]')
     const items: MenuItem[] = []
+    const archivedLink = archivedDiscordLinkAction(target)
+    if (archivedLink) items.push(archivedLink.item)
     if (target?.closest('[data-archive-command]')) items.push(...commandMenuItems(message))
     const opener = options.opener ?? (e.currentTarget instanceof HTMLElement ? e.currentTarget : null)
     const selectedSpoiler = target?.closest<HTMLButtonElement>(concealedSpoilerButton)
@@ -153,8 +155,15 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     }
     const selectionRow = options.selectionRow ?? row ?? null
     const selectionScope = options.selectionScope ?? selectionRow?.closest('.scroll-container') ?? selectionRow
-    const selectedText = textSelectionMenuItem(e, selectionRow, selectionScope)
-    if (selectedText) items.push(selectedText)
+    const selection = contextSelection(e, selectionRow, selectionScope)
+    if (selection?.text) {
+        items.push(copyItem('Copy Selection', selection.text))
+        const phrase = selection.text.trim()
+        if (selection.withinRow && phrase) {
+            items.push({name: 'Search for Selection', icon: 'search',
+                action: () => searchArchive(literalSearchPrompt(phrase), message)})
+        }
+    }
     const spoilerText = spoilerTextMenuItem(target)
     if (spoilerText) items.push(spoilerText)
     const timestamp = anchor?.matches('a.timestamp')
@@ -208,6 +217,11 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
         action: () => toggleLocalReaction(message, emoji)
     }))})
     if (viewReactions) items.push({name: 'View Reactions', action: () => viewReactions.click()})
+    const startedThread = findThreadStartedByMessage(message)
+    if (startedThread) {
+        items.push({name: 'Open Thread', action: () =>
+            openArchiveDestination({guild: startedThread.guildId, channel: startedThread._id})})
+    }
     items.push(pinMenuItem(message))
     items.push(bookmarkMenuItem(message))
     items.push(options.unreadAction ?? {name: 'Mark Unread', action: () => markUnread(message)})
@@ -220,5 +234,5 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     }
     items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
     const trigger = target?.closest<HTMLElement>('a[href], time[data-context], [data-archive-image-control], [data-copy-code], [data-archive-text-preview], video[data-context], .text-spoiler[tabindex], button, input')
-    showMenu(e, items, trigger ?? anchor ?? sticker ?? options.opener)
+    showMenu(e, items, trigger ?? anchor ?? archivedLink?.trigger ?? sticker ?? options.opener)
 }

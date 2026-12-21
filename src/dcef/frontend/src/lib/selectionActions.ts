@@ -1,6 +1,6 @@
 import { copyItem, type MenuItem } from '../js/stores/menuStore'
 
-export function textSelectionMenuItem(event: MouseEvent, row: Element | null, scope = row): MenuItem | null {
+export function contextSelection(event: MouseEvent, row: Element | null, scope = row) {
     const selection = window.getSelection()
     if (!row || !scope || !selection || selection.isCollapsed || !selection.rangeCount) return null
     if (event.type === 'click' && event.detail > 0) return null
@@ -13,6 +13,14 @@ export function textSelectionMenuItem(event: MouseEvent, row: Element | null, sc
         Array.from(range.getClientRects()).some(rect =>
             rect.width > 0 && rect.height > 0 &&
             clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom)))
-    const text = matches ? selection.toString() : ''
+    if (!matches) return null
+    return {
+        text: selection.toString(),
+        withinRow: ranges.every(range => row.contains(range.startContainer) && row.contains(range.endContainer))
+    }
+}
+
+export function textSelectionMenuItem(event: MouseEvent, row: Element | null, scope = row): MenuItem | null {
+    const text = contextSelection(event, row, scope)?.text
     return text ? copyItem('Copy Selection', text) : null
 }

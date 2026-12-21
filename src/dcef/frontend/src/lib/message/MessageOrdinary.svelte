@@ -1,5 +1,6 @@
 <script lang="ts">
-	import type { Message } from "../../js/interfaces";
+	import type { Channel, Message } from "../../js/interfaces";
+	import MessageThreadCard from "./MessageThreadCard.svelte";
 	import { messageDisplay } from "../../js/stores/settingsStore.svelte";
 	import MessageCommandContext from "./MessageCommandContext.svelte";
 	import { buildPoll } from "./messagePollData";
@@ -24,6 +25,7 @@
 	export let message: Message;
 	export let shouldMerge: boolean;
 	export let fromDifferentGuild: boolean;
+	export let startedThread: Channel | undefined;
 
 	$: poll = buildPoll(message);
 	$: content = message.content?.[0]?.content ?? '';
@@ -90,12 +92,16 @@
 			{#if message.forwardedMessage || message.reference?.type === "Forward"}
 				<MessageForwarded {message} />
 			{/if}
+			{#if startedThread}
+				<MessageThreadCard thread={startedThread} />
+			{/if}
 		</div>
 		<MessageReactions {message} />
 	</div>
 </div>
 
 <style>
+
 
 	.authorline {
 		margin-bottom: 2px;

@@ -11,11 +11,32 @@ export const searchFilterNames: Readonly<Record<string, string>> = {
 }
 export const searchFilterKeys = new Set(Object.keys(searchFilterNames))
 
+const literalPhrase = /literal:("(?:[^"\\]|\\.)*")(?= |$)/iy
+
+export function literalSearchPrompt(text: string) {
+    return 'literal:' + JSON.stringify(text)
+}
+
+function readLiteralPhrase(text: string, start: number) {
+    literalPhrase.lastIndex = start
+    const match = literalPhrase.exec(text)
+    if (!match) return null
+    try {
+        return { value: JSON.parse(match[1]) as string, end: start + match[0].length }
+    } catch {
+        return null
+    }
+}
+
 function searchTokens(text: string): Token[] {
     const tokens: Token[] = []
     let start = 0
     let quoted = false
     for (let index = 0; index <= text.length; index++) {
+        if (index === start && text[index]?.toLowerCase() === 'l') {
+            const phrase = readLiteralPhrase(text, start)
+            if (phrase) index = phrase.end
+        }
         const char = text[index]
         if (char === '"' && text[index - 1] !== '\\') quoted = !quoted
         if (index === text.length || (char === ' ' && !quoted)) {
@@ -123,6 +144,8 @@ export function isConversationScopedSearch(text: string) {
 
 export function searchHighlightPattern(text: string, filterKeys: ReadonlySet<string>) {
     const terms = searchTokens(text).flatMap(({raw}) => {
+        const phrase = readLiteralPhrase(raw, 0)
+        if (phrase) return phrase.value ? [phrase.value] : []
         const filter = splitFilter(raw)
         if (filter && filterKeys.has(filter.key)) return []
         const term = raw.replace(/\\?"/g, quote => quote.length === 2 ? '"' : '')

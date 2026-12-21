@@ -56,7 +56,7 @@
         opacity: 0;
         pointer-events: none;
     }
-    :global(.message:focus-within) .timestamp.gutter { opacity: 1; pointer-events: auto; }
+    :global(.message:is(:focus-within, .menu-open)) .timestamp.gutter { opacity: 1; pointer-events: auto; }
     @media (hover: hover) {
         :global(.message:hover) .timestamp.gutter { opacity: 1; pointer-events: auto; }
     }

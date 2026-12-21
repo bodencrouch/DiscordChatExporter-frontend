@@ -84,6 +84,11 @@ export function findThread(threadId: string) {
 	return threadsLookup[threadId]
 }
 
+export function findThreadStartedByMessage(message: { _id: string; guildId: string | null; channelId: string }) {
+	const thread = findThread(message._id)
+	if (thread?.categoryId === message.channelId && thread.guildId === message.guildId) return thread
+}
+
 export function findChannelThread(channelOrThreadId: string) {
 	if (isChannel(channelOrThreadId)) {
 		return findChannel(channelOrThreadId)

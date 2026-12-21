@@ -29,6 +29,7 @@
     export let roleGuildId: string | null = null
     export let channels: ChannelMention[] = []
     export let plainPreview = false
+    export let archivedLinkActions = false
 
     const profile = getViewUserState()
     const gallery = getImagegalleryState()
@@ -225,6 +226,7 @@
         roles,
         interactiveRoles: !plainPreview && !!roleGuildId && /^\d{17,24}$/.test(roleGuildId) && !/^0+$/.test(roleGuildId),
         interactiveTimestamps: !plainPreview && !!messageLocation,
+        interactiveArchivedLinks: !plainPreview && (archivedLinkActions || !!messageLocation),
         channels,
         resolveChannelMention: mentionResolver(directory, mentionGuildId),
         onlyOffline: !$online,
@@ -246,6 +248,11 @@
 
 
 <style>
+    .message-markdown :global([data-context="archived-link"]) {
+        color: var(--link);
+        cursor: context-menu;
+    }
+
     :global(mark.message-highlight) {
         background: #f0b232;
         color: #202024;
