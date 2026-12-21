@@ -249,15 +249,26 @@
         try {
             const params = new URLSearchParams({user_id: profile})
             if (scope) params.set('guild_id', scope)
-            if (before) params.set('before', before)
-            const response = await fetch('/api/inbox/mentions?' + params, {signal: controller.signal})
-            if (!response.ok) throw new Error('Could not load mentions')
-            const data = await response.json()
-            if (!Array.isArray(data.messages)) throw new Error('Invalid mentions response')
-            if (controller.signal.aborted) return
-            const seen = new Set(mentions.map(row => row._id))
-            mentions = before ? [...mentions, ...data.messages.filter((row: Mention) => !seen.has(row._id))] : data.messages
-            older = typeof data.older === 'string' && data.older !== before ? data.older : null
+            const seen = new Set(before ? mentions.map(row => row._id) : [])
+            let cursor = before
+            do {
+                if (cursor) params.set('before', cursor)
+                const response = await fetch('/api/inbox/mentions?' + params, {signal: controller.signal})
+                if (!response.ok) throw new Error('Could not load mentions')
+                const data = await response.json()
+                if (!Array.isArray(data.messages)) throw new Error('Invalid mentions response')
+                if (controller.signal.aborted) return
+                const added = data.messages.filter((row: Mention) => {
+                    if (seen.has(row._id)) return false
+                    seen.add(row._id)
+                    return true
+                })
+                mentions = cursor ? [...mentions, ...added] : added
+                older = typeof data.older === 'string' && /^\d{1,24}$/.test(data.older) &&
+                    (!cursor || data.older.padStart(24, '0') < cursor.padStart(24, '0')) ? data.older : null
+                if (added.some((row: Mention) => !dismissed.includes(row._id))) break
+                cursor = older ?? undefined
+            } while (cursor)
         } catch {
             if (!controller.signal.aborted) failed = true
         } finally {

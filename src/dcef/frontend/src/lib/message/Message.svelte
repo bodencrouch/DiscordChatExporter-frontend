@@ -2,7 +2,7 @@
     import { setContext } from 'svelte'
     import { imageMessageContext } from '../imagegallery/imagegalleryState.svelte'
     import { currentUserId } from "../../js/stores/settingsStore.svelte"
-    import { onMessageRightClick, messageCopyText } from "./messageRightClick"
+    import { jumpToMessage, onMessageRightClick, messageCopyText } from "./messageRightClick"
     import MessageActions from './MessageActions.svelte'
     import type { Message } from "../../js/interfaces";
     import MessageSystemNotification from "./MessageSystemNotification.svelte";
@@ -56,12 +56,24 @@
         console.log(JSON.stringify(message, null, 2))
     }
 
+    function jumpFromPreview(event: KeyboardEvent) {
+        if (!showJump || event.target !== event.currentTarget || event.key !== 'Enter' ||
+            event.defaultPrevented || event.isComposing || event.repeat ||
+            event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        event.preventDefault()
+        void jumpToMessage(message)
+    }
+
 </script>
 
 
 <div>
 
-    <div bind:this={row} data-context data-keyboard-item tabindex="0" role="group" oncontextmenu={e => onMessageRightClick(e, message)} class="message" class:mentioned={!!$currentUserId && message.mentions?.some(user => user._id === $currentUserId)} class:jumpable={showJump} class:notgrouped={!shouldMerge} data-id={message._id} data-message-text={messageCopyText(message)}>
+    <div bind:this={row} data-context data-keyboard-item tabindex="0" role="group"
+        aria-keyshortcuts={showJump ? 'Enter' : undefined} onkeydown={jumpFromPreview}
+        oncontextmenu={e => onMessageRightClick(e, message)} class="message"
+        class:mentioned={!!$currentUserId && message.mentions?.some(user => user._id === $currentUserId)}
+        class:jumpable={showJump} class:notgrouped={!shouldMerge} data-id={message._id} data-message-text={messageCopyText(message)}>
         {#if showJump || showActions}<MessageActions {message} {showJump} showMore={showActions} />{/if}
         {#if kind === "AutoModerationAction"}
             <MessageAutoModerationAction {message} />
