@@ -52,6 +52,9 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
     afterUnfollow?: () => void
     order?: MenuItem[]
     matchingMessageId?: string
+    firstMessageId?: string
+    latestMessageId?: string
+    jumpToMessage?: (id: string) => unknown
 } = {}) {
     const kind = thread ? 'Thread' : 'Channel'
     if (!/^\d+$/.test(channel._id) || /^0+$/.test(channel._id)) {
@@ -83,6 +86,24 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
         items.unshift({name: following ? 'Unfollow Thread' : 'Follow Thread', action: () => {
             if (toggleFollowedThread(channel._id) && following) options.afterUnfollow?.()
         }})
+        const jump = options.jumpToMessage
+        if (jump) {
+            const targets = [
+                ['Jump to Matching Message', options.matchingMessageId],
+                ['Jump to First Archived Message', options.firstMessageId],
+                ['Jump to Latest Archived Message', options.latestMessageId]
+            ] as const
+            const seen = new Set<string>()
+            const actions: MenuItem[] = []
+            for (const [name, id] of targets) {
+                if (!id || !/^(?!0+$)\d{17,24}$/.test(id)) continue
+                const cursor = id.padStart(24, '0')
+                if (seen.has(cursor)) continue
+                seen.add(cursor)
+                actions.push({name, action: () => jump(cursor)})
+            }
+            items.unshift(...actions)
+        }
     }
     const conversations = [channel._id, ...(parent?.threads.map(child => child._id) ?? [])]
     if (conversations.some(conversation => archive.unread[conversation])) {

@@ -12,6 +12,7 @@
     type Preview = {
         _id: string
         lastActivity?: string
+        latestMessageId?: string
         preview?: PostMessage
         match?: PostMessage
     }
@@ -66,7 +67,17 @@
     import { renderDate } from '../js/time'
     import { getGuildState } from '../js/stores/guildState.svelte'
 
-    type Card = { post: Channel; author: string; avatar?: string; content: string; image: string; lastActivity?: string; matchId?: string }
+    type Card = {
+        post: Channel
+        author: string
+        avatar?: string
+        content: string
+        image: string
+        lastActivity?: string
+        firstMessageId?: string
+        latestMessageId?: string
+        matchId?: string
+    }
 
     let { parent, posts, forum = false, onOpen }: {
         parent: Channel
@@ -120,7 +131,8 @@
                 post, author: preview?.author?.nickname || preview?.author?.name || '',
                 avatar: avatar.startsWith('/input/') ? avatar : undefined,
                 content: previewText(preview?.content, record.match ? filter : ''),
-                image: checkUrl(image), lastActivity: record.lastActivity, matchId: record.match?._id
+                image: checkUrl(image), lastActivity: record.lastActivity, matchId: record.match?._id,
+                firstMessageId: record.preview?._id, latestMessageId: record.latestMessageId
             }]
         })
     })
@@ -334,11 +346,13 @@
     {/if}
 
     <div class="posts" bind:this={postList} class:grid aria-busy={loading}>
-        {#each cards as { post, author, avatar, content, image, lastActivity, matchId } (post._id)}
+        {#each cards as { post, author, avatar, content, image, lastActivity, matchId, firstMessageId, latestMessageId } (post._id)}
             {@const unread = unreadIndicator(post.guildId, post._id)}
             {@const muted = conversationMuted(post.guildId, post._id)}
             {@const titleId = `${cardIdPrefix}-${post._id}`}
-            {@const openActions = (event: MouseEvent) => channelMenu(event, post, true, {matchingMessageId: matchId})}
+            {@const openActions = (event: MouseEvent) => channelMenu(event, post, true, {
+                matchingMessageId: matchId, firstMessageId, latestMessageId, jumpToMessage: id => openPost(post, id)
+            })}
             <div class="post-card">
                 <button type="button" data-context data-keyboard-item data-thread-post={post._id}
                     oncontextmenu={openActions} onkeydown={navigate}

@@ -218,6 +218,7 @@ def get_thread_page(guild_id, parent_id, parent_types, sort, query, offset, limi
 		preview_lookup(1, "preview", preview_fields),
 		{"$project": {
 			"lastActivity": {"$arrayElemAt": ["$latest.timestamp", 0]},
+			"latestMessageId": {"$arrayElemAt": ["$latest._id", 0]},
 			"preview": {"$arrayElemAt": ["$preview", 0]},
 			**({"match": {"$arrayElemAt": ["$matching", 0]}} if pattern else {}),
 		}},
