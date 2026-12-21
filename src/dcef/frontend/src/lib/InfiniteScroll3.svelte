@@ -40,6 +40,8 @@
     let highlightedDateMessage = $state<string>()
     let failed = $state(false)
     let failedEdge = $state<Edge | null>(null)
+    let retryButton: HTMLButtonElement | undefined = $state()
+    let retryActions = $state<ReturnType<typeof UnavailableMessageActions>>()
     let awayFromLatest = $state(false)
     let pendingPage: { edge: Edge; done: Promise<void> } | undefined
     let mounted = false
@@ -85,8 +87,9 @@
             initialized = true
             await tick()
             if (!mounted || !scrollContainer) return
+            const focusFromRetry = !!retrySource && focusStayedWithSource(retrySource)
             if (unavailableMessage && unavailableNotice &&
-                canFocusLinkedDestination(initialFocus) && isVisibleDestination(unavailableNotice)) {
+                (focusFromRetry || canFocusLinkedDestination(initialFocus)) && isVisibleDestination(unavailableNotice)) {
                 unavailableNotice.focus({preventScroll: true})
             }
             if (target === 'last') {
@@ -97,7 +100,8 @@
                     const top = row.getBoundingClientRect().top - scrollContainer.getBoundingClientRect().top
                     const offset = anchor && anchor.id === id ? anchor.offset : (scrollContainer.clientHeight - row.offsetHeight) / 2
                     scrollContainer.scrollTop += top - offset
-                    if (date || id === requestedMessage) focusLinkedMessage(row, initialFocus, !!date)
+                    if ((date || id === requestedMessage) &&
+                        (focusFromRetry || canFocusLinkedDestination(initialFocus, !!date))) focusMessageRow(row)
                 }
             }
             if (edgeFocus && (target === 'first' || target === 'last')) {
@@ -109,6 +113,13 @@
             if (mounted) {
                 failed = true
                 console.error(error)
+                if (requestedMessage) {
+                    await tick()
+                    if (mounted && retryButton && isVisibleDestination(retryButton) &&
+                        (retrySource ? focusStayedWithSource(retrySource) : canFocusLinkedDestination(initialFocus))) {
+                        retryButton.focus({preventScroll: true})
+                    }
+                }
             }
         } finally {
             if (mounted) {
@@ -129,10 +140,6 @@
         const focusInDate = fromDate && initialFocus?.closest('[data-history-date]')
         const focusInUnread = !fromDate && initialFocus?.closest('[data-unread-jump]')
         return focusStayedWithSource(initialFocus) && (initialFocus === document.body || !!(focusInMessage || focusInDate || focusInUnread))
-    }
-
-    function focusLinkedMessage(row: HTMLElement, initialFocus: Element | null, fromDate = false) {
-        if (canFocusLinkedDestination(initialFocus, fromDate)) focusMessageRow(row)
     }
 
     function isVisibleDestination(element: HTMLElement) {
@@ -302,7 +309,15 @@
             </button>
         {/if}
         {#if failed}
-            <button class="retry" onclick={event => failedEdge ? loadPage(failedEdge) : initialize(event.currentTarget)}>Could not load messages. Retry</button>
+            <div class="retry-controls">
+                <button type="button" class="retry" bind:this={retryButton}
+                    data-context={!failedEdge && !!scrollToMessageId ? '' : undefined}
+                    oncontextmenu={event => retryActions?.open(event)}
+                    onclick={event => failedEdge ? loadPage(failedEdge) : initialize(event.currentTarget)}>Could not load messages. Retry</button>
+                {#if !failedEdge}
+                    <UnavailableMessageActions bind:this={retryActions} {guildId} channelId={conversationId} messageId={scrollToMessageId} />
+                {/if}
+            </div>
         {/if}
     </div>
 {/if}
@@ -328,7 +343,8 @@
         min-height: 22px;
     }
     .target { background: #5865f225; box-shadow: inset 2px 0 #8893ff; }
-    .retry { cursor: pointer; align-self: center; padding: 8px; border-radius: 6px; background: var(--hover); }
+    .retry-controls { display: flex; align-self: center; align-items: center; gap: 8px; }
+    .retry { cursor: pointer; padding: 8px; border-radius: 6px; background: var(--hover); }
     .jump-latest {
         position: absolute;
         inset: auto 18px 6px 12px;
