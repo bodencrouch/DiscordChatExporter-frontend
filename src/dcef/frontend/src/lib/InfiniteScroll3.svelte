@@ -8,7 +8,7 @@
     import type { Message } from '../js/interfaces'
     import { rememberArchiveReadingPosition, restoredArchiveReadingPosition } from '../js/stores/archiveHistory.svelte'
     import { archiveDayFromCursor, localDay, renderDate, snowflakeToDate } from '../js/time'
-    import { jumpToHistoryEdge, takeHistoryEdgeFocus } from './historyNavigation'
+    import { jumpToHistoryEdge, takeMessageNavigationFocus } from './historyNavigation'
     import { messageArrow, messageKeyboardItem } from './message/messageKeyboard'
     import UnavailableMessageActions from './message/UnavailableMessageActions.svelte'
 
@@ -61,7 +61,7 @@
         dateGap = ''
         highlightedDateMessage = undefined
         const initialFocus = document.activeElement
-        const edgeFocus = takeHistoryEdgeFocus(conversationId, scrollToMessageId) ?? retrySource
+        const focusSource = takeMessageNavigationFocus(conversationId, scrollToMessageId) ?? retrySource
         const remembered = historyPosition ?? (scrollToMessageId ? undefined : readingPositions.get(conversationId))
         const anchor = typeof remembered === 'object' ? remembered : undefined
         const date = archiveDayFromCursor(scrollToMessageId)
@@ -90,9 +90,9 @@
             initialized = true
             await tick()
             if (!mounted || !scrollContainer) return
-            const focusFromRetry = !!retrySource && focusStayedWithSource(retrySource)
+            const shouldFocus = !!focusSource && focusStayedWithSource(focusSource)
             if (unavailableMessage && unavailableNotice &&
-                (focusFromRetry || canFocusLinkedDestination(initialFocus)) && isVisibleDestination(unavailableNotice)) {
+                (shouldFocus || canFocusLinkedDestination(initialFocus)) && isVisibleDestination(unavailableNotice)) {
                 unavailableNotice.focus({preventScroll: true})
             }
             if (target === 'last') {
@@ -104,13 +104,13 @@
                     const offset = anchor && anchor.id === id ? anchor.offset : (scrollContainer.clientHeight - row.offsetHeight) / 2
                     scrollContainer.scrollTop += top - offset
                     if (((date && !historyPosition) || id === requestedMessage) &&
-                        (focusFromRetry || canFocusLinkedDestination(initialFocus, !!date))) focusMessageRow(row)
+                        (shouldFocus || canFocusLinkedDestination(initialFocus, !!date))) focusMessageRow(row)
                 }
             }
-            if (edgeFocus && (target === 'first' || target === 'last')) {
+            if (shouldFocus && (target === 'first' || target === 'last')) {
                 const edgeMessage = target === 'first' ? messages[0] : messages.at(-1)
                 const row = edgeMessage && scrollContainer.querySelector<HTMLElement>(`:scope > [data-messageid="${CSS.escape(edgeMessage._id)}"]`)
-                if (row && focusStayedWithSource(edgeFocus)) focusMessageRow(row, true)
+                if (row) focusMessageRow(row, true)
             }
         } catch (error) {
             if (mounted) {
@@ -119,7 +119,7 @@
                 if (requestedMessage) {
                     await tick()
                     if (mounted && retryButton && isVisibleDestination(retryButton) &&
-                        (retrySource ? focusStayedWithSource(retrySource) : canFocusLinkedDestination(initialFocus))) {
+                        (focusSource ? focusStayedWithSource(focusSource) : canFocusLinkedDestination(initialFocus))) {
                         retryButton.focus({preventScroll: true})
                     }
                 }

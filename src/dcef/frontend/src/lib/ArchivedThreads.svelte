@@ -4,6 +4,7 @@
     import { channelKind } from '../js/channelGroups'
     import { archive, restoreThreadsFocus } from '../js/stores/archive.svelte'
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
+    import { withMessageNavigationFocus } from './historyNavigation'
     import { contextMenu } from '../js/stores/menuStore'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Menu from './components/menu/Menu.svelte'
@@ -28,8 +29,10 @@
     }
 
     function openThread(thread: Channel, messageId?: string) {
+        dialog?.close()
         archive.panel = ''
-        void openArchiveDestination({ guild: thread.guildId, channel: thread._id, id: messageId })
+        const navigate = () => openArchiveDestination({ guild: thread.guildId, channel: thread._id, id: messageId })
+        return messageId ? withMessageNavigationFocus(thread._id, messageId, navigate) : navigate()
     }
 
     onMount(() => {

@@ -59,6 +59,7 @@
     import ArchiveIcon from './ArchiveIcon.svelte'
     import { conversationMuted, unreadIndicator } from '../js/stores/mutedConversations.svelte'
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
+    import { withMessageNavigationFocus } from './historyNavigation'
     import { channelMenu } from './menuchannels/channelMenu'
     import type { Channel } from '../js/interfaces'
     import { checkUrl, isSpoilerAttachment } from '../js/helpers'
@@ -255,7 +256,8 @@
 
     function openPost(post: Channel, messageId?: string) {
         if (onOpen) return onOpen(post, messageId)
-        return openArchiveDestination({guild: post.guildId, channel: post._id, id: messageId})
+        const navigate = () => openArchiveDestination({guild: post.guildId, channel: post._id, id: messageId})
+        return messageId ? withMessageNavigationFocus(post._id, messageId, navigate) : navigate()
     }
 
     function fetchNextPage() {
