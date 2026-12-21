@@ -2,9 +2,11 @@
     import { archiveLink, archiveMessageLink, originalDiscordChannelLink, originalDiscordMessageLink, referencedArchiveMessage, referencedMessageLocation } from '../../js/helpers'
     import { embedSpoilerForText } from '../../js/markdownLinks'
     import type { Guild, Message } from '../../js/interfaces'
+    import { formatMessageTime, messageCalendarDate } from '../../js/time'
     import { openArchiveDestination } from '../../js/stores/archiveNavigation'
     import { findThread, getGuildState } from '../../js/stores/guildState.svelte'
     import { getLayoutState } from '../../js/stores/layoutState.svelte'
+    import { dateFormat, locale, timeFormat } from '../../js/stores/settingsStore.svelte'
     import Icon from '../icons/Icon.svelte'
     import { getViewUserState } from '../viewuser/viewUserState.svelte'
     import { componentList, remainingAttachments } from "../../js/messageComponents"
@@ -18,6 +20,7 @@
     import MessageStickers from './MessageStickers.svelte'
     import MessageTimestamp from './MessageTimestamp.svelte'
     import { mentionAuthor } from './mentionActions'
+    import { onMessageRightClick } from './messageRightClick'
     import type { systemEvent } from './messageEnums'
 
     let { message, kind, event }: {
@@ -28,6 +31,8 @@
     const guild = getGuildState()
     const layout = getLayoutState()
     const profile = getViewUserState()
+    const callTimesId = $props.id()
+    let expandedCall = $state<string | null>(null)
     let guildName = $derived(guild.guilds.find((server: Guild) => server._id === message.guildId)?.name ?? 'This server')
     let content = $derived(message.content?.[0]?.content?.trim() ?? '')
     let components = $derived(componentList(message.components))
@@ -38,7 +43,8 @@
     let namedMember = $derived(member && memberName && /^\d+$/.test(member._id) && !/^0+$/.test(member._id)
         ? mentionAuthor(member) : null)
     let leftGroup = $derived(!!member?._id && message.author?._id?.padStart(24, '0') === member._id.padStart(24, '0'))
-    let duration = $derived(formatDuration(message.timestamp, message.callEndedTimestamp))
+    let call = $derived(kind === 'Call' ? callDetails(message.timestamp, message.callEndedTimestamp) : null)
+    let showCallTimes = $derived(expandedCall === message._id)
     let reference = $derived(message.reference)
     let archivedThread = $derived(
         message.thread ??
@@ -53,14 +59,22 @@
         return source === undefined ? referencedMessageLocation(message) : null
     })
 
-    function formatDuration(started: string, ended: string | null) {
-        if (!ended) return ''
-        const seconds = Math.floor((Date.parse(ended) - Date.parse(started)) / 1000)
-        if (!Number.isFinite(seconds) || seconds < 0) return ''
-        if (!seconds) return 'less than a second'
+    function callDetails(started: string, ended: string | null) {
+        if (!ended) return null
+        const start = Date.parse(started)
+        const end = Date.parse(ended)
+        const seconds = Math.floor((end - start) / 1000)
+        if (!Number.isFinite(seconds) || seconds < 0) return null
         const units = [[Math.floor(seconds / 3600), 'hour'], [Math.floor(seconds / 60) % 60, 'minute'], [seconds % 60, 'second']] as const
-        return units.filter(([value]) => value > 0).slice(0, 2)
+        const duration = units.filter(([value]) => value > 0).slice(0, 2)
             .map(([value, unit]) => `${value} ${unit}${value === 1 ? '' : 's'}`).join(' ')
+        return {
+            duration: duration || 'less than a second',
+            times: [
+                {label: 'Started', timestamp: started, epoch: Math.floor(start / 1000)},
+                {label: 'Ended', timestamp: ended, epoch: Math.floor(end / 1000)}
+            ]
+        }
     }
 
     async function showPins() {
@@ -93,8 +107,10 @@
             {:else if kind === 'RecipientRemove' && member}
                 {#if leftGroup}left the group.
                 {:else}removed {@render groupMember()} from the group.{/if}
-            {:else if kind === 'Call' && duration}
-                started a call that lasted {duration}.
+            {:else if call}
+                started a call that lasted
+                <button type="button" class="call-duration" aria-expanded={showCallTimes} aria-controls={callTimesId}
+                    onclick={() => expandedCall = showCallTimes ? null : message._id}>{call.duration}</button>.
             {:else if kind === 'ChannelNameChange' && content}
                 {content.charAt(0).toLowerCase() + content.slice(1)}
             {:else if kind === 'ChannelPinnedMessage'}
@@ -115,6 +131,26 @@
             {/if}
             <MessageTimestamp guildId={message.guildId} timestamp={message.timestamp} messageId={message._id} channelOrThreadId={message.channelId} />
         </div>
+
+        {#if call}
+            <dl id={callTimesId} class="call-times" hidden={!showCallTimes}>
+                {#if showCallTimes}
+                    {#each call.times as time (time.label)}
+                        {@const date = formatMessageTime(time.timestamp, $dateFormat, $timeFormat, $locale, $messageCalendarDate)}
+                        <div>
+                            <dt>{time.label}</dt>
+                            <dd>
+                                <button type="button" data-context aria-haspopup="menu" title={date.absolute}
+                                    data-discord-timestamp={`<t:${time.epoch}:F>`}
+                                    onclick={event => onMessageRightClick(event, message)}>
+                                    <time datetime={time.timestamp}>{date.absolute}</time>
+                                </button>
+                            </dd>
+                        </div>
+                    {/each}
+                {/if}
+            </dl>
+        {/if}
 
         {#if kind === 'ThreadStarterMessage'}<MessageReferenced {message} />{/if}
         {#if content && (event.showContent || kind === 'ThreadStarterMessage')}
@@ -137,6 +173,11 @@
     .system-message-icon { justify-self: center; color: var(--muted); padding-top: 3px; }
     .system-message-content { min-width: 0; overflow-wrap: anywhere; }
     .system-message-text { color: var(--muted); }
+    .call-duration { font-weight: 500; }
+    .call-times { margin: 4px 0; color: var(--muted); font-size: 0.875rem; }
+    .call-times div { display: flex; flex-wrap: wrap; column-gap: 8px; }
+    .call-times dt { min-width: 3.5rem; font-weight: 500; }
+    .call-times dd { margin: 0; }
     a, button { color: var(--link); cursor: pointer; text-decoration: none; }
     a:hover, button:hover { text-decoration: underline; }
 </style>

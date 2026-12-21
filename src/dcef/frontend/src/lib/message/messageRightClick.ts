@@ -156,7 +156,7 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     const spoilerText = spoilerTextMenuItem(target)
     if (spoilerText) items.push(spoilerText)
     const timestamp = anchor?.matches('a.timestamp')
-    const time = target?.closest<HTMLTimeElement>('time[data-discord-timestamp]') ??
+    const time = target?.closest<HTMLElement>('[data-discord-timestamp]') ??
         (timestamp ? anchor?.querySelector<HTMLTimeElement>('time[data-discord-timestamp]') : null)
     if (time?.dataset.discordTimestamp) {
         const formatted = time.title || anchor?.title
