@@ -322,8 +322,9 @@
     function browseSourceMedia() {
         if (!source) return
         const channel = {guildId: source.guildId, _id: source.channelId, name: source.channelName || 'Conversation'}
+        const anchor = {messageId: source._id, assetId: asset?._id, path: asset?.path}
         dialog?.close()
-        openSharedItems(channel)
+        openSharedItems(channel, anchor)
     }
 </script>
 
