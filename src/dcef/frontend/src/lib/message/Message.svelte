@@ -11,6 +11,7 @@
     import { messageKind, systemEvent } from "./messageEnums";
     import { snowflakeToDate } from "../../js/time";
     import { contextMenu } from '../../js/stores/menuStore'
+    import { markUnread } from '../../js/stores/archive.svelte'
     import MessageAutoModerationAction from "./MessageAutoModerationAction.svelte";
 
     interface MyProps {
@@ -60,6 +61,15 @@
         console.log(JSON.stringify(message, null, 2))
     }
 
+    function markUnreadFromClick(event: MouseEvent) {
+        if (showJump || !showActions || event.defaultPrevented || event.button !== 0 ||
+            !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+            !(event.target instanceof Element) || event.target.closest('.message[data-id]') !== row ||
+            event.target.closest('a, button, input, select, textarea, label, audio, video, [role="button"], [contenteditable]:not([contenteditable="false"])')) return
+        event.preventDefault()
+        markUnread(message)
+    }
+
     function jumpFromPreview(event: KeyboardEvent) {
         if (!showJump || event.target !== event.currentTarget || event.key !== 'Enter' ||
             event.defaultPrevented || event.isComposing || event.repeat ||
@@ -73,9 +83,10 @@
 
 <div>
 
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex a11y_no_noninteractive_element_interactions -->
     <div bind:this={row} data-context data-keyboard-item tabindex="0" role="group"
         aria-keyshortcuts={showJump ? 'Enter' : undefined} onkeydown={jumpFromPreview}
-        oncontextmenu={e => onMessageRightClick(e, message)} class="message"
+        onclick={markUnreadFromClick} oncontextmenu={e => onMessageRightClick(e, message)} class="message"
         class:menu-open={menuOpen}
         class:mentioned={!!$currentUserId && message.mentions?.some(user => user._id === $currentUserId)}
         class:jumpable={showJump} class:notgrouped={!shouldMerge} data-id={message._id} data-message-text={messageCopyText(message)}>
