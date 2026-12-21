@@ -2,6 +2,7 @@
     import type { Message } from '../../js/interfaces'
     import { archive, markUnread, toggleBookmark, notify } from '../../js/stores/archive.svelte'
     import { contextMenu } from '../../js/stores/menuStore'
+    import { copyLink } from '../../js/stores/linkClipboard'
     import { openReactionPicker } from '../../js/stores/localReactions.svelte'
     import { archiveMessageLink, copyTextToClipboard } from '../../js/helpers'
     import { jumpToMessage, messageCopyText, onMessageRightClick } from './messageRightClick'
@@ -32,7 +33,7 @@
         {#if text}
         <button type="button" title="Copy message text" onclick={() => copy(text)}><ArchiveIcon name="copy" size={17} /></button>
         {/if}
-        <button type="button" title="Copy message link" onclick={() => copy(archiveMessageLink(message))}><ArchiveIcon name="link" size={17} /></button>
+        <button type="button" title="Copy message link" onclick={() => copyLink('Copy Message Link', archiveMessageLink(message))}><ArchiveIcon name="link" size={17} /></button>
         <button type="button" title="Mark unread" onclick={() => markUnread(message)}><ArchiveIcon name="unread" size={17} /></button>
         {@render moreButton()}
     </div>

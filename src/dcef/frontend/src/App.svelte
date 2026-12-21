@@ -18,6 +18,8 @@
     import { copyTextToClipboard } from './js/helpers'
     import { contextMenu } from './js/stores/menuStore'
     import ReactionPicker from './lib/message/ReactionPicker.svelte'
+    import ManualLinkCopy from './lib/ManualLinkCopy.svelte'
+    import { manualLinkCopy } from './js/stores/linkClipboard'
     import { loadPreferenceDirectory, needsPreferenceDirectory, showInSidebar, unreadIndicator } from './js/stores/mutedConversations.svelte'
     import { tick } from 'svelte'
 
@@ -181,7 +183,7 @@
     }
 
     async function shortcut(event: KeyboardEvent) {
-        if (event.defaultPrevented || event.isComposing || $contextMenu || archive.panel || archive.roleMembers) return
+        if (event.defaultPrevented || event.isComposing || $contextMenu || $manualLinkCopy || archive.panel || archive.roleMembers) return
         const key = event.key.toLowerCase()
         const mod = event.ctrlKey || event.metaKey
         if (gallery.isGalleryShown) return
@@ -339,6 +341,7 @@
 {#if archive.roleMembers}<RoleMembers scope={archive.roleMembers} />{/if}
 <ImageGallery />
 <ReactionPicker />
+{#if $manualLinkCopy}<ManualLinkCopy {...$manualLinkCopy} />{/if}
 
 <div style="width: 100%;height: 100%;">
   <main
