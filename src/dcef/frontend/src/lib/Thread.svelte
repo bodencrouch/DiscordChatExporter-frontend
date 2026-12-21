@@ -124,6 +124,7 @@
             {#key apiThreadId}
                 {#key guildState.threadMessageRevision}
                     <InfiniteScroll3
+                        guildId={guildState.guildId}
                         conversationId={apiThreadId}
                         emptySnippet={emptyThread}
                         defaultTarget={guildState.channel?.type === 'GuildForum' ? 'first' : 'last'}

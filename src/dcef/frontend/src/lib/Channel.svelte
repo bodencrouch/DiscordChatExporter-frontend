@@ -71,6 +71,7 @@
             {#key guildState.channelMessageRevision}
                 {#key apiChannelId}
                     <InfiniteScroll3
+                        guildId={guildState.guildId}
                         conversationId={apiChannelId}
                         emptySnippet={empty}
                         fetchMessages={fetchMessagesWrapper}

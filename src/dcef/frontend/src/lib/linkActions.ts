@@ -28,13 +28,16 @@ export function downloadFileItem(name: string, href: string, filename: string): 
     }}
 }
 
-export function messageLinkMenuItems(message: MessageLocation, divider = false): MenuItem[] {
+export function copyMessageLinkMenuItems(message: MessageLocation, divider = false): MenuItem[] {
     const href = archiveMessageLink(message)
     const items = [copyLinkMenuItem('Copy Message Link', href, divider)]
     const original = originalDiscordMessageLink(message)
     if (original) items.push(copyLinkMenuItem('Copy Original Discord Link', original))
-    items.push(openInNewTabItem('Open Message in New Tab', href))
     return items
+}
+
+export function messageLinkMenuItems(message: MessageLocation, divider = false): MenuItem[] {
+    return [...copyMessageLinkMenuItems(message, divider), openInNewTabItem('Open Message in New Tab', archiveMessageLink(message))]
 }
 
 export function linkMenuItems(anchor: HTMLAnchorElement): MenuItem[] {
