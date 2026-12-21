@@ -4,13 +4,13 @@
     import type { Message as ArchivedMessage } from '../js/interfaces'
     import { archiveMessageBatchSize, fetchArchiveMessagePreviews, messageLocationKey, validMessageLocation } from '../js/stores/api'
     import { archive, removeBookmark, takeSavedMessagesOpener, type Bookmark } from '../js/stores/archive.svelte'
-    import { contextMenu, showMenu } from '../js/stores/menuStore'
+    import { contextMenu, copyItem, showMenu } from '../js/stores/menuStore'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Menu from './components/menu/Menu.svelte'
     import { messageLinkMenuItems } from './linkActions'
     import Message from './message/Message.svelte'
     import { messageKeyboardItem } from './message/messageKeyboard'
-    import { messageCopyText, onMessageRightClick } from './message/messageRightClick'
+    import { jumpToMessage, messageCopyText, onMessageRightClick } from './message/messageRightClick'
 
     const pageSize = archiveMessageBatchSize
     let dialog = $state<HTMLDialogElement>()
@@ -145,12 +145,26 @@
     }
 
     function menu(event: MouseEvent, mark: Bookmark, message: ArchivedMessage | null | undefined) {
-        if (message) return onMessageRightClick(event, message)
+        if (event.defaultPrevented || !(event.currentTarget instanceof HTMLElement)) return
+        const control = event.currentTarget.matches(cardSelector)
+            ? event.currentTarget.querySelector<HTMLButtonElement>('[data-saved-actions]')
+            : event.currentTarget
+        if (!control) return
+        const location = markLocation(mark)
+        const jump = () => {
+            dialog?.close()
+            return jumpToMessage(location)
+        }
+        if (message) return onMessageRightClick(event, message, {opener: control, jump})
         const items = [
             { name: 'Remove Bookmark', icon: 'saved' as const, action: () => removeBookmark(mark.id) },
-            ...messageLinkMenuItems({guildId: mark.guild, channelId: mark.channel, _id: mark.id}, true)
+            ...messageLinkMenuItems(location, true)
         ]
-        showMenu(event, items)
+        if (validMessageLocation(location)) {
+            items.unshift({name: 'Jump to Message', action: jump})
+            items.push(copyItem('Copy Message ID', BigInt(location._id).toString(), true))
+        }
+        showMenu(event, items, control)
     }
 
     async function dismiss(event?: Event) {
@@ -189,10 +203,12 @@
                 {#each visible as mark (mark.id)}
                     {@const target = markLocation(mark)}
                     {@const message = previews[messageLocationKey(target)]}
-                    <article data-saved-message={mark.id} aria-label="Saved message in {mark.name}">
+                    <article data-saved-message={mark.id} data-context aria-label="Saved message in {mark.name}"
+                        oncontextmenu={event => menu(event, mark, message)}>
                         <header class="source">
                             <strong>#{mark.name}</strong>
-                            <a class="destination" data-context oncontextmenu={event => menu(event, mark, message)} href={archiveLink(mark.guild, mark.channel, mark.id)}
+                            <a class="destination" data-context data-message-destination
+                                oncontextmenu={event => menu(event, mark, message)} href={archiveLink(mark.guild, mark.channel, mark.id)}
                                 aria-label="Jump to saved message in {mark.name}">Jump</a>
                             <button type="button" data-saved-actions data-context data-touch-context aria-haspopup="menu" aria-label="Saved message actions"
                                 onclick={event => menu(event, mark, message)} oncontextmenu={event => menu(event, mark, message)}><ArchiveIcon name="more" size={18} /></button>
