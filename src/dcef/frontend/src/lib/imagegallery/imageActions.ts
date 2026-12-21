@@ -85,6 +85,12 @@ function imageSourceMenuItems(source: string, filename: string, report: typeof n
             }
         })
     }
-    items.push({ name: 'Open Image', icon: 'link', action: () => window.open(source, '_blank', 'noopener,noreferrer') })
+    items.push({ name: 'Open Image', icon: 'link', action: () => {
+        if (new URL(source, window.location.href).origin === window.location.origin) {
+            window.location.assign(source)
+        } else {
+            window.open(source, '_blank', 'noopener,noreferrer')
+        }
+    } })
     return items
 }
