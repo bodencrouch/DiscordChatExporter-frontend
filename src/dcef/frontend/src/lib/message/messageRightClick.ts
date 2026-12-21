@@ -15,6 +15,7 @@ import { contextLink, copyLinkMenuItem, linkMenuItems, messageLinkMenuItems, ope
 import { videoMenuItems } from '../videoActions'
 import { audioMenuItems } from '../audioplayer/audioActions'
 import { textPreviewMenuItem } from '../textAttachmentActions'
+import { textSelectionMenuItem } from '../selectionActions'
 import { messageKind } from './messageEnums'
 import { buildPoll } from './messagePollData'
 import { pollMenuItems } from './pollActions'
@@ -103,12 +104,17 @@ function sourceLinkItems(message: Message, forwarded: boolean): MenuItem[] {
     ]
 }
 
-type MessageMenuOptions = { opener?: HTMLElement; jump?: () => unknown; unreadAction?: MenuItem }
+type MessageMenuOptions = {
+    opener?: HTMLElement
+    jump?: () => unknown
+    unreadAction?: MenuItem
+    selectionRow?: Element | null
+    selectionScope?: Element
+}
 
 export function onMessageRightClick(e: MouseEvent, message: Message, options: MessageMenuOptions = {}) {
     const target = e.target instanceof Element ? e.target : null
     const row = target?.closest('.message[data-id]')
-    const selection = window.getSelection()
     const items: MenuItem[] = []
     const opener = options.opener ?? (e.currentTarget instanceof HTMLElement ? e.currentTarget : null)
     const selectedSpoiler = target?.closest<HTMLButtonElement>(concealedSpoilerButton)
@@ -122,14 +128,10 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     if (spoilers.length > 1) {
         items.push({name: 'Reveal All Spoilers', action: () => spoilers.forEach(button => button.click())})
     }
-    if (row && selection && !selection.isCollapsed && selection.rangeCount) {
-        const scope = row.closest('.scroll-container') ?? row
-        const withinConversation = scope.contains(selection.anchorNode) && scope.contains(selection.focusNode)
-        if (withinConversation && selection.getRangeAt(0).intersectsNode(row)) {
-            const selectedText = selection.toString()
-            if (selectedText) items.push(copyItem('Copy Selection', selectedText))
-        }
-    }
+    const selectionRow = options.selectionRow ?? row ?? null
+    const selectionScope = options.selectionScope ?? selectionRow?.closest('.scroll-container') ?? selectionRow
+    const selectedText = textSelectionMenuItem(e, selectionRow, selectionScope)
+    if (selectedText) items.push(selectedText)
     const anchor = contextLink(target)
     const timestamp = anchor?.matches('a.timestamp')
     const time = target?.closest<HTMLTimeElement>('time[data-discord-timestamp]') ??

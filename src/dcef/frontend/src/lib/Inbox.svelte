@@ -16,6 +16,7 @@
     import { contextLink, linkMenuItems, messageLinkMenuItems } from './linkActions'
     import { onMessageRightClick } from './message/messageRightClick'
     import { bookmarkMenuItem } from './message/messageMenuItems'
+    import { textSelectionMenuItem } from './selectionActions'
     import MessageMarkdown from './message/MessageMarkdown.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
 
@@ -148,7 +149,9 @@
         if (!opener) return
         const unreadAction: MenuItem = {name: 'Mark as Read', action: () => readRow(location.channelId, opener)}
         const jump = () => openMessage(location)
-        if (preview) return onMessageRightClick(event, preview, {opener, jump, unreadAction})
+        if (preview) return onMessageRightClick(event, preview, {
+            opener, jump, unreadAction, selectionRow: opener.closest(inboxRow), selectionScope: list
+        })
         showMenu(event, [unreadAction, {name: 'Jump to Message', action: jump}, ...inboxMessageLinks(location)], opener)
     }
 
@@ -157,6 +160,8 @@
         if (!opener) return
         const anchor = contextLink(event.target instanceof Element ? event.target : null)
         const items = anchor && !anchor.hasAttribute('data-message-destination') ? linkMenuItems(anchor) : []
+        const selectedText = textSelectionMenuItem(event, opener.closest(inboxRow), list)
+        if (selectedText) items.unshift(selectedText)
         const text = message.content?.[0]?.content
         if (text) items.push(copyItem('Copy Text', text))
         items.push(

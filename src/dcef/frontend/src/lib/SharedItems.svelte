@@ -12,6 +12,7 @@
     import { videoMenuItems } from './videoActions'
     import { audioMenuItems } from './audioplayer/audioActions'
     import { textPreviewMenuItem } from './textAttachmentActions'
+    import { textSelectionMenuItem } from './selectionActions'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Image from './imagegallery/Image.svelte'
     import type { GalleryEntry, GalleryPagination } from './imagegallery/imagegalleryState.svelte'
@@ -162,6 +163,8 @@
         const target = event.target instanceof Element ? event.target : null
         const anchor = contextLink(target)
         const items: MenuItem[] = anchor ? linkMenuItems(anchor) : []
+        const selectedText = textSelectionMenuItem(event, trigger.closest('article'), list)
+        if (selectedText) items.unshift(selectedText)
         items.push(...videoMenuItems(target), ...audioMenuItems(target))
         const textPreview = textPreviewMenuItem(target)
         if (textPreview) items.push(textPreview)
