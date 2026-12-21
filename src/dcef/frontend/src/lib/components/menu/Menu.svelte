@@ -8,12 +8,16 @@
     const compact = window.matchMedia('(hover: none), (max-width: 490px)').matches
     const edgeMargin = 6
     const branchGap = 4
+    type RowPointer = { x: number; y: number; index: number }
     let root = $state<HTMLDivElement>()
     let submenu = $state<HTMLDivElement>()
     let active = $state(0)
     let branch = $state(-1)
     let activeChild = $state(0)
     let hoverTimer: ReturnType<typeof setTimeout> | undefined
+    let previousPointer: RowPointer | undefined
+    let branchPointer: RowPointer | undefined
+    let deferredHover = false
     let typed = ''
     let typedAt = 0
     let sheetDrag: { id: number; y: number } | undefined
@@ -28,12 +32,13 @@
         hoverTimer = undefined
     }
 
-    function delayHover(callback: () => void) {
+    function delayHover(callback: () => void, approaching = false) {
         cancelHover()
+        deferredHover = approaching
         hoverTimer = setTimeout(() => {
             hoverTimer = undefined
             callback()
-        }, 150)
+        }, approaching ? 500 : 150)
     }
 
     function close(restore = false) {
@@ -115,6 +120,7 @@
     async function openBranch(index: number, focus: boolean) {
         cancelHover()
         if (!menu.items[index]?.children?.length) return
+        branchPointer = previousPointer?.index === index ? previousPointer : undefined
         branch = index
         active = index
         activeChild = compact ? 1 : 0
@@ -129,6 +135,7 @@
         cancelHover()
         const previous = branch
         branch = -1
+        branchPointer = undefined
         typed = ''
         if (restore) {
             await tick()
@@ -146,25 +153,57 @@
         }
     }
 
+    function approachingSubmenu(from: RowPointer | undefined, point: RowPointer) {
+        if (!submenu || !branchPointer || !from) return false
+        const bounds = submenu.getBoundingClientRect()
+        const origin = branchPointer
+        const right = bounds.left > origin.x
+        const edge = right ? bounds.left : bounds.right
+        const distance = edge - origin.x
+        if (!distance || (point.x - from.x) * distance <= 0) return false
+
+        // Use the triangle from the last point on the parent row to the submenu's near edge.
+        const progress = (point.x - origin.x) / distance
+        if (progress <= 0 || progress >= 1) return false
+        const top = origin.y + (bounds.top - origin.y) * progress
+        const bottom = origin.y + (bounds.bottom - origin.y) * progress
+        return point.y >= top - 8 && point.y <= bottom + 8
+    }
+
+    function focusParentRow(index: number) {
+        if (active !== index || !root?.contains(document.activeElement)) move(index, false, false)
+    }
+
     function hover(event: PointerEvent, index: number, child: boolean) {
         if (compact || event.pointerType === 'touch') return
         if (child) {
             cancelHover()
+            previousPointer = undefined
             if (index !== activeChild || !submenu?.contains(document.activeElement)) move(index, true, false)
             return
         }
-        if (active !== index || !root?.contains(document.activeElement)) {
+        const previous = previousPointer
+        const point = {x: event.clientX, y: event.clientY, index}
+        previousPointer = point
+        if (index === branch) {
             cancelHover()
-            move(index, false, false)
-            if (index !== branch) {
-                delayHover(() => {
-                    if (menu.items[index]?.children?.length) void openBranch(index, false)
-                    else void closeBranch()
-                })
-            }
-        } else if (branch < 0 && menu.items[index]?.children?.length && !hoverTimer) {
-            delayHover(() => void openBranch(index, false))
+            branchPointer = point
+            focusParentRow(index)
+            return
         }
+        const approaching = approachingSubmenu(previous, point)
+        if (!approaching) focusParentRow(index)
+        const hasChildren = !!menu.items[index]?.children?.length
+        if (branch < 0 && !hasChildren) {
+            cancelHover()
+            return
+        }
+        if (hoverTimer && previous?.index === index && !deferredHover && !approaching) return
+        delayHover(() => {
+            focusParentRow(index)
+            if (hasChildren) void openBranch(index, false)
+            else void closeBranch()
+        }, approaching)
     }
 
     function typeahead(key: string, child: boolean) {
