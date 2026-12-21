@@ -9,6 +9,7 @@
     import { sharedAssetUrl, sharedItems, type SharedItem, type SharedKind, type SharedMessage } from './sharedItems'
     import { contextLink, linkMenuItems, messageLinkMenuItems } from './linkActions'
     import { videoMenuItems } from './videoActions'
+    import { audioMenuItems } from './audioplayer/audioActions'
     import { textPreviewMenuItem } from './textAttachmentActions'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Image from './imagegallery/Image.svelte'
@@ -160,7 +161,7 @@
         const target = event.target instanceof Element ? event.target : null
         const anchor = contextLink(target)
         const items: MenuItem[] = anchor ? linkMenuItems(anchor) : []
-        items.push(...videoMenuItems(target))
+        items.push(...videoMenuItems(target), ...audioMenuItems(target))
         const textPreview = textPreviewMenuItem(target)
         if (textPreview) items.push(textPreview)
         const image = contextImage(target)

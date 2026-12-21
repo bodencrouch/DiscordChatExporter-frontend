@@ -14,6 +14,7 @@ import { getViewUserState } from '../viewuser/viewUserState.svelte'
 import { contextImage, imageMenuItems } from '../imagegallery/imageActions'
 import { contextLink, copyLinkMenuItem, linkMenuItems, messageLinkMenuItems } from '../linkActions'
 import { videoMenuItems } from '../videoActions'
+import { audioMenuItems } from '../audioplayer/audioActions'
 import { textPreviewMenuItem } from '../textAttachmentActions'
 import { messageKind } from './messageEnums'
 import { buildPoll } from './messagePollData'
@@ -118,7 +119,7 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
         items.push(copyItem('Copy Discord Timestamp', time.dataset.discordTimestamp))
     }
     if (anchor && !timestamp) items.push(...linkMenuItems(anchor))
-    items.push(...videoMenuItems(target))
+    items.push(...videoMenuItems(target), ...audioMenuItems(target))
     const textPreview = textPreviewMenuItem(target)
     if (textPreview) items.push(textPreview)
     const emoji = target?.closest<HTMLElement>('[data-archive-emoji]')

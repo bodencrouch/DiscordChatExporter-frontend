@@ -9,7 +9,7 @@
     function keyboard(event: KeyboardEvent) {
         if ($contextMenu || event.defaultPrevented || !(event.target instanceof HTMLElement)) return
         const target = event.target.closest<HTMLElement>('[data-context]')
-        if (!target || event.target.closest(nativeControls)) return
+        if (!target || (event.target.closest(nativeControls) && !event.target.matches('input[type=range][data-range-context]'))) return
         if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
             event.preventDefault()
             event.target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))

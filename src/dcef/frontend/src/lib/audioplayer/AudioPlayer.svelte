@@ -11,6 +11,7 @@
     import { jumpToMessage } from '../message/messageRightClick'
     import { playbackRateItems, playbackRates } from '../playbackRates'
     import { mediaKey, seekMediaBy } from '../mediaKeyboard'
+    import { attachAudioPlaybackMenu } from './audioActions'
 
     let { src, voice, source, onJump }: {
         src: string;
@@ -121,18 +122,20 @@
         showMenu(event, playbackRateItems(speed, rate => { speed = rate }))
     }
 
+    function playbackItems(): MenuItem[] {
+        if (!audio || failed) return []
+        const replay = atAudioEnd(audio.currentTime, audio.duration, audio.ended)
+        return [
+            {name: replay ? 'Replay Audio' : audio.paused ? 'Play Audio' : 'Pause Audio', action: togglePlayback},
+            {name: volume ? 'Mute Audio' : 'Unmute Audio', action: toggleMute},
+            {name: 'Playback Speed', children: playbackRateItems(speed, rate => { speed = rate })}
+        ]
+    }
+
     function showOptions(event: MouseEvent) {
         const control = event.currentTarget
         if (!(control instanceof HTMLButtonElement)) return
-        const items: MenuItem[] = []
-        if (audio && !failed) {
-            const replay = atAudioEnd(audio.currentTime, audio.duration, audio.ended)
-            items.push(
-                {name: replay ? 'Replay Audio' : audio.paused ? 'Play Audio' : 'Pause Audio', action: togglePlayback},
-                {name: volume ? 'Mute Audio' : 'Unmute Audio', action: toggleMute},
-                {name: 'Playback Speed', children: playbackRateItems(speed, rate => { speed = rate })}
-            )
-        }
+        const items = playbackItems()
         const card = control.closest('[data-archive-file-card]')
         const file = card?.querySelector<HTMLAnchorElement>('a[download][data-archive-file]')
             ?? card?.querySelector<HTMLAnchorElement>('a[data-archive-file]')
@@ -170,7 +173,8 @@
     </div>
 {:else}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Only the focused controls in this player receive the shortcuts.) -->
-    <div class="audioplayer" class:voice role="group" aria-label={voice ? 'Voice message' : 'Audio player'} onkeydown={audioKeyboard}>
+    <div class="audioplayer" class:voice role="group" data-archive-audio data-context
+        use:attachAudioPlaybackMenu={playbackItems} aria-label={voice ? 'Voice message' : 'Audio player'} onkeydown={audioKeyboard}>
         <button type="button" class="play" bind:this={playButton} aria-keyshortcuts="J K L M"
             aria-label={playLabel} title={playLabel} onclick={togglePlayback}>
             <Icon name={atEnd ? 'player/restart' : paused ? 'player/play' : 'player/pause'} width={22} />
@@ -185,7 +189,7 @@
                         {/each}
                     </span>
                 {/if}
-                <input type="range" min="0" max={canSeek ? duration : 1} step="0.1" value={canSeek ? currentTime : 0}
+                <input type="range" data-range-context min="0" max={canSeek ? duration : 1} step="0.1" value={canSeek ? currentTime : 0}
                     aria-label={voice ? 'Seek voice message' : 'Seek audio'} aria-valuetext={formatTime(currentTime)}
                     disabled={!canSeek} oninput={event => { currentTime = event.currentTarget.valueAsNumber }} />
             </div>
@@ -206,7 +210,7 @@
                 <Icon name={volume === 0 ? 'player/volumeMuted' : volume < .5 ? 'player/volumeLow' : 'player/volumeHigh'} width={20} />
             </button>
             {#if !voice}
-            <input class="volume" type="range" min="0" max="1" step="0.05" value={volume}
+            <input class="volume" type="range" data-range-context min="0" max="1" step="0.05" value={volume}
                 aria-label="Audio volume" aria-valuetext={`${Math.round(volume * 100)}%`}
                 oninput={(event) => setVolume(event.currentTarget.valueAsNumber)} />
             {/if}
