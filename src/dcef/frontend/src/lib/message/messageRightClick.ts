@@ -9,13 +9,14 @@ import { getGuildState } from '../../js/stores/guildState.svelte'
 import { openArchiveDestination } from '../../js/stores/archiveNavigation'
 import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
+import { literalSearchPrompt } from '../search/searchQuery'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
 import { contextImageMenuItems } from '../imagegallery/imageActions'
 import { contextLink, copyLinkMenuItem, downloadFileItem, linkMenuItems, messageLinkMenuItems, openInNewTabItem, showMessageLinkMenu } from '../linkActions'
 import { videoMenuItems } from '../videoActions'
 import { audioMenuItems } from '../audioplayer/audioActions'
 import { textPreviewMenuItem } from '../textAttachmentActions'
-import { textSelectionMenuItem } from '../selectionActions'
+import { contextSelection } from '../selectionActions'
 import { spoilerTextMenuItem } from './spoilerTextActions'
 import { archivedCommandName, commandSearchFilter } from './commandText'
 import { messageKind } from './messageEnums'
@@ -26,8 +27,13 @@ import { withMessageNavigationFocus } from '../historyNavigation'
 
 export const concealedSpoilerButton = 'button[data-reveal-spoiler]:enabled'
 
-export async function searchArchive(prompt: string) {
+export async function searchArchive(prompt: string, source?: MessageLocation) {
     const guild = getGuildState()
+    if (source) {
+        const id = !source.guildId || /^0+$/.test(source.guildId) ? null : source.guildId
+        if (guild.guildId !== id) await openArchiveDestination({guild: id, channel: source.channelId})
+        if (guild.guildId !== id) return
+    }
     const search = getSearchState()
     archive.members = false
     if (archive.panel === 'inbox' || archive.panel === 'threads' || archive.panel === 'saved') archive.panel = ''
@@ -114,13 +120,7 @@ function commandMenuItems(message: Message): MenuItem[] {
     if (!name) return []
     return [
         copyItem('Copy Command', '/' + name),
-        {name: 'Search for Command', icon: 'search', action: async () => {
-            const guild = /^0+$/.test(message.guildId) ? null : message.guildId
-            if (getGuildState().guildId !== guild) {
-                await openArchiveDestination({guild, channel: message.channelId})
-            }
-            return searchArchive(commandSearchFilter(name))
-        }}
+        {name: 'Search for Command', icon: 'search', action: () => searchArchive(commandSearchFilter(name), message)}
     ]
 }
 
@@ -153,8 +153,15 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     }
     const selectionRow = options.selectionRow ?? row ?? null
     const selectionScope = options.selectionScope ?? selectionRow?.closest('.scroll-container') ?? selectionRow
-    const selectedText = textSelectionMenuItem(e, selectionRow, selectionScope)
-    if (selectedText) items.push(selectedText)
+    const selection = contextSelection(e, selectionRow, selectionScope)
+    if (selection?.text) {
+        items.push(copyItem('Copy Selection', selection.text))
+        const phrase = selection.text.trim()
+        if (selection.withinRow && phrase) {
+            items.push({name: 'Search for Selection', icon: 'search',
+                action: () => searchArchive(literalSearchPrompt(phrase), message)})
+        }
+    }
     const spoilerText = spoilerTextMenuItem(target)
     if (spoilerText) items.push(spoilerText)
     const timestamp = anchor?.matches('a.timestamp')
