@@ -187,7 +187,12 @@ const timestamp: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
 const messageLink: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
     order: SimpleMarkdown.defaultRules.autolink.order - 0.5,
     match(source, state, previous) {
-        const match = SimpleMarkdown.defaultRules.url.match(source, state, previous)
+        if (state.inLink) return null
+        const webLink = SimpleMarkdown.defaultRules.url.match(source, state, previous)
+        if (webLink) return importedConversationLink(webLink[0]) ? webLink : null
+        if (!state.inline || /[\w./:\\-]$/.test(previous || '')) return null
+        const match = /^discord:\/\/-\/channels\/[^\s<>()[\]"'`*|]+/i.exec(source)
+        if (match) match[0] = match[0].replace(/[.,!?;:}]+$/, '')
         return match && importedConversationLink(match[0]) ? match : null
     },
     parse(capture) {
@@ -195,7 +200,8 @@ const messageLink: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
         const href = importedConversationLink(original)
         return { href, original, message: href && new URL(href).searchParams.has('channelmessage') }
     },
-    html(node) {
+    html(node, _output, state) {
+        if (state.inLink) return SimpleMarkdown.sanitizeText(node.original)
         const label = node.message ? `message link ${CHEVRON_ICON}${MESSAGEBUBBLE_ICON}` : 'channel link'
         return SimpleMarkdown.htmlTag('a', `${CHANNEL_ICON} ${label}`, {
             class: 'message-mention', href: node.href, 'data-original-discord-link': node.original
