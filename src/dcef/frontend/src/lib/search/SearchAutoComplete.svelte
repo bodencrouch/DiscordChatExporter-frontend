@@ -28,6 +28,18 @@
     const guildState = getGuildState();
     const layoutState = getLayoutState();
 
+    function measureMobileSuggestions(element: HTMLElement) {
+        if (!layoutState.mobile) return
+        const update = () => layoutState.setSearchSuggestionsHeight(Math.ceil(element.getBoundingClientRect().height))
+        const observer = new ResizeObserver(update)
+        observer.observe(element)
+        update()
+        return () => {
+            observer.disconnect()
+            layoutState.setSearchSuggestionsHeight(0)
+        }
+    }
+
     let lastWord = $derived(searchState.selection.lastWord);
     let isKey = $derived(searchState.selection.lastWordIsKey);
     let lastKey = $derived(searchState.selection.lastKey);
@@ -375,7 +387,7 @@
     }
 </script>
 
-<div bind:this={list} class="autocomplete list" class:visible={visible} class:ismobile={layoutState.mobile}>
+<div bind:this={list} {@attach measureMobileSuggestions} class="autocomplete list" class:visible={visible} class:ismobile={layoutState.mobile}>
     <!-- <div>lastWord: {lastWord}</div>
     <div>isKey: {isKey}</div>
     <div>lastKey: {lastKey}</div>

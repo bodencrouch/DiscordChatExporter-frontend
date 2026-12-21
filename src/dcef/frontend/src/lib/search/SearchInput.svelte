@@ -4,7 +4,7 @@
     import Icon from "../icons/Icon.svelte";
     import SearchAutoComplete from "./SearchAutoComplete.svelte";
     import { getSearchState } from "./searchState.svelte";
-    import { isConversationScopedSearch } from './searchQuery'
+    import { isConversationScopedSearch, searchFieldParts } from './searchQuery'
 
     const searchState = getSearchState();
     const guildState = getGuildState();
@@ -12,26 +12,31 @@
 
 
     let focused = $state(false);
-    let searchPrompt = $derived.by(()=> {
-        setTimeout(() => {
-            updateSelection()
-        }, 0)
-        return searchState.searchPrompt
-    });
+    const searchPrompt = $derived(searchState.searchPrompt)
+    const parts = $derived(searchFieldParts(searchPrompt))
+    let scrollOffset = $state(0)
+    let lastSelection = ''
 
-    function inputOnFocus(event: FocusEvent & { currentTarget: EventTarget & HTMLInputElement; }) {
-        console.log("search focus")
-        focused = true;
-    }
-
+    $effect(() => {
+        searchPrompt
+        const timer = setTimeout(updateSelection, 0)
+        return () => clearTimeout(timer)
+    })
 
     function updateSelection() {
-        if (!domInput) {
-            return;
-        }
+        if (!domInput || !autocomplete) return
+        const {value, selectionStart, selectionEnd, scrollLeft} = domInput
+        scrollOffset = scrollLeft
+        const signature = JSON.stringify([value, selectionStart, selectionEnd])
+        if (signature === lastSelection) return
+        lastSelection = signature
+        searchState.setSelection(selectionStart, selectionEnd)
+        void autocomplete.promptChanged()
+    }
 
-        searchState.setSelection(domInput.selectionStart, domInput.selectionEnd);
-        autocomplete.promptChanged();
+    function inputOnFocus() {
+        focused = true
+        updateSelection()
     }
 
     async function inputOnKeyDown(event: KeyboardEvent & { currentTarget: EventTarget & HTMLInputElement; }) {
@@ -146,27 +151,35 @@
 <svelte:body onclick={onPageClick} />
 
 <div class="searchinput-wrapper" class:focused={focused} class:ismobile={layoutState.mobile} onfocusout={focusLeftSearch}>
-    <!-- {searchState.selection.start} {searchState.selection.end} {searchState.selection.textBefore} {searchState.selection.textSelected} {searchState.selection.textAfter} -->
-    <input
-        onfocus={inputOnFocus}
-        onkeydown={inputOnKeyDown}
-        onmouseup={updateSelection}
-        onkeyup={inputOnKeyUp}
-        type="text"
-        aria-label="Search messages" placeholder="Search"
-        value={searchPrompt}
-        bind:this={domInput}
-        oninput={searchPromptChanged}
-    />
-    {#if searchPrompt === ''}
-        <div class="icon">
-            <Icon name="other/magnifying-glass" width={16} />
-        </div>
-    {:else}
-        <button class="icon" onclick={()=>searchState.setSearchPrompt("")}>
-            <Icon name="modal/x" width={16} />
-        </button>
-    {/if}
+    <div class="field">
+        <div class="highlight-window" aria-hidden="true"><span class="highlight-text" style:transform={`translateX(${-scrollOffset}px)`}>
+            {#each parts as part}
+                {#if part.filter}<mark class="filter-highlight">{part.text}</mark>{:else}{part.text}{/if}
+            {/each}
+        </span></div>
+        <input
+            onfocus={inputOnFocus}
+            onkeydown={inputOnKeyDown}
+            onmouseup={updateSelection}
+            onkeyup={inputOnKeyUp}
+            onselect={updateSelection}
+            onscroll={updateSelection}
+            type="text"
+            aria-label="Search messages" placeholder="Search"
+            value={searchPrompt}
+            bind:this={domInput}
+            oninput={searchPromptChanged}
+        />
+        {#if searchPrompt === ''}
+            <div class="icon">
+                <Icon name="other/magnifying-glass" width={16} />
+            </div>
+        {:else}
+            <button type="button" class="icon" aria-label="Clear search" onclick={()=>searchState.setSearchPrompt("")}>
+                <Icon name="modal/x" width={16} />
+            </button>
+        {/if}
+    </div>
     <div class="autocomplete">
         <SearchAutoComplete domInput={domInput} visible={focused} bind:this={autocomplete} {focusInput} {blurInput} {dismissCalendar} />
     </div>
@@ -176,48 +189,68 @@
 <style>
     .searchinput-wrapper {
         position: relative;
-
-        input {
-            box-sizing: border-box;
-            width: 140px;
-            background-color: var(--rail);
-            color: var(--text-normal);
-            height: 25px;
-            border: 0px;
-            border-radius: 7px;
-            padding: 0px 30px 0 10px;
-            margin-right: 10px;
-            outline: none;
-            font-size: 14px;
-            font-weight: 500;
-        }
-        input::placeholder {
-            color: var(--subtle);
-        }
-
-        .icon {
-            position: absolute;
-            right: 10px;
-            top: 50%;
-            transform: translateY(-50%);
-            color: var(--subtle);
-            pointer-events: none;
-            margin-right: 4px;
-        }
-        button.icon {
-            cursor: pointer;
-            pointer-events: all;
-        }
     }
-
-    .searchinput-wrapper.focused {
-        input {
-            width: clamp(155px, 20vw, 285px);
-        }
+    .field {
+        position: relative;
+        width: 140px;
+        height: 25px;
+        border-radius: 7px;
+        background: var(--rail);
+        margin-right: 10px;
     }
-
-
-    .searchinput-wrapper.ismobile input {
+    input, .highlight-text {
+        font: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        letter-spacing: inherit;
+    }
+    input {
+        position: relative;
+        display: block;
         width: 100%;
+        height: 25px;
+        box-sizing: border-box;
+        background: transparent;
+        color: var(--text-normal);
+        border: 0;
+        border-radius: inherit;
+        padding: 0 30px 0 10px;
+        outline: none;
     }
+    input::placeholder { color: var(--subtle); }
+    .highlight-window {
+        position: absolute;
+        inset: 0 30px 0 10px;
+        overflow: hidden;
+        pointer-events: none;
+        user-select: none;
+    }
+    .highlight-text {
+        display: block;
+        line-height: 25px;
+        color: transparent;
+        white-space: pre;
+    }
+    .filter-highlight {
+        background: color-mix(in srgb, var(--link) 20%, transparent);
+        border-radius: 3px;
+        color: transparent;
+        font: inherit;
+        padding-block: 2px;
+    }
+
+    .icon {
+        position: absolute;
+        right: 7px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--subtle);
+        pointer-events: none;
+    }
+    button.icon {
+        cursor: pointer;
+        pointer-events: auto;
+    }
+    .searchinput-wrapper.focused .field { width: clamp(155px, 20vw, 285px); }
+    .searchinput-wrapper.ismobile .field { width: 100%; margin-right: 0; }
 </style>

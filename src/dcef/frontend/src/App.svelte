@@ -416,6 +416,7 @@
     class:threadshown={layoutState.threadshown} class:threadhidden={!layoutState.threadshown}
     class:mobilesearchopen={layoutState.mobileSearchOpen}
     style:--channel-sidebar-width={sidebarWidth + 'px'}
+    style:--search-suggestions-height={layoutState.searchSuggestionsHeight + 'px'}
     >
       <div id="archive-server-list" data-keyboard-section class="guilds" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><Guilds /></div>
       <div id="archive-channel-list" data-keyboard-section class="channels" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}>
@@ -615,8 +616,8 @@
   main.mobile .search-results {
     position: absolute;
     width: 100%;
-    height: calc(100% - 47px);
-    top: 47px;
+    bottom: 0;
+    top: calc(47px + var(--search-suggestions-height));
     left: 0;
   }
 

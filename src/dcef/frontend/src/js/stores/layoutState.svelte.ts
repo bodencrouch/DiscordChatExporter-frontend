@@ -11,6 +11,7 @@ let settingssidemenushown = $state(true);
 
 let windowWidth = $state(window.innerWidth);
 let windowHeight = $state(window.innerHeight);
+let searchSuggestionsHeight = $state(0)
 let mobile = $derived(windowWidth < 800);
 let mobileSearchOpen = $derived(mobile && !searchState.searchManuallyHidden);
 let searchshown = $derived(!searchState.searchManuallyHidden && searchState.canBeVisible &&
@@ -147,6 +148,12 @@ export function getLayoutState() {
         },
         get windowHeight() {
             return windowHeight;
+        },
+        get searchSuggestionsHeight() {
+            return searchSuggestionsHeight
+        },
+        setSearchSuggestionsHeight(height: number) {
+            searchSuggestionsHeight = height
         },
         get settingssidemenushown() {
             return settingssidemenushown;

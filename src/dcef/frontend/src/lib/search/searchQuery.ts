@@ -1,6 +1,15 @@
 type Token = { start: number; end: number; raw: string }
 export type SearchFilter = Token & { key: string; value: string }
 export const searchHighlightContext = Symbol('search highlight')
+export const searchFilterNames: Readonly<Record<string, string>> = {
+    from: 'From', from_id: 'From', mentions: 'Mentions', mentions_id: 'Mentions',
+    in: 'In', in_id: 'In', category: 'Category', category_id: 'Category',
+    before: 'Before', after: 'After', during: 'During', has: 'Has', file: 'File',
+    extension: 'Extension', reaction: 'Reaction', reaction_id: 'Reaction',
+    reaction_from: 'Reaction from', reaction_from_id: 'Reaction from', command: 'Command',
+    pinned: 'Pinned', edited: 'Edited', deleted: 'Deleted', message_id: 'Message ID', limit: 'Limit'
+}
+export const searchFilterKeys = new Set(Object.keys(searchFilterNames))
 
 function searchTokens(text: string): Token[] {
     const tokens: Token[] = []
@@ -62,6 +71,41 @@ export function searchFilters(text: string): SearchFilter[] {
 
 export function removeSearchFilter(text: string, filter: SearchFilter) {
     return (text.slice(0, filter.start).trimEnd() + ' ' + text.slice(filter.end).trimStart()).trim()
+}
+
+export function matchingDraftFilter(draft: string, submitted: string, filter: SearchFilter) {
+    if (draft === submitted) return filter
+    const occurrence = searchFilters(submitted).filter(item => item.raw === filter.raw && item.start < filter.start).length
+    return searchFilters(draft).filter(item => item.raw === filter.raw)[occurrence]
+}
+
+export function editSearchFilter(draft: string, submitted: string, filter: SearchFilter) {
+    const existing = matchingDraftFilter(draft, submitted, filter)
+    const prefix = draft.trimEnd()
+    const separator = prefix ? ' ' : ''
+    const text = existing ? draft : prefix + separator + filter.raw
+    const tokenStart = existing?.start ?? prefix.length + separator.length
+    const value = filter.raw.slice(filter.raw.indexOf(':') + 1)
+    const quoted = value.length >= 2 && value.startsWith('"') && /(?<!\\)"$/.test(value)
+    return {
+        text,
+        start: tokenStart + filter.raw.length - value.length + Number(quoted),
+        end: tokenStart + filter.raw.length - Number(quoted)
+    }
+}
+
+export function searchFieldParts(text: string) {
+    let start = 0
+    const parts: {text: string; filter: boolean}[] = []
+    for (const token of searchTokens(text)) {
+        const filter = splitFilter(token.raw)
+        if (!filter || !searchFilterKeys.has(filter.key)) continue
+        if (start < token.start) parts.push({text: text.slice(start, token.start), filter: false})
+        parts.push({text: token.raw, filter: true})
+        start = token.end
+    }
+    if (start < text.length) parts.push({text: text.slice(start), filter: false})
+    return parts
 }
 
 const locationFilters = new Set(['in', 'in_id', 'category', 'category_id'])

@@ -1,4 +1,4 @@
-import { activeSearchToken, removeSearchFilter, type SearchFilter } from "./searchQuery";
+import { activeSearchToken, matchingDraftFilter, removeSearchFilter, type SearchFilter } from "./searchQuery";
 import { getGuildState } from "../../js/stores/guildState.svelte";
 
 const guildState = getGuildState();
@@ -119,9 +119,8 @@ export function getSearchState() {
             filterLabels[token] = label
         },
         removeFilter(filter: SearchFilter) {
-            if (searchPrompt.slice(filter.start, filter.end) === filter.raw) {
-                searchPrompt = removeSearchFilter(searchPrompt, filter)
-            }
+            const draft = matchingDraftFilter(searchPrompt, submittedSearchPrompt, filter)
+            if (draft) searchPrompt = removeSearchFilter(searchPrompt, draft)
             submittedSearchPrompt = removeSearchFilter(submittedSearchPrompt, filter)
             void guildState.pushState()
         },

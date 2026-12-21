@@ -16,7 +16,8 @@
     import Message from '../message/Message.svelte';
     import { messageArrow, messageKeyboardItem } from '../message/messageKeyboard'
     import { getSearchState } from './searchState.svelte';
-    import { searchFilters, searchHighlightContext, searchHighlightPattern, type SearchFilter } from './searchQuery'
+    import { editSearchFilter, searchFilterKeys, searchFilterNames, searchFilters, searchHighlightContext, searchHighlightPattern, type SearchFilter } from './searchQuery'
+    import { copyItem, showMenu } from '../../js/stores/menuStore'
 
     const guildState = getGuildState()
     const searchState = getSearchState();
@@ -38,16 +39,8 @@
     const messages = $derived(sort === 'newest' ? page?.messages.slice().reverse() : page?.messages)
     const hasNextPage = $derived(!!(sort === 'newest' ? page?.prevPage : page?.nextPage))
 
-    const filterNames: Record<string, string> = {
-        from: 'From', from_id: 'From', mentions: 'Mentions', mentions_id: 'Mentions',
-        in: 'In', in_id: 'In', category: 'Category', category_id: 'Category',
-        before: 'Before', after: 'After', during: 'During', has: 'Has', file: 'File',
-        extension: 'Extension', reaction: 'Reaction', reaction_id: 'Reaction',
-        reaction_from: 'Reaction from', reaction_from_id: 'Reaction from', command: 'Command',
-        pinned: 'Pinned', edited: 'Edited', deleted: 'Deleted', message_id: 'Message ID'
-    }
     const filters = $derived(searchFilters(searchState.submittedSearchPrompt).filter(filter =>
-        Object.hasOwn(filterNames, filter.key)))
+        searchFilterKeys.has(filter.key)))
     const pinChanges = $derived(filters.some(filter => filter.key === 'pinned')
         ? pinOverridesFor(guildState.categories.flatMap(category =>
             category.channels.flatMap(channel => [channel._id, ...channel.threads.map(thread => thread._id)])))
@@ -59,8 +52,7 @@
     const browserState = $derived(pinChanges || reactionChanges.length
         ? {overrides: pinChanges, local_reactions: reactionChanges.length ? reactionChanges : undefined}
         : undefined)
-    const filterKeys = new Set([...Object.keys(filterNames), 'limit'])
-    setContext(searchHighlightContext, toStore(() => searchHighlightPattern(searchState.submittedSearchPrompt, filterKeys)))
+    setContext(searchHighlightContext, toStore(() => searchHighlightPattern(searchState.submittedSearchPrompt, searchFilterKeys)))
 
     function filterLabel(filter: SearchFilter) {
         if (filter.key === 'in_id') {
@@ -74,10 +66,37 @@
     async function removeFilter(filter: SearchFilter, index: number) {
         searchState.removeFilter(filter)
         await tick()
-        const remaining = filterBar?.querySelectorAll<HTMLButtonElement>('button.filter')
+        const remaining = filterBar?.querySelectorAll<HTMLButtonElement>('button.remove-filter')
         const next = remaining?.[Math.min(index, remaining.length - 1)]
         if (next) next.focus()
-        else document.querySelector<HTMLInputElement>('.searchinput-wrapper input')?.focus()
+        else searchInput()?.focus()
+    }
+
+    const searchInput = () => document.querySelector<HTMLInputElement>('main > .header-main .searchinput-wrapper input')
+
+    async function editFilter(filter: SearchFilter) {
+        const updated = editSearchFilter(searchState.searchPrompt, searchState.submittedSearchPrompt, filter)
+        searchState.setSearchPrompt(updated.text, false)
+        await tick()
+        const input = searchInput()
+        if (!input) return
+        input.focus()
+        input.setSelectionRange(updated.start, updated.end)
+    }
+
+    function filterMenu(event: MouseEvent, filter: SearchFilter, index: number) {
+        showMenu(event, [
+            {name: 'Edit Filter', action: () => editFilter(filter)},
+            copyItem('Copy Filter', filter.raw),
+            {name: 'Remove Filter', action: () => removeFilter(filter, index)}
+        ])
+    }
+
+    function keepSuggestionsSpaceUntilClick(event: PointerEvent) {
+        if (layoutState.mobile && layoutState.searchSuggestionsHeight && event.button === 0 &&
+            event.target instanceof Element && event.target.closest('button, a[href]')) {
+            event.preventDefault()
+        }
     }
 
     async function loadPage(step: number, guildId = apiGuildId, prompt = searchState.submittedSearchPrompt, order = sort, state = browserState) {
@@ -214,7 +233,8 @@
 {/snippet}
 
 
-<div class="channel-wrapper">
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions (keeps the result controls in place before their click) -->
+<div class="channel-wrapper" role="region" aria-label="Search results" onpointerdown={keepSuggestionsSpaceUntilClick}>
     <div class="search-header">
         <div class="header-txt" aria-live="polite">
             {#if countFailed}
@@ -232,11 +252,15 @@
     {#if filters.length}
         <div class="filters" bind:this={filterBar} role="group" aria-label="Active search filters">
             {#each filters as filter, index (filter.start)}
-                {@const label = filterNames[filter.key] + ': ' + filterLabel(filter)}
-                <button type="button" class="filter" title={label} aria-label={'Remove filter ' + label}
-                    onclick={() => removeFilter(filter, index)}>
-                    <span>{label}</span><span aria-hidden="true">×</span>
-                </button>
+                {@const label = searchFilterNames[filter.key] + ': ' + filterLabel(filter)}
+                <span class="filter">
+                    <button type="button" class="edit-filter" title={label} aria-label={'Edit filter ' + label}
+                        data-context onclick={() => editFilter(filter)} oncontextmenu={event => filterMenu(event, filter, index)}>
+                        <span>{label}</span>
+                    </button>
+                    <button type="button" class="remove-filter" aria-label={'Remove filter ' + label}
+                        onclick={() => removeFilter(filter, index)}>×</button>
+                </span>
             {/each}
         </div>
     {/if}
@@ -275,17 +299,17 @@
     .filter {
         max-width: 100%;
         display: inline-flex;
-        gap: 6px;
-        padding: 4px 7px;
         border-radius: 4px;
         background: var(--hover);
         color: var(--text-normal);
         white-space: nowrap;
-        cursor: pointer;
         font-size: 13px;
     }
-    .filter:hover { color: var(--text); }
-    .filter span:first-child { overflow: hidden; text-overflow: ellipsis; }
+    .filter button { padding: 4px 7px; border-radius: 4px; cursor: pointer; }
+    .filter button:hover { color: var(--text); background: var(--surface-selected); }
+    .edit-filter { min-width: 0; display: grid; }
+    .edit-filter span { overflow: hidden; text-overflow: ellipsis; }
+    .remove-filter { flex: none; color: var(--muted); }
     .channelthread-name-wrapper {
         display: flex;
         gap: 8px;
