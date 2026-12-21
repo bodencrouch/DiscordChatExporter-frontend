@@ -1,6 +1,6 @@
 <script lang="ts">
     import { archiveHref, checkUrl, isSpoilerAttachment } from "../../js/helpers";
-    import type { Asset, ChannelMention, Embed } from "../../js/interfaces";
+    import type { Asset, ChannelMention, Embed, Mention, Role } from "../../js/interfaces";
     import { tick } from 'svelte';
     import { gifs, online } from '../../js/stores/settingsStore.svelte';
     import MediaSpoiler from "./MediaSpoiler.svelte";
@@ -14,9 +14,12 @@
     interface MyProps {
         embed: Embed;
         channels?: ChannelMention[];
+        roles?: Role[];
+        mentions?: Mention[];
+        roleGuildId?: string | null;
         spoiler?: boolean;
     }
-    let { embed, channels = [], spoiler = false }: MyProps = $props();
+    let { embed, channels = [], roles = [], mentions = [], roleGuildId = null, spoiler = false }: MyProps = $props();
 
     let fieldGroups = $derived.by(()=> {
         let groups = []
@@ -167,7 +170,7 @@
                     {/if}
                     {#if embed.description}
                         <div class="description">
-                            <MessageMarkdown content={embed.description} emotes={embed.emotes ?? []} {channels} />
+                            <MessageMarkdown content={embed.description} emotes={embed.emotes ?? []} {channels} {roles} {mentions} {roleGuildId} />
                         </div>
                     {/if}
 
@@ -177,7 +180,7 @@
                                 {#each group as field}
                                     <div class="field field-{group.length}" class:inlinefield={field.isInline}>
                                         <div class="field-name">{field.name}</div>
-                                        <div class="field-value"><MessageMarkdown content={field.value} {channels} /></div>
+                                        <div class="field-value"><MessageMarkdown content={field.value} {channels} {roles} {mentions} {roleGuildId} /></div>
                                     </div>
                                 {/each}
                             {/each}

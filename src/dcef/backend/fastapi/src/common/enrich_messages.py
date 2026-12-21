@@ -85,26 +85,9 @@ def add_archived_emotes(messages: list, guild_id: str):
 		payload["emotes"] = list(local.values())
 
 
-def get_roles_from_db(role_ids: list, guild_id: str) -> dict:
-	"""
-	try to find roles from DB by their name
-	use exact match only
-	"""
-	collection_roles = Database.get_guild_collection(guild_id, "roles")
-	if len(role_ids) == 0:
-		return {}
-
-	or_ = []
-	for role_id in role_ids:
-		or_.append({"_id": role_id})
-
-	query = {"$or": or_}
-
-	roles = list(collection_roles.find(query))
-	return roles
-
-def add_archived_channel_mentions(messages: list, guild_id: str):
-	pattern = re.compile(r'<#(\d{17,24})>')
+def add_archived_mentions(messages: list, guild_id: str):
+	channel_pattern = re.compile(r'<#(\d{17,24})>')
+	role_pattern = re.compile(r'<@&(\d{17,24})>')
 	guild_id = pad_id(guild_id)
 	payloads = defaultdict(list)
 
@@ -115,10 +98,13 @@ def add_archived_channel_mentions(messages: list, guild_id: str):
 				continue
 			text.append(embed.get("description") or "")
 			text.extend(field.get("value") for field in embed.get("fields") or [] if isinstance(field, dict))
-		ids = dict.fromkeys(pad_id(id_) for part in text if isinstance(part, str) for id_ in pattern.findall(part))
+		parts = [part for part in text if isinstance(part, str)]
+		channel_ids = dict.fromkeys(pad_id(id_) for part in parts for id_ in channel_pattern.findall(part))
+		role_ids = dict.fromkeys(pad_id(id_) for part in parts for id_ in role_pattern.findall(part))
 		payload["channels"] = []
-		if ids:
-			payloads[source].append((payload, ids))
+		payload["roles"] = []
+		if (channel_ids or role_ids) and re.fullmatch(r"[0-9]{24}", source or ""):
+			payloads[source].append((payload, channel_ids, role_ids))
 
 	for message in messages:
 		collect(message, [row["content"] for row in message["content"]], guild_id)
@@ -126,20 +112,27 @@ def add_archived_channel_mentions(messages: list, guild_id: str):
 		if isinstance(forward, dict):
 			reference = message.get("reference")
 			source = (pad_id(reference.get("guildId")) if isinstance(reference, dict) else None) or guild_id
-			if re.fullmatch(r"[0-9]{24}", source):
-				collect(forward, [forward.get("content")], source)
+			collect(forward, [forward.get("content")], source)
 
 	allowed = set(Database.get_allowlisted_guild_ids()) if any(source != guild_id for source in payloads) else set()
 	for source, entries in payloads.items():
 		if allowed and source not in allowed:
 			continue
-		ids = {id_ for _, mentioned in entries for id_ in mentioned}
-		collection = Database.get_guild_collection(source, "channels")
-		channels = {item["_id"]: {**item, "guildId": source} for item in collection.find(
-			{"_id": {"$in": list(ids)}, "type": {"$nin": ["GuildCategory", "4", 4]}}, {"name": 1, "type": 1}
-		)}
-		for payload, mentioned in entries:
-			payload["channels"] = [channels[id_] for id_ in mentioned if id_ in channels]
+		channel_ids = {id_ for _, mentioned, _ in entries for id_ in mentioned}
+		role_ids = {id_ for _, _, mentioned in entries for id_ in mentioned}
+		channels = {}
+		roles = {}
+		if channel_ids:
+			collection = Database.get_guild_collection(source, "channels")
+			channels = {item["_id"]: {**item, "guildId": source} for item in collection.find(
+				{"_id": {"$in": list(channel_ids)}, "type": {"$nin": ["GuildCategory", "4", 4]}}, {"name": 1, "type": 1})}
+		if role_ids:
+			collection = Database.get_guild_collection(source, "roles")
+			roles = {role["_id"]: role for role in collection.find({"_id": {"$in": list(role_ids)}})}
+		for payload, mentioned_channels, mentioned_roles in entries:
+			payload["channels"] = [channels[id_] for id_ in mentioned_channels if id_ in channels]
+			payload["roles"] = [roles[id_] for id_ in mentioned_roles if id_ in roles]
+
 
 def get_channel_info(channel_id: str, guild_id: str):
 	"""
@@ -197,19 +190,7 @@ def enrich_messages(list_of_messages: list, guild_id: str) -> list:
 
 	add_archived_emotes(list_of_messages, guild_id)
 
-	# Resolve roles in both ordinary message content and archived text components.
-	regex = re.compile(r'<@&(\d{17,24})>')
-	role_ids_by_message = []
-	for message in list_of_messages:
-		text = [row["content"] for row in message["content"]]
-		text.append(message.get("componentText") or "")
-		role_ids_by_message.append(dict.fromkeys(pad_id(id_) for part in text for id_ in regex.findall(part)))
-	role_ids = {id_ for ids in role_ids_by_message for id_ in ids}
-	roles = {role["_id"]: role for role in get_roles_from_db(list(role_ids), guild_id)}
-	for message, ids in zip(list_of_messages, role_ids_by_message):
-		message["roles"] = [roles[id_] for id_ in ids if id_ in roles]
-
-	add_archived_channel_mentions(list_of_messages, guild_id)
+	add_archived_mentions(list_of_messages, guild_id)
 
 	for message in list_of_messages:
 		if message["type"] == "ThreadCreated":

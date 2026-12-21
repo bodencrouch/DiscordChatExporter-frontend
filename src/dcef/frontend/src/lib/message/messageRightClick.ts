@@ -49,6 +49,10 @@ export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser, c
             dialog?.close()
             return searchArchive('from_id:' + id)
         }})
+        items.push({name: 'Search Mentions', icon: 'search', action: () => {
+            dialog?.close()
+            return searchArchive('mentions_id:' + id)
+        }})
         if (dialog?.hasAttribute('data-reactions-dialog')) items.push({name: 'Search Reactions', icon: 'search', action: () => {
             dialog.close()
             return searchArchive('reaction_from_id:' + id)
@@ -58,7 +62,8 @@ export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser, c
                 if (inProfile) dialog?.close()
                 setCurrentUser(author._id, author.nickname || author.name, author.name, checkUrl(author.avatar, true))
             }},
-            copyItem('Copy User ID', id, true)
+            copyItem('Copy User ID', id, true),
+            copyItem('Copy User Mention', `<@${id}>`)
         )
     }
     showMenu(e, items, trigger)

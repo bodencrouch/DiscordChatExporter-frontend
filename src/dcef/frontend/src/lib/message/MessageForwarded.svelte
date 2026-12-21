@@ -22,6 +22,9 @@
     let poll = $derived(forward ? buildPoll(forward) : null)
     let reference = $derived(referencedArchiveMessage(message))
     let location = $derived(reference ?? referencedMessageLocation(message))
+    let roles = $derived(forward?.roles ?? [])
+    let mentions = $derived(reference?.mentions ?? [])
+    let roleGuildId = $derived(location?.guildId ?? null)
     setContext(channelMentionGuildContext, () => reference === null ? undefined : location?.guildId)
     const snapshotMedia = () => ({
         attachments: forward?.attachments?.filter(asset => asset?._id) ?? [],
@@ -42,12 +45,19 @@
 <figure data-forwarded aria-label="Forwarded message">
     <figcaption>Forwarded</figcaption>
     {#if forward}
-        {#if forward.content}<MessageMarkdown content={forward.content} emotes={forward.emotes ?? []} channels={forward.channels ?? []} />{/if}
+        {#if forward.content}
+            <MessageMarkdown content={forward.content} emotes={forward.emotes ?? []}
+                channels={forward.channels ?? []} {roles} {mentions} {roleGuildId} />
+        {/if}
         {#if poll}<MessagePoll {poll} emotes={forward.emotes ?? []} onActions={event => onMessageRightClick(event, message)} />{/if}
         {#each media.embeds as embed}
-            {#if embed !== poll?.summaryEmbed}<MessageEmbed {embed} channels={forward.channels} spoiler={embedSpoiler(embed.url)} />{/if}
+            {#if embed !== poll?.summaryEmbed}
+                <MessageEmbed {embed} channels={forward.channels} {roles} {mentions} {roleGuildId} spoiler={embedSpoiler(embed.url)} />
+            {/if}
         {/each}
-        {#if components.length}<MessageComponents {components} attachments={media.attachments} context={forward} />{/if}
+        {#if components.length}
+            <MessageComponents {components} attachments={media.attachments} context={{ ...forward, mentions, guildId: roleGuildId ?? undefined }} />
+        {/if}
         {#if attachments.length}<MessageAttachments {attachments} flags={forward.flags} />{/if}
         {#if media.stickers.length}<MessageStickers stickers={media.stickers} />{/if}
     {:else}

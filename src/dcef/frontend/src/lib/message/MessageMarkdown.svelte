@@ -18,7 +18,8 @@
     import { checkUrl, copyTextToClipboard, type MessageLocation } from "../../js/helpers";
     import { getImagegalleryState, imageMessageContext } from '../imagegallery/imagegalleryState.svelte'
     import { archive, notify } from "../../js/stores/archive.svelte";
-    import { copyItem, showMenu } from "../../js/stores/menuStore";
+    import { showMenu } from "../../js/stores/menuStore";
+    import { roleCopyItems } from './mentionActions'
 
     export let content: string
     export let emotes: Emoji[] = []
@@ -78,8 +79,7 @@
             if (event.type === 'contextmenu') {
                 showMenu(event, [
                     {name: 'View Role Members', icon: 'members', action: () => { archive.roleMembers = scope }},
-                    copyItem('Copy Role Name', role.name),
-                    copyItem('Copy Role ID', BigInt(role._id).toString())
+                    ...roleCopyItems(role)
                 ], roleButton)
             } else {
                 event.stopPropagation()

@@ -4,10 +4,11 @@
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import Image from '../imagegallery/Image.svelte'
     import { onUserRightClick, searchArchive } from '../message/messageRightClick'
-    import { contextMenu, copyItem, showMenu } from '../../js/stores/menuStore'
+    import { contextMenu, showMenu } from '../../js/stores/menuStore'
     import type { Role } from '../../js/interfaces'
     import Menu from '../components/menu/Menu.svelte'
     import { getViewUserState } from './viewUserState.svelte'
+    import { roleCopyItems } from '../message/mentionActions'
 
     const viewUserState = getViewUserState()
     let dialog = $state<HTMLDialogElement>()
@@ -44,11 +45,7 @@
     }
 
     function roleActions(event: MouseEvent, role: Role) {
-        const items = [copyItem('Copy Role Name', role.name)]
-        if (/^\d+$/.test(role._id) && !/^0+$/.test(role._id)) {
-            items.push(copyItem('Copy Role ID', BigInt(role._id).toString()))
-        }
-        showMenu(event, items)
+        showMenu(event, roleCopyItems(role))
     }
 
     function closeProfile() {

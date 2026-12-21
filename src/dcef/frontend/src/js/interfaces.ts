@@ -210,6 +210,7 @@ export interface ForwardedMessage {
 	embeds?: Embed[];
 	stickers?: Sticker[];
 	emotes?: Emoji[];
+	roles?: Role[];
 	channels?: ChannelMention[];
 }
 

@@ -75,7 +75,10 @@
 			{/each}
 			{#if poll}<div><MessagePoll {poll} emotes={message.emotes ?? []} onActions={event => onMessageRightClick(event, message)} /></div>{/if}
 			{#each message.embeds ?? [] as embed}
-				{#if embed !== poll?.summaryEmbed}<div><MessageEmbed {embed} channels={message.channels} spoiler={embedSpoiler(embed.url)} /></div>{/if}
+				{#if embed !== poll?.summaryEmbed}
+					<div><MessageEmbed {embed} channels={message.channels} roles={message.roles ?? []}
+						mentions={message.mentions ?? []} roleGuildId={message.guildId} spoiler={embedSpoiler(embed.url)} /></div>
+				{/if}
 			{/each}
 			{#if components.length}
 				<MessageComponents {components} attachments={message.attachments ?? []} context={message} />
