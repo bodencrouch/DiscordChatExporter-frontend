@@ -1,4 +1,4 @@
-import { archiveMessageLink, importedConversationLink, isDiscordUrl, originalDiscordMessageLink, type MessageLocation } from '../js/helpers'
+import { archiveMessageLink, importedConversationLink, isDiscordUrl, originalDiscordChannelLink, originalDiscordMessageLink, type MessageLocation } from '../js/helpers'
 import { copyItem, type MenuItem } from '../js/stores/menuStore'
 import { archiveDestinationFromHref, openArchiveLink } from '../js/stores/archiveNavigation'
 import { copyLink } from '../js/stores/linkClipboard'
@@ -13,11 +13,15 @@ export function openInNewTabItem(name: string, href: string): MenuItem {
     return {name, icon: 'link', action: () => window.open(href, '_blank', 'noopener,noreferrer')}
 }
 
+export function copyLinkMenuItem(name: string, href: string, divider = false): MenuItem {
+    return {name, icon: 'link', divider, action: () => copyLink(name, href)}
+}
+
 export function messageLinkMenuItems(message: MessageLocation, divider = false): MenuItem[] {
     const href = archiveMessageLink(message)
-    const items: MenuItem[] = [{name: 'Copy Message Link', icon: 'link', divider, action: () => copyLink('Copy Message Link', href)}]
+    const items = [copyLinkMenuItem('Copy Message Link', href, divider)]
     const original = originalDiscordMessageLink(message)
-    if (original) items.push({name: 'Copy Original Discord Link', icon: 'link', action: () => copyLink('Copy Original Discord Link', original)})
+    if (original) items.push(copyLinkMenuItem('Copy Original Discord Link', original))
     items.push(openInNewTabItem('Open Message in New Tab', href))
     return items
 }
@@ -40,12 +44,20 @@ export function linkMenuItems(anchor: HTMLAnchorElement): MenuItem[] {
         }
         return items
     }
-    const items = [copyItem('Copy Link', href)]
-    const source = anchor.dataset.originalDiscordLink
-    if (source && importedConversationLink(source) === href) {
-        items.push(copyItem('Copy Original Link', /^https?:\/\//i.test(source) ? source : 'https://' + source))
-    }
     const destination = archiveDestinationFromHref(href)
+    const items = [destination ? copyLinkMenuItem('Copy Link', href) : copyItem('Copy Link', href)]
+    if (destination?.channel) {
+        const { guild, channel, id } = destination
+        const source = anchor.dataset.originalDiscordLink
+        const sourceArchive = source ? importedConversationLink(source) : null
+        const sourceLocation = sourceArchive ? archiveDestinationFromHref(sourceArchive) : null
+        const sameSource = sourceLocation && sourceLocation.guild === guild &&
+            sourceLocation.channel === channel && sourceLocation.id === id
+        const original = sameSource && source ? (/^https?:\/\//i.test(source) ? source : 'https://' + source)
+            : id ? originalDiscordMessageLink({ guildId: guild, channelId: channel, _id: id })
+            : originalDiscordChannelLink(guild, channel)
+        if (original) items.push(copyLinkMenuItem('Copy Original Link', original))
+    }
     items.push({
         name: 'Open Link', icon: 'link', action: () => {
             if (destination) return openArchiveLink(anchor, destination)

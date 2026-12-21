@@ -12,7 +12,7 @@ import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
 import { contextImage, imageMenuItems } from '../imagegallery/imageActions'
-import { contextLink, linkMenuItems, messageLinkMenuItems } from '../linkActions'
+import { contextLink, copyLinkMenuItem, linkMenuItems, messageLinkMenuItems } from '../linkActions'
 import { videoMenuItems } from '../videoActions'
 import { textPreviewMenuItem } from '../textAttachmentActions'
 import { messageKind } from './messageEnums'
@@ -138,11 +138,11 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     if (forward && !anchor?.hasAttribute('data-forward-source')) {
         const source = referencedArchiveMessage(message) ?? referencedMessageLocation(message)
         const link = source && originalDiscordMessageLink(source)
-        if (link) items.push(copyItem('Copy Forwarded Source Discord Link', link))
+        if (link) items.push(copyLinkMenuItem('Copy Forwarded Source Discord Link', link))
     } else if (!forward && (kind === 'Reply' || kind === 'ThreadStarterMessage' || kind === 'ChannelPinnedMessage') && !referencedArchiveMessage(message)) {
         const reference = referencedMessageLocation(message)
         const source = reference && originalDiscordMessageLink(reference)
-        if (source) items.push(copyItem('Copy Referenced Discord Link', source))
+        if (source) items.push(copyLinkMenuItem('Copy Referenced Discord Link', source))
     }
     items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
     const trigger = target?.closest<HTMLElement>('a[href], [data-archive-image-control], [data-copy-code], [data-archive-text-preview], video[data-context], button, input')

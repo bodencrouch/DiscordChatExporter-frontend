@@ -5,7 +5,7 @@ import { archive, markRead, openChannelDetails, openSharedItems, openThreads, to
 import { findChannel } from '../../js/stores/guildState.svelte'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { focusConversationSearch } from '../search/focusConversationSearch'
-import { openInNewTabItem } from '../linkActions'
+import { copyLinkMenuItem, openInNewTabItem } from '../linkActions'
 
 export function channelMenu(e: MouseEvent, channel: Channel, thread = false, options: {
     afterRemove?: () => void
@@ -36,7 +36,7 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
         {name: favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: 'saved', action: () => {
             if (toggleFavorite(channel._id) && favorite) options.afterRemove?.()
         }},
-        copyItem('Copy ' + kind + ' Link', href, true)
+        copyLinkMenuItem('Copy ' + kind + ' Link', href, true)
     ]
     if (thread) {
         const following = archive.followedThreads.includes(channel._id)
@@ -47,15 +47,15 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
     if (archive.unread[channel._id]) {
         items.unshift({name: 'Mark as Read', action: () => markRead(channel._id)})
     }
-    if (original) items.push(copyItem('Copy Original Discord Link', original))
+    if (original) items.push(copyLinkMenuItem('Copy Original Discord Link', original))
     items.push(openInNewTabItem('Open ' + kind + ' in New Tab', href))
     const matchId = options.matchingMessageId
     if (thread && matchId && /^[0-9]{17,24}$/.test(matchId) && !/^0+$/.test(matchId)) {
         const message = {guildId: channel.guildId, channelId: channel._id, _id: matchId.padStart(24, '0')}
         const matchHref = archiveMessageLink(message)
         const matchOriginal = originalDiscordMessageLink(message)
-        items.push(copyItem('Copy Matching Message Link', matchHref, true))
-        if (matchOriginal) items.push(copyItem('Copy Matching Message Discord Link', matchOriginal))
+        items.push(copyLinkMenuItem('Copy Matching Message Link', matchHref, true))
+        if (matchOriginal) items.push(copyLinkMenuItem('Copy Matching Message Discord Link', matchOriginal))
         items.push(openInNewTabItem('Open Matching Message in New Tab', matchHref))
     }
     if (channel.topic) items.push(copyItem('Copy Topic', channel.topic))
