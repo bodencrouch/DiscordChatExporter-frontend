@@ -100,6 +100,12 @@
             } else if (target !== 'first') {
                 const row = id ? scrollContainer.querySelector<HTMLElement>(`:scope > [data-messageid="${CSS.escape(id)}"]`) : null
                 if (row) {
+                    if (anchor?.id === id) {
+                        // Resolve the row's fonts before applying the saved pixel offset.
+                        row.getBoundingClientRect()
+                        await document.fonts.ready
+                        if (!mounted) return
+                    }
                     const top = row.getBoundingClientRect().top - scrollContainer.getBoundingClientRect().top
                     const offset = anchor && anchor.id === id ? anchor.offset : (scrollContainer.clientHeight - row.offsetHeight) / 2
                     scrollContainer.scrollTop += top - offset
