@@ -9,10 +9,12 @@
     import Menu from './components/menu/Menu.svelte'
     import { messageLinkMenuItems } from './linkActions'
     import Message from './message/Message.svelte'
+    import { messageKeyboardItem } from './message/messageKeyboard'
     import { messageCopyText, onMessageRightClick } from './message/messageRightClick'
 
     const pageSize = archiveMessageBatchSize
     let dialog = $state<HTMLDialogElement>()
+    let closeButton = $state<HTMLButtonElement>()
     let searchInput = $state<HTMLInputElement>()
     let list = $state<HTMLDivElement>()
     let opener: HTMLElement | null = null
@@ -40,6 +42,7 @@
     const page = $derived(Math.min(requestedPage, lastPage))
     const visible = $derived(matches.slice(page * pageSize, (page + 1) * pageSize))
     const previewTargets = $derived(searching ? archive.bookmarks : visible)
+    const cardSelector = '[data-saved-message]'
 
     function markLocation(mark: Bookmark): MessageLocation {
         return {guildId: mark.guild, channelId: mark.channel, _id: mark.id}
@@ -48,6 +51,19 @@
     $effect(() => {
         requestPreviews(previewTargets)
         return () => previewRequest?.abort()
+    })
+
+    $effect.pre(() => {
+        const displayed = visible
+        const active = document.activeElement
+        const card = active?.closest<HTMLElement>(cardSelector)
+        if (!card || card.parentElement !== list || displayed.some(mark => mark.id === card.dataset.savedMessage)) return
+        const index = Array.from(list.children).indexOf(card)
+        void tick().then(() => {
+            if (dialog?.open && document.activeElement === document.body) {
+                focusCard(index, active)
+            }
+        })
     })
 
     function requestPreviews(bookmarks: Bookmark[]) {
@@ -85,6 +101,49 @@
         if (list) list.scrollTop = 0
     }
 
+    function focusCard(index: number, previous?: Element | null) {
+        const cards = list?.querySelectorAll<HTMLElement>(cardSelector)
+        const card = cards?.[index < 0 ? cards.length - 1 : Math.min(index, cards.length - 1)]
+        const control = previous?.matches('[data-saved-actions]') ? '[data-saved-actions]'
+            : previous?.matches(messageKeyboardItem) ? messageKeyboardItem : 'a.destination'
+        const destination = card?.querySelector<HTMLElement>(control) ??
+            card?.querySelector<HTMLElement>('a.destination') ?? searchInput ?? closeButton
+        destination?.focus()
+    }
+
+    async function keyboard(event: KeyboardEvent) {
+        if (event.defaultPrevented || event.isComposing || $contextMenu) return
+        if (event.key === 'Escape') {
+            void dismiss(event)
+            return
+        }
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+        const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+        if (!step || !(event.target instanceof HTMLElement)) return
+        const target = event.target
+        if (target === searchInput && step > 0 && visible.length) {
+            event.preventDefault()
+            focusCard(0)
+            return
+        }
+        if (!target.matches(`a.destination, [data-saved-actions], ${messageKeyboardItem}`)) return
+        const card = target.closest<HTMLElement>(cardSelector)
+        if (!card || !list || card.parentElement !== list) return
+        const index = Array.from(list.children).indexOf(card) + step
+        event.preventDefault()
+        if (index >= 0 && index < visible.length) {
+            focusCard(index, target)
+        } else if (page + step >= 0 && page + step <= lastPage) {
+            selectPage(page + step)
+            await tick()
+            if (dialog?.open && (document.activeElement === document.body || document.activeElement === target)) {
+                focusCard(step > 0 ? 0 : -1, target)
+            }
+        } else if (step < 0) {
+            searchInput?.focus()
+        }
+    }
+
     function menu(event: MouseEvent, mark: Bookmark, message: ArchivedMessage | null | undefined) {
         if (message) return onMessageRightClick(event, message)
         const items = [
@@ -102,10 +161,6 @@
         if (opener?.isConnected) opener.focus({ preventScroll: true })
     }
 
-    function closeWithEscape(event: KeyboardEvent) {
-        if (event.key === 'Escape' && !event.isComposing && !$contextMenu) void dismiss(event)
-    }
-
     onMount(() => {
         const element = dialog
         if (!element) return
@@ -121,11 +176,11 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <dialog bind:this={dialog} data-context-host aria-label="Saved messages" oncancel={dismiss}
-    onkeydown={closeWithEscape} onclick={event => { if (event.target === dialog) void dismiss() }}>
+    onkeydown={keyboard} onclick={event => { if (event.target === dialog) void dismiss() }}>
     <section>
         <header class="title">
             <h2>Saved messages</h2>
-            <button type="button" aria-label="Close saved messages" onclick={() => dismiss()}><ArchiveIcon name="close" /></button>
+            <button type="button" bind:this={closeButton} aria-label="Close saved messages" onclick={() => dismiss()}><ArchiveIcon name="close" /></button>
         </header>
         {#if archive.bookmarks.length}
             <input type="search" placeholder="Search messages, authors, or channels" aria-label="Filter saved messages"
@@ -134,13 +189,13 @@
                 {#each visible as mark (mark.id)}
                     {@const target = markLocation(mark)}
                     {@const message = previews[messageLocationKey(target)]}
-                    <article aria-label="Saved message in {mark.name}">
+                    <article data-saved-message={mark.id} aria-label="Saved message in {mark.name}">
                         <header class="source">
                             <strong>#{mark.name}</strong>
                             <a class="destination" data-context oncontextmenu={event => menu(event, mark, message)} href={archiveLink(mark.guild, mark.channel, mark.id)}
                                 aria-label="Jump to saved message in {mark.name}">Jump</a>
-                            <button type="button" aria-haspopup="menu" aria-label="Saved message actions"
-                                onclick={event => menu(event, mark, message)}>•••</button>
+                            <button type="button" data-saved-actions data-context data-touch-context aria-haspopup="menu" aria-label="Saved message actions"
+                                onclick={event => menu(event, mark, message)} oncontextmenu={event => menu(event, mark, message)}><ArchiveIcon name="more" size={18} /></button>
                         </header>
                         {#if message}
                             <Message {message} previousMessage={null} showActions={false} mergeMessages={false} />
