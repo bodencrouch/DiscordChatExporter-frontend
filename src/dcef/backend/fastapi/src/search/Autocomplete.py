@@ -6,6 +6,37 @@ from ..common.Database import Database
 from ..common.helpers import pad_id
 
 
+def autocomplete_commands(guild_id: str, partial_command: str, limit: int):
+	"""Suggest distinct archived command names, ordered by the number of visible messages."""
+	if limit < 1 or len(partial_command) > 128:
+		return []
+	collection = Database.get_guild_collection(guild_id, "messages")
+	prefix = partial_command.strip().removeprefix("/").strip()
+	query = {
+		"interaction.name": {"$regex": r"^\s*/?\s*" + re.escape(prefix), "$options": "i"},
+		"$expr": {"$eq": [{"$type": "$interaction.name"}, "string"]},
+		"author._id": {"$nin": Database.get_denylisted_user_ids()},
+	}
+	clean_name = {"$cond": [
+		{"$eq": [{"$substrCP": ["$name", 0, 1]}, "/"]},
+		{"$substrCP": ["$name", 1, {"$strLenCP": "$name"}]},
+		"$name",
+	]}
+	rows = collection.aggregate([
+		{"$match": query},
+		{"$project": {"name": {"$trim": {"input": "$interaction.name"}}}},
+		{"$project": {"name": {"$trim": {"input": clean_name}}}},
+		{"$match": {"name": {"$ne": ""}}},
+		{"$group": {"_id": "$name", "count": {"$sum": 1}}},
+		{"$sort": {"count": -1, "_id": 1}},
+		{"$limit": min(limit, 25)},
+	], collation={"locale": "en", "strength": 2})
+	return [
+		{"key": row["_id"], "description2": f'{row["count"]} {"message" if row["count"] == 1 else "messages"}'}
+		for row in rows
+	]
+
+
 def autocomplete_categories(guild_id: str, partial_category: str, limit: int):
 	"""
 	Searches for categories.

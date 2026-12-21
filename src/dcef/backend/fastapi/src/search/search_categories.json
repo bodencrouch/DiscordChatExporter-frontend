@@ -6,7 +6,7 @@
 		"type": "string",
 		"multiple": true,
 		"mapTo": "command_names",
-		"autocompleteApi": null
+		"autocompleteApi": "commands"
 	},
 	{
 		"key": "from",

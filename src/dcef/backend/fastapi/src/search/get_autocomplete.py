@@ -48,6 +48,8 @@ def search_autocomplete(guild_id: str, key: str = None, value: str = None, limit
 		return Autocomplete.autocomplete_extensions(padded_guild_id, value, limit)
 	elif (key == "reactions"):
 		return Autocomplete.autocomplete_reactions(padded_guild_id, value, limit)
+	elif (key == "commands"):
+		return Autocomplete.autocomplete_commands(padded_guild_id, value, limit)
 	elif (key == "channels"):
 		return Autocomplete.autocomplete_channels(padded_guild_id, value, limit)
 	elif (key == "categories"):

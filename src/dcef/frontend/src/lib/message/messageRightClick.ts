@@ -17,7 +17,7 @@ import { audioMenuItems } from '../audioplayer/audioActions'
 import { textPreviewMenuItem } from '../textAttachmentActions'
 import { textSelectionMenuItem } from '../selectionActions'
 import { spoilerTextMenuItem } from './spoilerTextActions'
-import { archivedCommandName } from './commandText'
+import { archivedCommandName, commandSearchFilter } from './commandText'
 import { messageKind } from './messageEnums'
 import { buildPoll } from './messagePollData'
 import { pollMenuItems } from './pollActions'
@@ -116,8 +116,7 @@ function commandMenuItems(message: Message): MenuItem[] {
             if (getGuildState().guildId !== guild) {
                 await openArchiveDestination({guild, channel: message.channelId})
             }
-            const value = name.replaceAll('"', '\\"') + (name.endsWith('\\') ? ' ' : '')
-            return searchArchive(`command:"${value}"`)
+            return searchArchive(commandSearchFilter(name))
         }}
     ]
 }

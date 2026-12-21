@@ -7,6 +7,7 @@
     import { fetchAutocomplete } from "../../js/stores/api";
     import { guildLocalEmoji, reactionSearchName } from '../../js/stores/localReactions.svelte'
     import ReactionEmoji from '../message/ReactionEmoji.svelte'
+    import { commandSearchFilter } from '../message/commandText'
     import { findChannelsByName, findThreadsByName, getGuildState } from "../../js/stores/guildState.svelte";
     import Icon from "../icons/Icon.svelte";
     import ChannelIcon from "../menuchannels/ChannelIcon.svelte";
@@ -39,6 +40,11 @@
     let threadAutoComplete = $state<Channel[]>([])
     let filenameAutoComplete = $state([])
     type EmojiSuggestion = {id?: string; key: string; description2: string; icon?: Asset | null; localEmoji?: Emoji}
+    type CommandSuggestion = {key: string; description2: string}
+    let archivedCommands = $state<{guildId: string | null; value: string; suggestions: CommandSuggestion[]} | null>(null)
+    const commandsAutoComplete = $derived(
+        !isKey && archivedCommands && lastKey.toLowerCase() === 'command' && archivedCommands.guildId === guildState.guildId &&
+        archivedCommands.value === lastValue ? archivedCommands.suggestions : [])
     let archivedEmojis = $state<{guildId: string | null; value: string; suggestions: EmojiSuggestion[]} | null>(null)
     const emojiTerm = $derived((isKey ? lastKey : lastValue).replace(/^:|:$/g, '').toLowerCase())
     const emojisAutoComplete = $derived.by(() => {
@@ -279,6 +285,7 @@
         threadAutoComplete = []
         filenameAutoComplete = []
         archivedEmojis = null
+        archivedCommands = null
         selectBoolean = false
         showCalendar = false
         if (!lastWord) return
@@ -320,6 +327,11 @@
         } else if (key === 'file') {
             const files = await fetchAutocomplete(guildId, "filenames", value, 10)
             if (request === suggestionRequest) filenameAutoComplete = files
+        } else if (key === 'command') {
+            const found = await fetchAutocomplete(guildId, 'commands', value, 10)
+            if (request === suggestionRequest && Array.isArray(found)) {
+                archivedCommands = {guildId, value, suggestions: found.filter(item => typeof item?.key === 'string')}
+            }
         } else if (key === 'reaction') {
             const term = emojiTerm
             const emojis = await fetchAutocomplete(guildId, "reactions", term, 10)
@@ -440,6 +452,18 @@
                             <div class="icon"><Icon name="other/plus" width={18} /></div>
                         </div>
                     </div>
+                {/each}
+            </div>
+        {/if}
+        {#if commandsAutoComplete.length > 0}
+            <hr>
+            <div class="list-group">
+                <div class="category"><div>Commands</div></div>
+                {#each commandsAutoComplete as command (command.key)}
+                    <button type="button" tabindex="-1" class="item item-user item-command"
+                        title={command.description2} onclick={() => selectFullSuggestion(commandSearchFilter(command.key))}>
+                        <span class="displayname">/{command.key}</span>
+                    </button>
                 {/each}
             </div>
         {/if}
@@ -726,6 +750,8 @@
             }
         }
     }
+
+    .item-command { width: 100%; text-align: left; }
 
     .category {
         padding: 5px 20px 10px 20px;
