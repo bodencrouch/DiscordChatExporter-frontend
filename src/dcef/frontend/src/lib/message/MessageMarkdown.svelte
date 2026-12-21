@@ -9,7 +9,8 @@
     import { getContext } from 'svelte'
     import { readable, type Readable } from 'svelte/store'
     import { searchHighlightContext } from '../search/searchQuery'
-    import { hideSpoilers, locale, online } from "../../js/stores/settingsStore.svelte";
+    import { hideSpoilers, locale, online, reducedMotion } from "../../js/stores/settingsStore.svelte";
+    import { emojiStillFrame } from '../../js/emojiStillFrame'
     import type { Author, ChannelMention, Emoji, Mention, Role } from "../../js/interfaces";
     import { getViewUserState } from "../viewuser/viewUserState.svelte";
     import { onUserRightClick } from "./messageRightClick";
@@ -170,9 +171,33 @@
         event.stopPropagation()
         if ($highlight) highlightText(content.content, $highlight)
         content.replaceWith(content.content)
+        loadEmojiStills(spoiler)
         refreshTimes(spoiler, $locale)
         spoiler.focus()
         event.target.remove()
+    }
+
+    function loadEmojiStills(root: HTMLElement) {
+        for (const slot of root.querySelectorAll<HTMLElement>('[data-emoji-still]')) {
+            const source = slot.dataset.emojiStill
+            if (!source || slot.firstElementChild) continue
+            void emojiStillFrame(source).then(frame => {
+                if (!frame || !slot.isConnected || slot.firstElementChild) return
+                const image = document.createElement('img')
+                image.className = 'message-emoji'
+                image.alt = slot.dataset.emojiLabel ?? ''
+                image.src = frame
+                slot.replaceChildren(image)
+            })
+        }
+    }
+
+    function staticEmojiPreviews(root: HTMLElement, html: string) {
+        function update(value: string) {
+            if (value.includes('data-emoji-still=')) queueMicrotask(() => loadEmojiStills(root))
+        }
+        update(html)
+        return { update }
     }
 
     function onlyEmoji(value: string) {
@@ -212,6 +237,7 @@
         resolveChannelMention: mentionResolver(directory, mentionGuildId),
         onlyOffline: !$online,
         hideSpoilers: $hideSpoilers,
+        reducedMotion: $reducedMotion,
     }).html
 </script>
 
@@ -221,6 +247,7 @@
 {:else}
     <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
     <span use:liveTimes={{timestamps: processedHtml.includes('data-time-style='), relative: processedHtml.includes('data-relative-seconds=')}}
+        use:staticEmojiPreviews={processedHtml}
         class:onlyemojis={bigEmojis} class:smallemojis={!bigEmojis} class="message-markdown"
         on:click={handleClick} on:contextmenu={handleMention}>{@html highlightedHtml(processedHtml, $highlight)}</span>
 {/if}

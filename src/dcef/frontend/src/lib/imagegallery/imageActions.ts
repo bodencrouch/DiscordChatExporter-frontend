@@ -8,14 +8,16 @@ function contextImage(target: Element | null): HTMLImageElement | undefined {
     return image && !image.closest('.message-reaction') ? image : undefined
 }
 
-export function canCopyImage(image: HTMLImageElement | undefined) {
-    return !!image?.naturalWidth && !!image.naturalHeight &&
-        new URL(image.currentSrc || image.src).origin === window.location.origin &&
+export function canCopyImage(image: HTMLImageElement | undefined, original?: string) {
+    if (!image?.naturalWidth || !image.naturalHeight) return false
+    const rendered = image.currentSrc || image.src
+    const source = original && rendered.startsWith('data:image/png;') ? original : rendered
+    return new URL(source).origin === window.location.origin &&
         typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard?.write === 'function'
 }
 
-export async function copyImage(image: HTMLImageElement) {
-    if (!canCopyImage(image)) return false
+export async function copyImage(image: HTMLImageElement, original?: string) {
+    if (!canCopyImage(image, original)) return false
     try {
         const canvas = document.createElement('canvas')
         canvas.width = image.naturalWidth
@@ -41,22 +43,29 @@ export async function copyImage(image: HTMLImageElement) {
 export function imageMenuItems(image: HTMLImageElement, filename: string, report = notify): MenuItem[] {
     const source = image.currentSrc || image.src
     const items = imageSourceMenuItems(source, filename, report)
-    if (items.length && canCopyImage(image)) {
+    return withImageCopy(items, image, report)
+}
+
+function withImageCopy(items: MenuItem[], image: HTMLImageElement | undefined, report: typeof notify, original?: string) {
+    if (items.length && image && canCopyImage(image, original)) {
         items.unshift({
             name: 'Copy Image', icon: 'copy', action: async () =>
-                report(await copyImage(image) ? 'Image copied' : 'Could not copy image')
+                report(await copyImage(image, original) ? 'Image copied' : 'Could not copy image')
         })
     }
     return items
 }
 
 export function contextImageMenuItems(target: Element | null, report = notify): MenuItem[] {
-    const image = contextImage(target)
-    if (image) return imageMenuItems(image, image.dataset.archiveImage || image.alt, report)
     const control = target?.closest<HTMLElement>('[data-archive-image-control][data-archive-image-url]')
     const url = control?.dataset.archiveImageUrl
-    if (!url) return []
-    return imageSourceMenuItems(new URL(url, window.location.origin).href, control.dataset.archiveImage || 'Archived image', report)
+    if (url) {
+        const source = new URL(url, window.location.origin).href
+        const items = imageSourceMenuItems(source, control.dataset.archiveImage || 'Archived image', report)
+        return withImageCopy(items, control.querySelector('img') ?? undefined, report, source)
+    }
+    const image = contextImage(target)
+    return image ? imageMenuItems(image, image.dataset.archiveImage || image.alt, report) : []
 }
 
 function imageSourceMenuItems(source: string, filename: string, report: typeof notify): MenuItem[] {

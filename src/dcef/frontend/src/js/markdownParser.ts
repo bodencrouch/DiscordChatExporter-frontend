@@ -6,6 +6,7 @@ import { allowedMediaUrl, archiveLink, checkUrl, importedConversationLink, isDis
 import hljs from 'highlight.js';
 import { twemojiToFilename } from './emojis/twemojiToFilename';
 import type { Asset, ChannelMention, Emoji, Mention, Role } from './interfaces';
+import { emojiHasMotion } from './emojiStillFrame';
 import { channelKind, isThreadChannel } from './channelGroups';
 import threadIcon from '../lib/icons/channeltype/thread.svg?raw';
 import voiceIcon from '../lib/icons/channeltype/voice.svg?raw';
@@ -347,10 +348,10 @@ function emojiUrl(image: Asset | null | undefined, onlyOffline: boolean) {
 }
 
 type ArchivedEmojiNode = SimpleMarkdown.SingleASTNode & {
-    name: string; token: string; id?: string; url: string | null; index: number
+    name: string; token: string; id?: string; url: string | null; index: number; animated: boolean
 }
 
-function renderArchivedEmoji(node: ArchivedEmojiNode, interactive: boolean) {
+function renderArchivedEmoji(node: ArchivedEmojiNode, interactive: boolean, reducedMotion: boolean) {
     const metadata = {
         'data-archive-emoji': node.token,
         'data-archive-emoji-id': node.id && /^\d{17,24}$/.test(node.id) && !/^0+$/.test(node.id) ? node.id : undefined,
@@ -359,13 +360,18 @@ function renderArchivedEmoji(node: ArchivedEmojiNode, interactive: boolean) {
     if (!node.url) {
         return SimpleMarkdown.htmlTag('span', SimpleMarkdown.sanitizeText(alias), { class: 'message-emoji', ...metadata })
     }
-    const image = SimpleMarkdown.htmlTag('img', '', {
+    const still = reducedMotion && node.animated
+    const image = still ? SimpleMarkdown.htmlTag('span', SimpleMarkdown.sanitizeText(alias), {
+        class: 'emoji-still', 'data-emoji-still': node.url, 'data-emoji-label': node.name, ...metadata
+    }) : SimpleMarkdown.htmlTag('img', '', {
         class: 'message-emoji', src: node.url, alt: node.name, title: alias, 'data-archive-image': node.name, ...metadata
     }, false)
     if (!interactive || node.index < 0) return image
     return SimpleMarkdown.htmlTag('button', image, {
         type: 'button', class: 'archive-emoji-button', 'data-context': 'emoji',
         'data-archive-image-control': 'emoji', 'data-emoji-index': String(node.index),
+        'data-archive-image-url': still ? node.url : undefined,
+        'data-archive-image': still ? node.name : undefined,
         'aria-haspopup': 'dialog', 'aria-label': `View emoji ${alias}`, ...metadata
     })
 }
@@ -381,10 +387,10 @@ const oldEmoji: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
         const name = capture[1]
         const index = state.emotes.findIndex((item: Emoji) => item.name.toLowerCase() === name.toLowerCase())
         const emoji = state.emotes[index] as Emoji | undefined
-        return { type: 'oldEmoji', name, token: capture[0], id: emoji?._id, index, url: emojiUrl(emoji?.image, state.onlyOffline) }
+        return { type: 'oldEmoji', name, token: capture[0], id: emoji?._id, index, animated: emojiHasMotion(emoji), url: emojiUrl(emoji?.image, state.onlyOffline) }
     },
     html(node, _, state) {
-        return renderArchivedEmoji(node as ArchivedEmojiNode, !state.inLink)
+        return renderArchivedEmoji(node as ArchivedEmojiNode, !state.inLink, state.reducedMotion)
     },
 }
 
@@ -401,10 +407,11 @@ const newEmoji: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
     const name = capture[2]
     const id = capture[3]
     const index = state.emotes.findIndex((emoji: Emoji) => emoji._id?.padStart(24, '0') === id.padStart(24, '0'))
-    return { type: 'newEmoji', name, id, token: capture[0], index, url: emojiUrl(state.emotes[index]?.image, state.onlyOffline) }
+    const emoji = state.emotes[index] as Emoji | undefined
+    return { type: 'newEmoji', name, id, token: capture[0], index, animated: !!capture[1] || emojiHasMotion(emoji), url: emojiUrl(emoji?.image, state.onlyOffline) }
   },
   html: function(node, _, state) {
-    return renderArchivedEmoji(node as ArchivedEmojiNode, !state.inLink)
+    return renderArchivedEmoji(node as ArchivedEmojiNode, !state.inLink, state.reducedMotion)
   },
 }
 

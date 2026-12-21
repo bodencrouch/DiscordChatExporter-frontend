@@ -271,7 +271,7 @@
                     <div class="title">Accessibility</div>
                 </div>
 
-                <RadioGroup title="Reduced motion" description="Reduce interface transitions and pause animated attachments, stickers, and GIF videos until you open or play them.">
+                <RadioGroup title="Reduced motion" description="Use still emoji previews, reduce interface transitions, and pause animated attachments and stickers until you open or play them.">
                     <RadioButton title="Sync with device" name="motionPreference" value="system" bind:group={$motionPreference} />
                     <RadioButton title="Reduce motion" name="motionPreference" value="reduce" bind:group={$motionPreference} />
                     <RadioButton title="Allow motion" name="motionPreference" value="allow" bind:group={$motionPreference} />

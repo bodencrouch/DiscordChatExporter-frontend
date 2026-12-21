@@ -1,21 +1,33 @@
 <script lang="ts">
-    import { online } from "../../js/stores/settingsStore.svelte"
+    import { online, reducedMotion } from "../../js/stores/settingsStore.svelte"
     import { checkUrl } from '../../js/helpers';
     import type { Emoji } from '../../js/interfaces';
     import { dceToTwemoji } from '../../js/emojis/dceToTwemoji';
     import { twemojiToFilename } from '../../js/emojis/twemojiToFilename';
+    import { emojiHasMotion, emojiStillFrame } from '../../js/emojiStillFrame'
 
     let { emoji }: { emoji: Emoji } = $props();
     const aliases = dceToTwemoji as Record<string, string>;
     const filenames = twemojiToFilename as Record<string, string>;
     let archived = $derived(checkUrl(emoji.image, $online));
+    let still = $state.raw<{source: string; frame?: string}>()
+    const needsStill = $derived($reducedMotion && emojiHasMotion(emoji))
     let failed: string[] = $state([]);
     let bundled = $derived.by(() => {
         if (emoji.source !== 'default') return '';
         const alias = aliases[emoji.name] ?? `:${emoji.name}:`;
         return filenames[alias] ? `/twemoji-svg/${filenames[alias]}.svg` : '';
     });
-    let src = $derived([archived, bundled].find(url => url && !failed.includes(url)) ?? '');
+    const preview = $derived(needsStill ? (still?.source === archived ? still.frame : undefined) : archived)
+    let src = $derived([preview, bundled].find(url => url && !failed.includes(url)) ?? '');
+
+    $effect(() => {
+        const source = archived
+        if (!source || !needsStill) return
+        let current = true
+        void emojiStillFrame(source).then(frame => { if (current) still = {source, frame} })
+        return () => { current = false }
+    })
 </script>
 
 {#if src}
