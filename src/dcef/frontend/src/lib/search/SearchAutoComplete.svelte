@@ -82,6 +82,7 @@
         { key: 'deleted', value: 'true or false', hidden: false },
         { key: 'edited', value: 'true or false', hidden: false },
         { key: 'reaction', value: 'emoji', hidden: false },
+        { key: 'command', value: 'command name', hidden: false },
         { key: 'message_id', value: 'message id', hidden: true },
         { key: 'in_id', value: 'channel id', hidden: true },
         { key: 'category_id', value: 'category id', hidden: true },

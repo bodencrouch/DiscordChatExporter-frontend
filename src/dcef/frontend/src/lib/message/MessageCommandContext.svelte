@@ -4,12 +4,14 @@
     import type { Author, Message } from "../../js/interfaces"
     import { getViewUserState } from "../viewuser/viewUserState.svelte"
     import MessageAuthorName from "./MessageAuthorName.svelte"
+    import { archivedCommandName } from './commandText'
+    import { onMessageRightClick } from './messageRightClick'
 
-    let { interaction }: { interaction: NonNullable<Message["interaction"]> } = $props()
+    let { message }: { message: Message } = $props()
     const profile = getViewUserState()
-    const command = $derived(interaction.name?.trim().replace(/^\//, ''))
+    const command = $derived(archivedCommandName(message.interaction))
     const actor = $derived.by((): Author | null => {
-        const user = interaction.user
+        const user = message.interaction?.user
         const name = user?.name || user?.nickname
         if (!user || !name) return null
         const id = user._id || user.id || ''
@@ -37,7 +39,8 @@
             <span class="actor">{actor?.nickname || 'A user'}</span>
         {/if}
         <span>used</span>
-        <span class="command">/{command}</span>
+        <button type="button" class="command" data-context data-touch-context data-archive-command
+            aria-haspopup="menu" title="Command actions" onclick={event => onMessageRightClick(event, message)}>/{command}</button>
     </div>
 {/if}
 
@@ -85,7 +88,9 @@
         border-radius: 4px;
         background: var(--mention-background);
         color: #b8bfff;
+        cursor: pointer;
         white-space: nowrap;
         text-overflow: ellipsis;
     }
+    .command:hover { background: var(--surface-selected); }
 </style>

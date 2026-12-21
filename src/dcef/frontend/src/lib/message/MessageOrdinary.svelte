@@ -45,7 +45,7 @@
 {#if !message.forwardedMessage && message.reference?.type !== "Forward"}
 	<MessageReferenced {message} />
 {/if}
-{#if message.interaction}<MessageCommandContext interaction={message.interaction} />{/if}
+{#if message.interaction}<MessageCommandContext {message} />{/if}
 <div class="avatar-row" class:compact={$messageDisplay === 'compact'}>
 	{#if $messageDisplay === 'compact'}
 		<MessageTimestamp guildId={message.guildId} channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} compact />

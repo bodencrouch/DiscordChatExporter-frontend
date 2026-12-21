@@ -43,7 +43,7 @@
         in: 'In', in_id: 'In', category: 'Category', category_id: 'Category',
         before: 'Before', after: 'After', during: 'During', has: 'Has', file: 'File',
         extension: 'Extension', reaction: 'Reaction', reaction_id: 'Reaction',
-        reaction_from: 'Reaction from', reaction_from_id: 'Reaction from',
+        reaction_from: 'Reaction from', reaction_from_id: 'Reaction from', command: 'Command',
         pinned: 'Pinned', edited: 'Edited', deleted: 'Deleted', message_id: 'Message ID'
     }
     const filters = $derived(searchFilters(searchState.submittedSearchPrompt).filter(filter =>

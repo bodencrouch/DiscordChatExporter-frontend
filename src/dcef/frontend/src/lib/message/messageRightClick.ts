@@ -17,6 +17,7 @@ import { audioMenuItems } from '../audioplayer/audioActions'
 import { textPreviewMenuItem } from '../textAttachmentActions'
 import { textSelectionMenuItem } from '../selectionActions'
 import { spoilerTextMenuItem } from './spoilerTextActions'
+import { archivedCommandName } from './commandText'
 import { messageKind } from './messageEnums'
 import { buildPoll } from './messagePollData'
 import { pollMenuItems } from './pollActions'
@@ -105,6 +106,22 @@ function sourceLinkItems(message: Message, forwarded: boolean): MenuItem[] {
     ]
 }
 
+function commandMenuItems(message: Message): MenuItem[] {
+    const name = archivedCommandName(message.interaction)
+    if (!name) return []
+    return [
+        copyItem('Copy Command', '/' + name),
+        {name: 'Search for Command', icon: 'search', action: async () => {
+            const guild = /^0+$/.test(message.guildId) ? null : message.guildId
+            if (getGuildState().guildId !== guild) {
+                await openArchiveDestination({guild, channel: message.channelId})
+            }
+            const value = name.replaceAll('"', '\\"') + (name.endsWith('\\') ? ' ' : '')
+            return searchArchive(`command:"${value}"`)
+        }}
+    ]
+}
+
 type MessageMenuOptions = {
     opener?: HTMLElement
     jump?: () => unknown
@@ -117,6 +134,7 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     const target = e.target instanceof Element ? e.target : null
     const row = target?.closest('.message[data-id]')
     const items: MenuItem[] = []
+    if (target?.closest('[data-archive-command]')) items.push(...commandMenuItems(message))
     const opener = options.opener ?? (e.currentTarget instanceof HTMLElement ? e.currentTarget : null)
     const selectedSpoiler = target?.closest<HTMLButtonElement>(concealedSpoilerButton)
     const spoilers = Array.from(row?.querySelectorAll<HTMLButtonElement>(concealedSpoilerButton) ?? [])

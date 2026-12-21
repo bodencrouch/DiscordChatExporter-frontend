@@ -53,6 +53,7 @@ def parse_prompt(prompt: str):
 	search = {
 		"message_contains": [],          # words that must be in the message content (and)
 		"message_ids": [],               # message ids (strings) (or)
+		"command_names": [],             # archived interaction names (or)
 		"from_user_ids": [],             # user ids (strings) (or)
 		"from_users": [],                # user names (or)
 		"reaction_from_ids": [],         # user ids (strings) (or)
@@ -461,6 +462,11 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 
 		if len(message_ids) > 0:
 			query["_id"] = {"$in": message_ids}
+
+		command_names = [name.strip().removeprefix("/").strip() for name in search["command_names"]]
+		command_names = [re.escape(name) for name in command_names if name]
+		if command_names:
+			query["interaction.name"] = {"$regex": r"^\s*/?\s*(?:" + "|".join(command_names) + r")\s*$", "$options": "i"}
 
 		if filter_from_users:
 			query["author._id"] = {"$in": from_user_ids}
