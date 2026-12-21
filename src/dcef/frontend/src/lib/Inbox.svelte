@@ -13,7 +13,7 @@
     import { renderTimestamp } from '../js/time'
     import type { Guild, Message } from '../js/interfaces'
     import Menu from './components/menu/Menu.svelte'
-    import { contextLink, linkMenuItems, messageLinkMenuItems, showMessageLinkMenu } from './linkActions'
+    import { archivedDiscordLinkAction, contextLink, linkMenuItems, messageLinkMenuItems, showMessageLinkMenu } from './linkActions'
     import { concealedSpoilerButton, onMessageRightClick } from './message/messageRightClick'
     import { bookmarkMenuItem } from './message/messageMenuItems'
     import { textSelectionMenuItem } from './selectionActions'
@@ -169,6 +169,8 @@
         const anchor = contextLink(target)
         if (showMessageLinkMenu(event, anchor)) return
         const items = anchor && !anchor.hasAttribute('data-message-destination') ? linkMenuItems(anchor) : []
+        const archivedLink = archivedDiscordLinkAction(target)
+        if (archivedLink) items.push(archivedLink.item)
         const selectedText = textSelectionMenuItem(event, opener.closest(inboxRow), list)
         if (selectedText) items.unshift(selectedText)
         const reveal = target?.closest<HTMLButtonElement>(concealedSpoilerButton)
@@ -184,7 +186,7 @@
             {name: 'Jump to Message', action: () => openMessage(location)},
             ...inboxMessageLinks(location)
         )
-        showMenu(event, items, opener)
+        showMenu(event, items, archivedLink?.trigger ?? opener)
     }
 
     function activeTab() {
@@ -449,7 +451,7 @@
                             <div class="excerpt">
                                 {#if text}
                                     <MessageMarkdown content={text} mentions={message.mentions ?? []} roleGuildId={markup === message ? server : null}
-                                        roles={markup?.roles ?? []} channels={markup?.channels ?? []} emotes={markup?.emotes ?? []} />
+                                        roles={markup?.roles ?? []} channels={markup?.channels ?? []} emotes={markup?.emotes ?? []} archivedLinkActions />
                                 {:else if message.poll?.question?.text}
                                     <MessageMarkdown content={message.poll.question.text} plainPreview />
                                 {:else if message.attachments?.length}

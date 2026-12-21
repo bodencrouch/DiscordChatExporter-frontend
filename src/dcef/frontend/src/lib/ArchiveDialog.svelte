@@ -9,7 +9,7 @@
     import ArchiveIcon from './ArchiveIcon.svelte'
     import ChannelIcon from './menuchannels/ChannelIcon.svelte'
     import Menu from './components/menu/Menu.svelte'
-    import { linkMenuItems, showMessageLinkMenu } from './linkActions'
+    import { archivedDiscordLinkAction, linkMenuItems, showMessageLinkMenu } from './linkActions'
     import MessageMarkdown from './message/MessageMarkdown.svelte'
     import { searchArchive } from './message/messageRightClick'
 
@@ -49,6 +49,11 @@
 
     function linkContext(event: MouseEvent) {
         if (event.defaultPrevented || !(event.target instanceof Element)) return
+        const archived = archivedDiscordLinkAction(event.target)
+        if (archived) {
+            showMenu(event, [archived.item], archived.trigger)
+            return
+        }
         const anchor = event.target.closest<HTMLAnchorElement>('a[href]')
         if (anchor && !showMessageLinkMenu(event, anchor)) showMenu(event, linkMenuItems(anchor), anchor)
     }
@@ -69,7 +74,7 @@
             </a>
         {/if}
         {#if channel.topic}
-            <div class="topic" data-context><MessageMarkdown content={channel.topic} channels={mentions} /></div>
+            <div class="topic" data-context><MessageMarkdown content={channel.topic} channels={mentions} archivedLinkActions /></div>
         {/if}
         <div class="filters" role="group" aria-label="Find shared items">
             <button type="button" onclick={() => openSharedItems(channel)}>Shared media</button>

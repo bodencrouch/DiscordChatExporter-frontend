@@ -19,6 +19,14 @@ export function copyLinkMenuItem(name: string, href: string, divider = false): M
     return {name, icon: 'link', divider, action: () => copyLink(name, href)}
 }
 
+export function archivedDiscordLinkAction(target: Element | null) {
+    const trigger = target?.closest<HTMLElement>('[data-context="archived-link"]')
+    const href = trigger?.dataset.archivedDiscordUrl
+    return trigger && href && isDiscordUrl(href)
+        ? {trigger, item: copyLinkMenuItem('Copy Original Link', href)}
+        : null
+}
+
 export function downloadFileItem(name: string, href: string, filename: string): MenuItem {
     return {name, icon: 'media', action: () => {
         const download = document.createElement('a')
