@@ -9,21 +9,40 @@ export function archiveLink(guildId: string | null, channelId?: string, messageI
     return url.href
 }
 
-export function archiveMessageLink(message: Pick<Message, 'guildId' | 'channelId' | '_id'>) {
+export type MessageLocation = Pick<Message, 'channelId' | '_id'> & { guildId: string | null }
+
+export function archiveMessageLink(message: MessageLocation) {
     return archiveLink(message.guildId, message.channelId, message._id)
 }
 
-export function originalDiscordMessageLink(message: Pick<Message, 'guildId' | 'channelId' | '_id'>) {
-    const channel = message.channelId?.replace(/^0+/, '')
-    const id = message._id?.replace(/^0+/, '')
-    const guild = message.guildId?.replace(/^0+/, '')
-    if (!channel || !id || !/^\d+$/.test(channel) || !/^\d+$/.test(id) || (guild && !/^\d+$/.test(guild))) {
-        return null
-    }
-    return `https://discord.com/channels/${guild || '@me'}/${channel}/${id}`
+export function referencedArchiveMessage(message: Pick<Message, 'reference' | 'referencedMessage'>) {
+    return message.reference?.message === undefined ? message.referencedMessage : message.reference.message
 }
 
-const discordConversation = /^(?:https:\/\/)?(?:canary\.|ptb\.)?discord(?:app)?\.com\/channels\/(@me|\d{17,24})\/(\d{17,24})(?:\/(\d{17,24}))?(?![\d/])(?:[?#][^\s<>()]*)?$/i
+export function referencedMessageLocation(message: Pick<Message, 'guildId' | 'reference'>): MessageLocation | null {
+    const reference = message.reference
+    const guild = reference?.guildId || message.guildId
+    const channel = reference?.channelId
+    const id = reference?.messageId
+    const isId = (value: unknown): value is string => typeof value === 'string' && /^\d{1,24}$/.test(value)
+    if (!isId(channel) || /^0+$/.test(channel) || !isId(id) || /^0+$/.test(id) || (guild && !isId(guild))) return null
+    return { guildId: guild ? guild.padStart(24, '0') : null, channelId: channel.padStart(24, '0'), _id: id.padStart(24, '0') }
+}
+
+export function originalDiscordChannelLink(guildId: string | null, channelId: string) {
+    const channel = channelId?.replace(/^0+/, '')
+    const guild = guildId?.replace(/^0+/, '')
+    if (!channel || !/^\d+$/.test(channel) || (guild && !/^\d+$/.test(guild))) return null
+    return `https://discord.com/channels/${guild || '@me'}/${channel}`
+}
+
+export function originalDiscordMessageLink(message: MessageLocation) {
+    const channel = originalDiscordChannelLink(message.guildId, message.channelId)
+    const id = message._id?.replace(/^0+/, '')
+    return channel && id && /^\d+$/.test(id) ? `${channel}/${id}` : null
+}
+
+const discordConversation = /^(?:(?:(?:https?:)?\/\/)?(?:(?:www|canary|ptb)\.)?discord(?:app)?\.com|discord:\/\/-)\/channels\/(@me|\d{17,24})\/(\d{17,24})(?:\/(\d{17,24}))?\/?(?:[?#][^\s<>()]*)?$/i
 
 export function importedConversationLink(href: string) {
     const match = discordConversation.exec(href)
@@ -49,16 +68,27 @@ export function archiveHref(value: string | null | undefined) {
     return importedConversationLink(value) ?? (isDiscordUrl(value) ? undefined : value)
 }
 
-export function isSpoilerAttachment(asset: Pick<Asset, 'filenameWithoutHash'> | null | undefined) {
-    return asset?.filenameWithoutHash?.startsWith('SPOILER_') ?? false
+export function isSpoilerAttachment(asset: Pick<Asset, 'filenameWithoutHash' | 'spoiler'> | null | undefined) {
+    return asset?.spoiler === true || (asset?.filenameWithoutHash?.startsWith('SPOILER_') ?? false)
 }
 
-export function checkUrl(asset: unknown): string {
-    if (!asset || typeof asset !== 'object' || !('path' in asset)) return '';
-    const path = asset.path;
-    if (typeof path !== 'string' || !path) return '';
-    if (/^https?:\/\//i.test(path)) return isDiscordUrl(path) ? '' : path;
-    return '/input/' + path.split('/').map(encodeURIComponent).join('/');
+export function allowedMediaUrl(value: unknown, allowRemote = false): string {
+    if (typeof value !== 'string' || !value || isDiscordUrl(value)) return ''
+    try {
+        const url = new URL(value, window.location.href)
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return ''
+        return allowRemote || url.origin === window.location.origin ? value : ''
+    } catch {
+        return ''
+    }
+}
+
+export function checkUrl(asset: unknown, allowRemote = false): string {
+    if (!asset || typeof asset !== 'object' || !('path' in asset)) return ''
+    const path = asset.path
+    if (typeof path !== 'string' || !path) return ''
+    if (/^(?:[a-z][a-z\d+.-]*:|[/\\]{2})/i.test(path)) return allowedMediaUrl(path, allowRemote)
+    return '/input/' + path.split('/').map(encodeURIComponent).join('/')
 }
 
 

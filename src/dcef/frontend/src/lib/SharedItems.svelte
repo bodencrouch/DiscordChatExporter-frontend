@@ -1,0 +1,309 @@
+<script lang="ts">
+    import { onMount, tick } from 'svelte'
+    import { archive, restoreSharedItemsFocus } from '../js/stores/archive.svelte'
+    import { openArchiveDestination } from '../js/stores/archiveNavigation'
+    import { hideSpoilers } from '../js/stores/settingsStore.svelte'
+    import { contextMenu, showMenu, type MenuItem } from '../js/stores/menuStore'
+    import { humanFileSize, isSpoilerAttachment } from '../js/helpers'
+    import { attachmentKind, isTextAttachment } from '../js/attachment'
+    import { sharedAssetUrl, sharedItems, type SharedItem, type SharedKind, type SharedMessage } from './sharedItems'
+    import { contextLink, linkMenuItems, showMessageLinkMenu } from './linkActions'
+    import { mediaMessageMenuItems } from './message/messageMenuItems'
+    import { videoMenuItems } from './videoActions'
+    import { audioMenuItems } from './audioplayer/audioActions'
+    import { textPreviewMenuItem } from './textAttachmentActions'
+    import { textSelectionMenuItem } from './selectionActions'
+    import ArchiveIcon from './ArchiveIcon.svelte'
+    import Image from './imagegallery/Image.svelte'
+    import type { GalleryEntry, GalleryPagination } from './imagegallery/imagegalleryState.svelte'
+    import { contextImageMenuItems } from './imagegallery/imageActions'
+    import MediaSpoiler from './message/MediaSpoiler.svelte'
+    import MessageVideo from './message/MessageVideo.svelte'
+    import MessageAttachmentTxt from './message/MessageAttachmentTxt.svelte'
+    import AudioPlayer from './audioplayer/AudioPlayer.svelte'
+    import Menu from './components/menu/Menu.svelte'
+
+    let { channel }: { channel: { guild: string | null; id: string; name: string } } = $props()
+    const types = [
+        {value: 'media', label: 'Media'},
+        {value: 'files', label: 'Files'},
+        {value: 'links', label: 'Links'}
+    ] as const
+    let dialog = $state<HTMLDialogElement>()
+    let list: HTMLDivElement
+    let kind = $state<SharedKind>('media')
+    let messages = $state<SharedMessage[]>([])
+    let older = $state<string | null>(null)
+    let loading = $state(true)
+    let failed = $state(false)
+    let imageStatus = $state('')
+    let filter = $state('')
+    let term = $derived(filter.trim().toLowerCase())
+    let searchingOlder = $state(false)
+    let retryOlderSearch = false
+    let filterInput = $state<HTMLInputElement>()
+    let request: AbortController | undefined
+    let items = $derived(messages.flatMap(message => sharedItems(message, kind, $hideSpoilers))
+        .filter(item => matches(item, term, $hideSpoilers)))
+    let galleryItems = $derived(galleryEntries(items))
+    let images = $derived(galleryItems.map(item => item.asset))
+    let imageSources = $derived(galleryItems.map(item => item.message))
+
+    function close() { archive.panel = '' }
+
+    async function dismiss(event?: Event) {
+        event?.preventDefault()
+        close()
+        await tick()
+        restoreSharedItemsFocus()
+    }
+
+    function matches(item: SharedItem, query: string, hide: boolean) {
+        if (!query) return true
+        const author = item.message.author
+        if ([author?.name, author?.nickname].some(name => name?.toLowerCase().includes(query))) return true
+        if (item.kind === 'link') return [item.label, item.href, item.original].some(value => value?.toLowerCase().includes(query))
+        if (hide && isSpoilerAttachment(item.asset)) return false
+        return [item.label, item.asset.filenameWithoutHash].some(value => value?.toLowerCase().includes(query))
+    }
+
+    function galleryEntries(items: SharedItem[]): GalleryEntry[] {
+        return items.flatMap(item =>
+            item.kind === 'image' && sharedAssetUrl(item.asset) ? [{asset: item.asset, message: item.message}] : [])
+    }
+
+    async function load(cursor?: string, mode: 'page' | 'search' | 'images' = 'page', signal?: AbortSignal) {
+        if (signal?.aborted) return
+        request?.abort()
+        const controller = new AbortController()
+        const abort = () => controller.abort()
+        signal?.addEventListener('abort', abort, {once: true})
+        request = controller
+        const selectedKind = kind
+        const query = term
+        const hide = $hideSpoilers
+        const loaded: SharedItem[] = []
+        loading = true
+        failed = false
+        searchingOlder = mode === 'search'
+        retryOlderSearch = searchingOlder
+        if (searchingOlder) filterInput?.focus({preventScroll: true})
+        try {
+            const seen = new Set(cursor ? messages.map(message => message._id) : [])
+            do {
+                const params = new URLSearchParams({guild_id: channel.guild ?? '0', channel_id: channel.id, kind: selectedKind})
+                if (cursor) params.set('before', cursor)
+                const response = await fetch('/api/guild/shared?' + params, {signal: controller.signal})
+                if (!response.ok) throw new Error('Could not load shared items')
+                const page = await response.json()
+                if (!Array.isArray(page.messages)) throw new Error('Invalid shared items response')
+                if (controller.signal.aborted) return
+                const added = page.messages.filter((message: SharedMessage) => {
+                    if (seen.has(message._id)) return false
+                    seen.add(message._id)
+                    return true
+                }).map((message: SharedMessage) => message.channelName ? message : {...message, channelName: channel.name})
+                messages = cursor ? [...messages, ...added] : added
+                older = page.older && (!cursor || page.older < cursor) ? page.older : null
+                if (mode === 'page') break
+                const visible = added.flatMap((message: SharedMessage) => sharedItems(message, selectedKind, hide))
+                    .filter((item: SharedItem) => matches(item, query, hide))
+                loaded.push(...visible)
+                if (mode === 'images' ? galleryEntries(visible).length : visible.length) break
+                cursor = older ?? undefined
+            } while (cursor)
+            return loaded
+        } catch {
+            if (!controller.signal.aborted) failed = true
+        } finally {
+            signal?.removeEventListener('abort', abort)
+            if (request === controller) {
+                loading = false
+                searchingOlder = false
+            }
+        }
+    }
+
+    const imagePagination: GalleryPagination = {
+        hasOlder: () => older !== null,
+        async loadOlder(signal) {
+            if (!older) return []
+            const items = await load(older, 'images', signal)
+            if (!items && !signal.aborted) throw new Error('Could not load older images')
+            return galleryEntries(items ?? [])
+        }
+    }
+
+    function filterChanged() {
+        if (searchingOlder) {
+            request?.abort()
+            searchingOlder = false
+            loading = false
+        }
+        retryOlderSearch = false
+        list.scrollTop = 0
+    }
+
+    function select(next: SharedKind) {
+        if (next === kind) return
+        kind = next
+        messages = []
+        older = null
+        imageStatus = ''
+        list.scrollTop = 0
+        void load()
+    }
+
+    function jump(message: SharedMessage) {
+        close()
+        void openArchiveDestination({guild: channel.guild, channel: message.channelId, id: message._id})
+    }
+
+    function sharedItemMenu(event: MouseEvent, message: SharedMessage, trigger: HTMLElement) {
+        const target = event.target instanceof Element ? event.target : null
+        const anchor = contextLink(target)
+        if (showMessageLinkMenu(event, anchor)) return
+        const items: MenuItem[] = anchor ? linkMenuItems(anchor) : []
+        const selectedText = textSelectionMenuItem(event, trigger.closest('article'), list)
+        if (selectedText) items.unshift(selectedText)
+        items.push(...videoMenuItems(target), ...audioMenuItems(target))
+        const textPreview = textPreviewMenuItem(target)
+        if (textPreview) items.push(textPreview)
+        items.push(...contextImageMenuItems(target, status => {
+            if (trigger.isConnected && dialog?.open) imageStatus = status
+        }))
+        items.push(...mediaMessageMenuItems(message, () => jump(message)))
+        showMenu(event, items, target?.closest<HTMLElement>('a[href], [data-archive-text-preview], video[data-context], button, input') ?? anchor ?? trigger)
+    }
+
+    onMount(() => {
+        const element = dialog
+        if (!element) return
+        element.showModal()
+        void load()
+        return () => {
+            request?.abort()
+            if ($contextMenu?.trigger?.closest('dialog') === element) contextMenu.set(null)
+            element.close()
+        }
+    })
+</script>
+
+<!-- svelte-ignore a11y_click_events_have_key_events -->
+<dialog bind:this={dialog} data-context-host aria-label="Shared media in {channel.name}" oncancel={dismiss}
+    onclick={(event) => { if (event.target === dialog) void dismiss() }}>
+    <section>
+        <header>
+            <div><h2>Shared media</h2><p>{channel.name}</p></div>
+            <button type="button" class="close" aria-label="Close shared media" onclick={() => dismiss()}><ArchiveIcon name="close" /></button>
+        </header>
+        <div class="filters" role="group" aria-label="Shared item type">
+            {#each types as {value, label}}
+                <button type="button" aria-pressed={kind === value} onclick={() => select(value)}>{label}</button>
+            {/each}
+        </div>
+        <input class="item-filter" type="search" aria-label="Filter shared items" placeholder="Filter by name, link, or author"
+            bind:this={filterInput} bind:value={filter} oninput={filterChanged} />
+        <p class="image-status" role="status">{imageStatus}</p>
+        <div class="list" bind:this={list} aria-busy={loading}>
+            <div class="items" class:media={kind === 'media'}>
+                {#each items as item (item.key)}
+                    <article data-context oncontextmenu={event => {
+                        const control = event.currentTarget.querySelector<HTMLElement>('.source-actions')
+                        if (control) sharedItemMenu(event, item.message, control)
+                    }}>
+                        {#if item.kind === 'link'}
+                            <a href={item.href} data-original-discord-link={item.original} data-context
+                                target={item.original && new URL(item.href).origin === window.location.origin ? undefined : '_blank'}
+                                rel="noopener noreferrer" class="link">
+                                <ArchiveIcon name="link" size={17} /><span>{item.label}<small>{new URL(item.href).hostname}</small></span>
+                            </a>
+                        {:else}
+                            {@const url = sharedAssetUrl(item.asset)}
+                            {#if url && item.kind === 'image'}
+                                <Image asset={item.asset} assets={images} sources={imageSources}
+                                    pagination={imagePagination} alt={item.label} class="preview" />
+                            {:else}
+                                <MediaSpoiler spoiler={isSpoilerAttachment(item.asset)} label="Reveal spoiler attachment">
+                                    {#if !url}
+                                        <p class="unavailable">File unavailable in this archive</p>
+                                    {:else if item.kind === 'video'}
+                                        <MessageVideo attachment={item.asset} source={item.message} onJump={() => jump(item.message)} />
+                                    {:else if isTextAttachment(item.asset)}
+                                        <MessageAttachmentTxt attachment={item.asset} source={item.message} onJump={() => jump(item.message)} />
+                                    {:else}
+                                        <div data-archive-file-card>
+                                            <a href={url} data-context data-archive-file download={item.asset.filenameWithoutHash || item.label} class="link">
+                                                <ArchiveIcon name="media" size={17} />
+                                                <span>{item.label}{#if Number.isFinite(item.asset.sizeBytes)}<small>{humanFileSize(item.asset.sizeBytes, 1)}</small>{/if}</span>
+                                            </a>
+                                            {#if attachmentKind(item.asset) === 'audio'}
+                                                <AudioPlayer src={url} voice={item.voice} source={item.message} onJump={() => jump(item.message)} />
+                                            {/if}
+                                        </div>
+                                    {/if}
+                                </MediaSpoiler>
+                            {/if}
+                        {/if}
+                        <div class="source">
+                            <span title={item.message.author?.nickname || item.message.author?.name}>{item.message.author?.nickname || item.message.author?.name || 'Unknown author'}</span>
+                            <button type="button" onclick={() => jump(item.message)}>Jump to message</button>
+                            <button type="button" class="source-actions" data-touch-context aria-haspopup="menu" aria-label="Source message actions"
+                                onclick={event => sharedItemMenu(event, item.message, event.currentTarget)}>
+                                <ArchiveIcon name="more" size={18} />
+                            </button>
+                        </div>
+                    </article>
+                {/each}
+            </div>
+            {#if failed}
+                <button type="button" class="load" onclick={() => load(older || undefined, retryOlderSearch ? 'search' : 'page')}>Could not load shared items. Retry</button>
+            {:else if loading}
+                <p class="state" role="status">{searchingOlder ? 'Searching older items…' : 'Loading shared items…'}</p>
+            {:else}
+                {#if !items.length}
+                    <p class="state" role="status">{term
+                        ? older ? 'No matches in loaded items.' : 'No matching shared items.'
+                        : older ? 'No visible items on this page.' : 'No shared items found.'}</p>
+                {/if}
+                {#if older}<button type="button" class="load" onclick={() => load(older!, term ? 'search' : 'page')}>{term ? 'Search older items' : 'Load older items'}</button>{/if}
+            {/if}
+        </div>
+    </section>
+    {#key $contextMenu}
+        {#if $contextMenu && dialog && $contextMenu.trigger?.closest('dialog') === dialog}
+            <Menu menu={$contextMenu} />
+        {/if}
+    {/key}
+</dialog>
+
+<style>
+    dialog { width: min(720px, 94vw); box-sizing: border-box; border: 1px solid var(--edge); background: var(--chat); color: var(--text); border-radius: 14px; padding: 0; }
+    dialog::backdrop { background: #060609ad; }
+    section { display: flex; flex-direction: column; max-height: min(760px, 88dvh); }
+    header { display: flex; align-items: flex-start; justify-content: space-between; padding: 16px 18px 10px; gap: 8px; }
+    h2, p { margin: 0; overflow-wrap: anywhere; }
+    header p, small { color: var(--muted); font-size: 13px; }
+    button { cursor: pointer; border-radius: 6px; }
+    .close { padding: 4px; }
+    .filters { display: flex; gap: 4px; padding: 0 18px 12px; border-bottom: 1px solid var(--edge); }
+    .filters button { padding: 7px 12px; font-weight: 600; color: var(--muted); }
+    .filters button[aria-pressed=true] { background: var(--surface-selected); color: white; }
+    .item-filter { margin: 8px 18px 0; min-width: 0; padding: 7px 9px; border-radius: 6px; background: var(--sidebar); color: var(--text); }
+    .list { overflow: auto; padding: 12px 18px 18px; min-height: 72px; }
+    .items { display: grid; gap: 8px; }
+    .items.media { grid-template-columns: repeat(auto-fill, minmax(min(175px, 100%), 1fr)); }
+    article { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 8px; gap: 8px; background: var(--sidebar); border: 1px solid var(--edge); border-radius: 8px; }
+    .items :global(.preview) { aspect-ratio: 4 / 3; }
+    .link { display: flex; align-items: center; gap: 8px; color: var(--link); text-decoration: none; padding: 5px; overflow-wrap: anywhere; }
+    .link:hover { text-decoration: underline; }
+    .link small { display: block; }
+    .source { display: flex; justify-content: space-between; gap: 6px; align-items: center; font-size: 12px; color: var(--text-normal); }
+    .source span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .source button { padding: 4px; color: var(--link); white-space: nowrap; }
+    .source button:hover, .close:hover, .load:hover { background: var(--hover); }
+    .state, .unavailable { padding: 8px; color: var(--muted); }
+    .image-status { padding: 5px 18px 0; color: var(--muted); font-size: 13px; }
+    .image-status:empty { padding: 0; }
+    .load { margin-top: 8px; padding: 7px 10px; background: var(--sidebar); }
+</style>

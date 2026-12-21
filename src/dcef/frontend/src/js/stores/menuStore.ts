@@ -6,18 +6,17 @@ export const isMenuHidden = writable(false)
 
 export type MenuItem = {
     name: string
-    action: () => unknown
     divider?: boolean
-    icon?: 'copy' | 'link' | 'saved' | 'search' | 'members' | 'info'
-}
+    icon?: 'copy' | 'link' | 'saved' | 'search' | 'members' | 'info' | 'media'
+} & ({ action: () => unknown; children?: never } | { children: MenuItem[]; action?: never })
 type Menu = { items: MenuItem[], x: number, y: number, trigger: HTMLElement | null }
 export const contextMenu = writable<Menu | null>(null)
 
-export function showMenu(event: MouseEvent, items: MenuItem[]) {
+export function showMenu(event: MouseEvent, items: MenuItem[], control?: HTMLElement) {
     if (!items.length) return
     event.preventDefault()
     event.stopPropagation()
-    const trigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+    const trigger = control ?? (event.currentTarget instanceof HTMLElement ? event.currentTarget : null)
     const rect = trigger?.getBoundingClientRect()
     const anchored = event.type === 'click' || (!event.clientX && !event.clientY)
     contextMenu.set({

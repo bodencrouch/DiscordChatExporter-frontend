@@ -1,18 +1,31 @@
 import type { Asset } from "../../js/interfaces";
+import type { MediaMessageSource } from '../message/messageMenuItems'
+
+export const imageMessageContext = Symbol('image message location')
+export type GalleryEntry = {asset: Asset; message: MediaMessageSource}
+export type GalleryPagination = {
+    hasOlder: () => boolean;
+    loadOlder: (signal: AbortSignal) => Promise<GalleryEntry[]>;
+}
 
 let isGalleryShown = $state(false);
 let assets: Asset[] = $state([]);
+let sources = $state<MediaMessageSource | MediaMessageSource[]>();
 let shownAssetIndex = $state(0);
 let shownAsset = $derived(assets[shownAssetIndex] ?? null);
 let revealedIndexes: number[] = $state([]);
 let opener: HTMLElement | null = null;
+let pagination = $state<GalleryPagination>();
 
-function showMultipleAssets(newAssets: Asset[], assetToShow: Asset, trigger?: HTMLElement) {
+function showMultipleAssets(newAssets: Asset[], assetToShow: Asset, trigger?: HTMLElement,
+    locations?: MediaMessageSource | MediaMessageSource[], pages?: GalleryPagination) {
     if (!assetToShow) return;
     const index = newAssets.indexOf(assetToShow);
     const match = index >= 0 ? index : newAssets.findIndex(asset => asset._id === assetToShow._id);
 
     assets = match >= 0 ? newAssets : [assetToShow];
+    sources = match < 0 && Array.isArray(locations) ? undefined : locations;
+    pagination = Array.isArray(sources) ? pages : undefined;
     shownAssetIndex = Math.max(0, match);
     revealedIndexes = trigger ? [shownAssetIndex] : [];
     if (!isGalleryShown) {
@@ -21,34 +34,59 @@ function showMultipleAssets(newAssets: Asset[], assetToShow: Asset, trigger?: HT
     isGalleryShown = true;
 }
 
-function showSingleAsset(asset: Asset, trigger?: HTMLElement) {
-    if (asset) showMultipleAssets([asset], asset, trigger);
+function showSingleAsset(asset: Asset, trigger?: HTMLElement, location?: MediaMessageSource) {
+    if (asset) showMultipleAssets([asset], asset, trigger, location);
 }
 
-function moveAsset(direction: number) {
-    if (assets.length < 2) return;
-    shownAssetIndex = (shownAssetIndex + direction + assets.length) % assets.length;
+function selectAsset(index: number) {
+    if (Number.isInteger(index) && index >= 0 && index < assets.length) shownAssetIndex = index;
+}
+
+function assetSource(index: number) {
+    return Array.isArray(sources) ? sources[index] : sources;
+}
+
+function appendEntries(entries: GalleryEntry[]) {
+    if (!Array.isArray(sources)) return;
+    assets = [...assets, ...entries.map(entry => entry.asset)];
+    sources = [...sources, ...entries.map(entry => entry.message)];
 }
 
 function closeGallery() {
     isGalleryShown = false;
-    if (opener?.isConnected) opener.focus({ preventScroll: true });
+    const trigger = opener;
     opener = null;
+    sources = undefined;
+    pagination = undefined;
+    if (!trigger?.isConnected) return;
+    trigger.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+        // A touch release can return native focus to the underlying dialog.
+        const active = document.activeElement;
+        if (isGalleryShown || !trigger.isConnected || active === trigger) return;
+        if (active === document.body || active === trigger.closest('dialog[open]')) trigger.focus({ preventScroll: true });
+    });
 }
 
 export function getImagegalleryState() {
     return {
         get isGalleryShown() { return isGalleryShown; },
         get shownAsset() { return shownAsset; },
+        get source() { return assetSource(shownAssetIndex); },
         get shownAssetIndex() { return shownAssetIndex; },
+        get assets() { return assets; },
         get assetsCount() { return assets.length; },
+        get pagination() { return pagination; },
         get isRevealed() { return revealedIndexes.includes(shownAssetIndex); },
+        isAssetRevealed(index: number) { return revealedIndexes.includes(index); },
         revealAsset() {
             if (!revealedIndexes.includes(shownAssetIndex)) revealedIndexes.push(shownAssetIndex);
         },
         showSingleAsset,
         showMultipleAssets,
         closeGallery,
-        moveAsset,
+        selectAsset,
+        assetSource,
+        appendEntries,
     };
 }

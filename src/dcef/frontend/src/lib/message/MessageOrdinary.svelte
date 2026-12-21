@@ -1,83 +1,102 @@
 <script lang="ts">
 	import type { Message } from "../../js/interfaces";
-	import { getViewUserState } from "../viewuser/viewUserState.svelte";
+	import { messageDisplay } from "../../js/stores/settingsStore.svelte";
+	import MessageCommandContext from "./MessageCommandContext.svelte";
 	import { buildPoll } from "./messagePollData";
+	import { componentList, remainingAttachments } from "../../js/messageComponents";
+	import MessageComponents from "./MessageComponents.svelte";
 	import MessageAttachments from "./MessageAttachments.svelte";
 	import MessageAuthorName from "./MessageAuthorName.svelte";
 	import MessageAvatar from "./MessageAvatar.svelte";
 	import MessageContent from "./MessageContent.svelte";
 	import MessageEmbed from "./MessageEmbed.svelte";
 	import MessageForwarded from "./MessageForwarded.svelte";
+	import { archivedInvites, embedSpoilerSource, markdownLinks } from "../../js/markdownLinks";
+	import MediaSpoiler from "./MediaSpoiler.svelte";
 	import MessageInvite from "./MessageInvite.svelte";
 	import MessagePoll from "./MessagePoll.svelte";
 	import MessageReactions from "./MessageReactions.svelte";
 	import MessageReferenced from "./MessageReferenced.svelte";
 	import MessageStickers from "./MessageStickers.svelte";
 	import MessageTimestamp from "./MessageTimestamp.svelte";
+	import { onMessageRightClick } from './messageRightClick';
 
 	export let message: Message;
-	export let messageState;
-	const viewUserState = getViewUserState();
+	export let shouldMerge: boolean;
+	export let fromDifferentGuild: boolean;
 
 	$: poll = buildPoll(message);
+	$: content = message.content?.[0]?.content ?? '';
+	$: links = /\|\||discord(?:app)?\.com\/invite|discord\.gg/i.test(content) ? markdownLinks(content) : { visible: [], hidden: [] };
+	$: embedSpoiler = embedSpoilerSource(links);
+	$: invites = archivedInvites(links);
+	$: components = componentList(message.components);
+	$: attachments = remainingAttachments(components, message.attachments ?? []);
+	$: showContent = content !== "" || (!poll && !components.length) || !!message.timestampEdited || !!message.isDeleted;
 
 </script>
+
+{#snippet authorName()}
+	<MessageAuthorName author={message.author} {fromDifferentGuild} />
+{/snippet}
 
 {#if !message.forwardedMessage && message.reference?.type !== "Forward"}
 	<MessageReferenced {message} />
 {/if}
-{#if message.interaction?.name}
-	<div class="command-context">
-		{message.interaction.user?.nickname || message.interaction.user?.name || "A user"} used
-		<span>/{message.interaction.name.replace(/^\//, "")}</span>
-	</div>
-{/if}
-<div class="avatar-row">
-	{#if !messageState.shouldMerge}
-		<MessageAvatar author={message.author} on:click={() => viewUserState.setUser(message.author)} {messageState} />
+{#if message.interaction}<MessageCommandContext {message} />{/if}
+<div class="avatar-row" class:compact={$messageDisplay === 'compact'}>
+	{#if $messageDisplay === 'compact'}
+		<MessageTimestamp guildId={message.guildId} channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} compact />
+	{:else if !shouldMerge}
+		<MessageAvatar author={message.author} />
 	{:else}
-        <time datetime={message.timestamp} title={message.timestamp}>{new Date(message.timestamp).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false})}</time>
+		<MessageTimestamp guildId={message.guildId} channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} gutter />
 	{/if}
 	<div on:click style="width: 100%;">
-		{#if !messageState.shouldMerge}
+		{#if $messageDisplay !== 'compact' && !shouldMerge}
 			<div class="authorline">
-				<MessageAuthorName author={message.author} on:click={() => viewUserState.setUser(message.author)} {messageState} />
-				<MessageTimestamp channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} />
+				{@render authorName()}
+				<MessageTimestamp guildId={message.guildId} channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} />
 			</div>
 		{/if}
 		<div class="message-accessories">
-			{#if (!messageState.messageContentIsLink || !message.content[0].content.includes("https://tenor.com/view/")) && (!poll || message.content[0].content !== "")}
+			{#if $messageDisplay === 'compact'}
+				<div class="compact-lead">
+					{#if !shouldMerge}<span class="compact-author">{@render authorName()}</span>{/if}
+					{#if showContent}<MessageContent {message} />{/if}
+				</div>
+			{:else if showContent}
 				<div><MessageContent {message} /></div>
 			{/if}
-			{#each messageState.inviteIds as inviteId}
-				<MessageInvite {inviteId} />
+			{#each invites as [inviteId, spoiler] (inviteId)}
+				<MediaSpoiler {spoiler} label="Reveal spoiler invitation"><MessageInvite {inviteId} /></MediaSpoiler>
 			{/each}
-			{#if poll}<div><MessagePoll {poll} /></div>{/if}
+			{#if poll}<div><MessagePoll {poll} emotes={message.emotes ?? []} onActions={event => onMessageRightClick(event, message)} /></div>{/if}
 			{#each message.embeds ?? [] as embed}
-				{#if embed !== poll?.summaryEmbed}<div><MessageEmbed {embed} {messageState} /></div>{/if}
+				{#if embed !== poll?.summaryEmbed}
+					<div><MessageEmbed {embed} channels={message.channels} roles={message.roles ?? []}
+						mentions={message.mentions ?? []} roleGuildId={message.guildId} spoiler={embedSpoiler(embed.url)} /></div>
+				{/if}
 			{/each}
-			{#if message.attachments}
-				<div><MessageAttachments attachments={message.attachments} /></div>
+			{#if components.length}
+				<MessageComponents {components} attachments={message.attachments ?? []} context={message} />
+			{/if}
+			{#if attachments.length}
+				<div><MessageAttachments {attachments} flags={message.flags} /></div>
 			{/if}
 			{#if message.stickers}
 				<MessageStickers stickers={message.stickers} />
 			{/if}
 			{#if message.forwardedMessage || message.reference?.type === "Forward"}
-				<MessageForwarded {message} {messageState} />
+				<MessageForwarded {message} />
 			{/if}
 		</div>
-		{#if message.reactions}
-			<MessageReactions reactions={message.reactions} />
-		{/if}
+		<MessageReactions {message} />
 	</div>
 </div>
 
 <style>
-	.command-context { margin: 0 0 4px 55px; color: #b3b4bd; font-size: 13px; }
-	.command-context span { color: #b8bfff; background: #343451; border-radius: 4px; padding: 1px 4px; }
 
-    time { opacity: 0; font-size: 11px; color: #adaeb9; text-align: center; line-height: 22px; }
-    :global(.message:hover) time { opacity: 1; }
 	.authorline {
 		margin-bottom: 2px;
 	}
@@ -86,6 +105,16 @@
 		gap: 15px;
 		grid-template-columns: 40px minmax(0, 1fr);
 		width: 100%;
+	}
+	.avatar-row.compact {
+		grid-template-columns: 4.5rem minmax(0, 1fr);
+		gap: 9px;
+		line-height: 1.375;
+	}
+	.compact-author { margin-inline-end: 6px; }
+	.compact-lead :global(.message-markdown > .paragraph:first-child) { display: inline; }
+	@media (max-width: 500px) {
+		.avatar-row.compact { grid-template-columns: 3.7rem minmax(0, 1fr); gap: 6px; }
 	}
 
 	.message-accessories {

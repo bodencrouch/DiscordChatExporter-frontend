@@ -1,11 +1,16 @@
 // TODO: external links should be opened in a new tab
 
 import SimpleMarkdown from 'simple-markdown';
-import { renderTimestamp } from './time';
-import { checkUrl, importedConversationLink, isDiscordUrl } from './helpers';
+import { formatDiscordTimestamp, formatTimestampTitle, type DiscordTimestampStyle } from './discordTimestamp';
+import { allowedMediaUrl, archiveLink, checkUrl, importedConversationLink, isDiscordUrl, originalDiscordChannelLink } from './helpers';
 import hljs from 'highlight.js';
 import { twemojiToFilename } from './emojis/twemojiToFilename';
-import type { Asset, Emoji } from './interfaces';
+import type { Asset, ChannelMention, Emoji, Mention, Role } from './interfaces';
+import { emojiHasMotion } from './emojiStillFrame';
+import { channelKind, isThreadChannel } from './channelGroups';
+import threadIcon from '../lib/icons/channeltype/thread.svg?raw';
+import voiceIcon from '../lib/icons/channeltype/voice.svg?raw';
+import newsIcon from '../lib/icons/channeltype/news.svg?raw';
 
 export function escapeRegExp(string: string) {
     // https://stackoverflow.com/a/6969486
@@ -35,7 +40,6 @@ function isRegexValid(regex: string) {
 
 const CHANNEL_ICON = `<svg style="width: 1rem;height: 1rem;vertical-align: middle;margin-bottom: .2rem;margin-right:4px" width="24" height="24" viewBox="0 0 24 24" role="img"><path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M5.88657 21C5.57547 21 5.3399 20.7189 5.39427 20.4126L6.00001 17H2.59511C2.28449 17 2.04905 16.7198 2.10259 16.4138L2.27759 15.4138C2.31946 15.1746 2.52722 15 2.77011 15H6.35001L7.41001 9H4.00511C3.69449 9 3.45905 8.71977 3.51259 8.41381L3.68759 7.41381C3.72946 7.17456 3.93722 7 4.18011 7H7.76001L8.39677 3.41262C8.43914 3.17391 8.64664 3 8.88907 3H9.87344C10.1845 3 10.4201 3.28107 10.3657 3.58738L9.76001 7H15.76L16.3968 3.41262C16.4391 3.17391 16.6466 3 16.8891 3H17.8734C18.1845 3 18.4201 3.28107 18.3657 3.58738L17.76 7H21.1649C21.4755 7 21.711 7.28023 21.6574 7.58619L21.4824 8.58619C21.4406 8.82544 21.2328 9 20.9899 9H17.41L16.35 15H19.7549C20.0655 15 20.301 15.2802 20.2474 15.5862L20.0724 16.5862C20.0306 16.8254 19.8228 17 19.5799 17H16L15.3632 20.5874C15.3209 20.8261 15.1134 21 14.8709 21H13.8866C13.5755 21 13.3399 20.7189 13.3943 20.4126L14 17H8.00001L7.36325 20.5874C7.32088 20.8261 7.11337 21 6.87094 21H5.88657ZM9.41045 9L8.35045 15H14.3504L15.4104 9H9.41045Z"></path></svg>`;
 
-const NO_ACCESS_ICON = `<svg style="width: 1rem;height: 1rem;vertical-align: middle;margin-bottom: .2rem;margin-right:4px" width="24" height="24" viewBox="0 0 24 24" aria-label="No Access" aria-hidden="false" role="img"><path fill="currentColor" d="M17 11V7C17 4.243 14.756 2 12 2C9.242 2 7 4.243 7 7V11C5.897 11 5 11.896 5 13V20C5 21.103 5.897 22 7 22H17C18.103 22 19 21.103 19 20V13C19 11.896 18.103 11 17 11ZM12 18C11.172 18 10.5 17.328 10.5 16.5C10.5 15.672 11.172 15 12 15C12.828 15 13.5 15.672 13.5 16.5C13.5 17.328 12.828 18 12 18ZM15 11H9V7C9 5.346 10.346 4 12 4C13.654 4 15 5.346 15 7V11Z" aria-hidden="true"></path></svg>`
 
 const CHEVRON_ICON = `<svg style="width: 0.5rem;height: 0.5rem;margin-left: 4px;margin-right: 6px;margin-bottom: 1px" role="img" width="24" height="24" viewBox="0 0 24 24"><g fill="none" fill-rule="evenodd"><polygon fill="currentColor" fill-rule="nonzero" points="8.47 2 6.12 4.35 13.753 12 6.12 19.65 8.47 22 18.47 12"></polygon><polygon points="0 0 24 0 24 24 0 24"></polygon></g></svg>`;
 
@@ -55,151 +59,135 @@ const newRole = {
         return /^<@&(\d{17,24})>/.exec(source);
     },
     parse: function(capture, recurseParse, state) {
-        let roleId = capture[1].toString().padStart(24, '0')
-        let roleName = "role"
-        let roleColor = "#D4E0FC"
-        let backgroundColor = "#414675"
-        for (const role of state.roles) {
-            if (role._id == roleId) {
-                roleName = role.name
-                if (role.color !== null) {
-                    roleColor = role.color
-                    backgroundColor = role.color + "15"
-                }
-            }
-        }
+        const roleId = capture[1].padStart(24, '0')
+        const role = (state.roles as Role[] | undefined)?.find(role => String(role._id).padStart(24, '0') === roleId)
+        const color = typeof role?.color === 'string' && /^#[0-9a-f]{6}$/i.test(role.color) ? role.color : null
         return {
             type: 'newRole',
-            roleId: roleId,
-            roleName: roleName,
-            roleColor: roleColor,
-            backgroundColor: backgroundColor,
+            roleId,
+            roleName: role?.name || 'role',
+            archived: Boolean(role?.name) && !/^0+$/.test(roleId),
+            roleColor: color,
         };
     },
     html: function(node, recurseOutput, state) {
-        return `<span class="message-mention" style="color: ${node.roleColor};background-color: ${node.backgroundColor}">@${node.roleName}</span>`;
+        const text = SimpleMarkdown.sanitizeText('@' + node.roleName)
+        const color = node.roleColor ? {'data-role-color': 'true', style: `--archive-role-color:${node.roleColor}`} : {}
+        if (node.archived && state.interactiveRoles && !state.inLink) {
+            return SimpleMarkdown.htmlTag('button', text, {
+                type: 'button', class: 'message-mention', ...color, 'data-context': 'role-mention',
+                'data-role-mention-id': node.roleId, 'aria-haspopup': 'dialog'
+            })
+        }
+        return SimpleMarkdown.htmlTag('span', text, {class: 'message-mention', ...color})
     }
 }
 
 
-// old mentions
+function validMentionId(mention: Mention) {
+    return /^\d{17,24}$/.test(mention._id) ? mention._id.padStart(24, '0') : null
+}
 
-const oldMention = {
+function renderUserMention(label: string, id: string | null, inLink: boolean) {
+    const text = SimpleMarkdown.sanitizeText('@' + label)
+    return id && !inLink
+        ? `<button type="button" class="message-mention" data-context data-mention-id="${id}" aria-haspopup="dialog">${text}</button>`
+        : `<span class="message-mention">${text}</span>`
+}
+
+const oldMention: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
     order: SimpleMarkdown.defaultRules.text.order - 0.49,
-    match: function(source, state, lookbehind) {
-        if (state.mentions.length === 0) {
-            return null;
-        }
-        let searchTerms = state.mentions.map((term: string) => escapeRegExpForOrSearch(term.nickname));
-        return new RegExp(`^@(${searchTerms.join("|")})`, 'i').exec(source);
+    match(source, state, previous) {
+        if (previous && /[\p{L}\p{N}_]$/u.test(previous)) return null
+        return state.legacyMentionPattern?.exec(source) ?? null
     },
-    parse: function(capture, recurseParse, state) {
-        return {
-            type: 'mention',
-            username: capture[1]
-        };
+    parse(capture, _parse, state) {
+        const mention = state.legacyMentionAliases.get(capture[1].toLowerCase()) as Mention | null
+        return { label: capture[1], id: mention ? validMentionId(mention) : null }
     },
-    html: function(node, recurseOutput, state) {
-        return `<span class="message-mention" href="${node.username}">@${node.username}</span>`;
+    html(node, _output, state) {
+        return renderUserMention(node.label, node.id, !!state.inLink)
     },
 }
 
-
-// new mentions
-// <@123>
-
-const newMention = {
+const newMention: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
     order: SimpleMarkdown.defaultRules.text.order - 0.48,
-    match: function(source, state, lookbehind) {
-        return /^<@!?(\d{17,24})>/.exec(source);
+    match(source: string) {
+        return /^<@!?(\d{17,24})>/.exec(source)
     },
-    parse: function(capture, recurseParse, state) {
-        let mentionId = capture[1].toString().padStart(24, '0')
-        let mentionNickName = null
-        for (const mention of state.mentions) {
-            if (mention._id == mentionId) {
-                mentionNickName = mention.nickname
-            }
-        }
-        return {
-            type: 'newMention',
-            userId: capture[1],
-            nickName: mentionNickName
-        };
+    parse(capture, _parse, state) {
+        const id = capture[1].padStart(24, '0')
+        const mention = state.mentionById.get(id) as Mention | undefined
+        return { label: mention?.nickname || mention?.name, id, raw: capture[0] }
     },
-    html: function(node, recurseOutput, state) {
-        if (node.nickName == null) {
-            return `<span class="message-mention" data-userid="${node.userId}">&lt;@${node.userId}&gt;</span>`;
-        }
-        return `<span class="message-mention" data-userid="${node.userId}">@${node.nickName}</span>`;
-    }
+    html(node, _output, state) {
+        if (node.label) return renderUserMention(node.label, node.id, !!state.inLink)
+        return `<span class="message-mention">${SimpleMarkdown.sanitizeText(node.raw)}</span>`
+    },
 }
-
 
 // new channels
 // <#123>
 
-const newChannel = {
+const newChannel: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
     order: SimpleMarkdown.defaultRules.text.order - 0.48,
-    match: function(source, state, lookbehind) {
+    match(source) {
         return /^<#(\d{17,24})>/.exec(source);
     },
-    parse: function(capture, recurseParse, state) {
-        let channelName = "channel"
-        let channelId = capture[1]
-        let paddedChannelId = channelId.toString().padStart(24, '0')
-        let guildId = null
-        for (const channel of state.channels) {
-            if (channel._id == paddedChannelId) {
-                channelName = channel.name
-                guildId = channel.guildId
-            }
-        }
-        return {
-            type: 'newChannel',
-            channelId: channelId,
-            paddedChannelId: paddedChannelId,
-            channelName: channelName,
-            guildId: guildId,
-        };
+    parse(capture, _parse, state) {
+        const id = capture[1].padStart(24, '0')
+        const snapshot = (state.channels as ChannelMention[] | undefined)?.find(entry =>
+            String(entry._id).padStart(24, '0') === id)
+        const channel = snapshot?.guildId && snapshot.name ? snapshot : state.resolveChannelMention?.(id) ?? snapshot
+        return {id, channel};
     },
-    html: function(node, recurseOutput, state) {
-        if (node.guildId == null) {
-            return `<span class="message-mention" data-channelid="${node.channelId}">${NO_ACCESS_ICON} No Access</span>`;
+    html(node, _output, state) {
+        const channel = node.channel as ChannelMention | undefined
+        if (!channel?.name) {
+            return SimpleMarkdown.htmlTag('span', 'Unknown channel', {class: 'message-mention'});
         }
-        else {
-            return `<a class="message-mention" onclick="window.globalSetChannel('${node.guildId}', '${node.paddedChannelId}')"  href="javascript:void(0)">${CHANNEL_ICON} ${node.channelName}</a>`;
+        const kind = channelKind(channel.type)
+        const thread = isThreadChannel(channel)
+        const icon = thread ? threadIcon : kind === 'GuildVoiceChat' ? voiceIcon
+            : kind === 'GuildNews' ? newsIcon : CHANNEL_ICON
+        const text = `<span class="mention-channel-icon" aria-hidden="true">${icon}</span>${SimpleMarkdown.sanitizeText(channel.name)}`
+        if (state.inLink || !/^\d{1,24}$/.test(channel.guildId ?? '')) {
+            return SimpleMarkdown.htmlTag('span', text, {class: 'message-mention'})
         }
+        const guild = String(channel.guildId).padStart(24, '0')
+        const original = originalDiscordChannelLink(guild, node.id)
+        return SimpleMarkdown.htmlTag('a', text, {
+            class: 'message-mention', href: archiveLink(guild, node.id),
+            'data-archive-channel-mention': node.id,
+            'data-archive-channel-name': channel.name,
+            'data-archive-channel-kind': thread ? 'Thread' : 'Channel',
+            'data-original-discord-link': original ?? undefined
+        })
     }
 }
 
 
-// timestamps
-// possible timestamp types (https://gist.github.com/LeviSnoot/d9147767abeef2f770e9ddcd91eb85aa):
-// Default	        <t:1543392060>    November 28, 2018 9:01 AM             28 November 2018 09:01
-// Short Time       <t:1543392060:t>  9:01 AM                               09:01
-// Long Time        <t:1543392060:T>  9:01:00 AM                            09:01:00
-// Short Date       <t:1543392060:d>  11/28/2018                            28/11/2018
-// Long Date        <t:1543392060:D>  November 28, 2018                     28 November 2018
-// Short Date/Time  <t:1543392060:f>  November 28, 2018 9:01 AM             28 November 2018 09:01
-// Long Date/Time   <t:1543392060:F>  Wednesday, November 28, 2018 9:01 AM  Wednesday, 28 November 2018 09:01
-// Relative Time    <t:1543392060:R>  3 years ago                           3 years ago
+// Discord timestamp styles are documented in the API reference.
+const timestamp: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
+    order: SimpleMarkdown.defaultRules.text.order - 0.6,
+    match(source) {
+        return /^<t:(-?\d{1,13})(?::([tTdDfFsSR]))?>/.exec(source)
+    },
+    parse(capture) {
+        return { seconds: Number(capture[1]), style: capture[2] ?? 'f', raw: capture[0] }
+    },
+    html(node, _output, state) {
+        const seconds: number = node.seconds
+        const style: DiscordTimestampStyle = node.style
+        const date = new Date(seconds * 1000)
+        if (!Number.isFinite(date.getTime())) return SimpleMarkdown.sanitizeText(node.raw)
 
-const timestamp = {
-  order: SimpleMarkdown.defaultRules.text.order - 0.6,
-  match: function(source, state, lookbehind) {
-      return /^<t:(\d{1,10})(?::([tTdfFR]))?>/.exec(source);
-  },
-  parse: function(capture, recurseParse, state) {
-      return {
-          type: 'timestamp',
-          timestamp: capture[1]
-      };
-  },
-  html: function(node, recurseOutput, state) {
-      let timeString = renderTimestamp(node.timestamp * (1000))
-      return `<span class="message-time" href="${node.timestamp}">${timeString}</span>`;
-  },
+        const title = SimpleMarkdown.sanitizeText(formatTimestampTitle(seconds))
+        const label = SimpleMarkdown.sanitizeText(formatDiscordTimestamp(seconds, style))
+        const relative = style === 'R' ? ` data-relative-seconds="${seconds}"` : ''
+        const interactive = state.interactiveTimestamps && !state.inLink ? ' tabindex="0" data-context' : ''
+        return `<time class="message-time" data-time-style="${style}" data-discord-timestamp="${SimpleMarkdown.sanitizeText(node.raw)}" datetime="${date.toISOString()}" title="${title}"${relative}${interactive}>${label}</time>`
+    },
 }
 
 
@@ -207,17 +195,42 @@ const timestamp = {
 const messageLink: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
     order: SimpleMarkdown.defaultRules.autolink.order - 0.5,
     match(source, state, previous) {
-        const match = SimpleMarkdown.defaultRules.url.match(source, state, previous)
-        return match && importedConversationLink(match[0]) ? match : null
+        if (state.inLink) return null
+        const webLink = SimpleMarkdown.defaultRules.url.match(source, state, previous)
+        if (webLink) return importedConversationLink(webLink[0]) ? webLink : null
+        if (!state.inline || /[\p{L}\p{N}_@./:\\-]$/u.test(previous || '')) return null
+        const match = /^(<?)((?:discord:\/\/-|(?:\/\/)?(?:(?:www|canary|ptb)\.)?discord(?:app)?\.com)\/channels\/[^\s<>()[\]"'`*|]+)(>?)/i.exec(source)
+        if (!match || (match[1] && !match[3])) return null
+        if (!match[1]) {
+            match[2] = match[2].replace(/[.,!?;:}]+$/, '')
+            match[0] = match[2]
+        }
+        return importedConversationLink(match[2]) ? match : null
     },
     parse(capture) {
-        const href = importedConversationLink(capture[0])
-        return { href, message: href && new URL(href).searchParams.has('channelmessage') }
+        const original = capture[2] ?? capture[0]
+        if (capture[1] === '<') return { type: 'link', content: [{ type: 'text', content: original }], target: original }
+        const href = importedConversationLink(original)
+        return { href, original, message: href && new URL(href).searchParams.has('channelmessage') }
     },
-    html(node) {
-        const href = SimpleMarkdown.sanitizeText(node.href)
+    html(node, _output, state) {
+        if (state.inLink) return SimpleMarkdown.sanitizeText(node.original)
         const label = node.message ? `message link ${CHEVRON_ICON}${MESSAGEBUBBLE_ICON}` : 'channel link'
-        return `<a class="message-mention" href="${href}">${CHANNEL_ICON} ${label}</a>`
+        return SimpleMarkdown.htmlTag('a', `${CHANNEL_ICON} ${label}`, {
+            class: 'message-mention', href: node.href, 'data-original-discord-link': node.original
+        })
+    },
+}
+
+const archivedText = {
+    ...SimpleMarkdown.defaultRules.text,
+    match(source: string, state: SimpleMarkdown.State, previous: string) {
+        const text = SimpleMarkdown.defaultRules.text.match(source, state, previous)
+        if (!text) return null
+        // The default rule stops at the first dot, after consuming part of a host without a scheme.
+        const host = /(?<![\p{L}\p{N}_@./:\\-])(?:(?:www|canary|ptb)\.)?discord(?:app)?\.com\/channels\//iu.exec(source.slice(0, text[0].length + 32))
+        if (host && host.index > 0 && host.index < text[0].length) text[0] = text[0].slice(0, host.index)
+        return text
     },
 }
 
@@ -225,16 +238,43 @@ const markdownLink = {
     ...SimpleMarkdown.defaultRules.link,
     html(node: SimpleMarkdown.SingleASTNode, output: SimpleMarkdown.HtmlOutput, state: SimpleMarkdown.State) {
         const target = importedConversationLink(node.target)
-        if (!target && isDiscordUrl(node.target)) return output(node.content, state)
-        return SimpleMarkdown.defaultRules.link.html({ ...node, target: target ?? node.target }, output, state)
+        const linkState = { ...state, inLink: true }
+        if (target) {
+            return SimpleMarkdown.htmlTag('a', output(node.content, linkState), {
+                href: target, title: node.title, 'data-original-discord-link': node.target
+            })
+        }
+        if (isDiscordUrl(node.target)) {
+            return SimpleMarkdown.htmlTag('span', output(node.content, linkState), { 'data-archived-discord-url': node.target })
+        }
+        return SimpleMarkdown.defaultRules.link.html(node, output, linkState)
     },
+}
+
+const bareInvite: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
+    order: SimpleMarkdown.defaultRules.text.order - 0.55,
+    match(source, _state, previous) {
+        if (/[\w.\/-]$/.test(previous ?? '')) return null
+        return /^(?:www\.)?(?:discord\.gg\/|discord(?:app)?\.com\/invite\/)[\w-]+/i.exec(source)
+    },
+    parse(capture) {
+        return { type: 'link', content: [{ type: 'text', content: capture[0] }], target: 'https://' + capture[0] }
+    },
+    html(node, output, state) {
+        return markdownLink.html(node, output, state)
+    }
 }
 
 const markdownImage = {
     ...SimpleMarkdown.defaultRules.image,
     html(node: SimpleMarkdown.SingleASTNode, output: SimpleMarkdown.HtmlOutput, state: SimpleMarkdown.State) {
-        if (isDiscordUrl(node.target)) return SimpleMarkdown.sanitizeText(node.alt || 'Unavailable attachment')
-        return SimpleMarkdown.defaultRules.image.html(node, output, state)
+        const target = allowedMediaUrl(node.target, state.onlyOffline === false)
+        if (!target) {
+            return SimpleMarkdown.htmlTag('span', SimpleMarkdown.sanitizeText(node.alt || 'Unavailable attachment'), {
+                'data-archive-image-source': node.target
+            })
+        }
+        return SimpleMarkdown.defaultRules.image.html({ ...node, target }, output, state)
     },
 }
 
@@ -249,23 +289,23 @@ function isAtStartOfLine(lookbehind: string | null) {
     return lookbehind === null || lookbehind.length === 0 || /[\r\n]$/.test(lookbehind);
 }
 
-const customHeading = {
+const customHeading: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
   order: SimpleMarkdown.defaultRules.heading.order - 0.1,
   match: function(source, state, lookbehind) {
         if (!isAtStartOfLine(lookbehind)) {
         return null;
     }
-        return /^ *(#{1,3}) ([^\r\n]+?)#* *(?=\r?\n|$)/.exec(source);
+        return /^ *(#{1,3}) ([^\r\n]+)/.exec(source);
   },
   parse: function(capture, recurseParse, state) {
       return {
           type: 'customHeading',
           level: capture[1].length,
-          content: capture[2]
+          content: SimpleMarkdown.parseInline(recurseParse, capture[2], state)
       };
   },
   html: function(node, recurseOutput, state) {
-      return `<div class="message-heading h${node.level}">${node.content}</div>`;
+      return `<h${node.level} class="message-heading h${node.level}">${recurseOutput(node.content, state)}</h${node.level}>`;
   },
 }
 
@@ -279,15 +319,60 @@ const subtext : SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
         }
         return /^ *-# ([^\r\n]+)/.exec(source);
     },
-  parse: capture => ({ type: 'subtext', content: capture[1] }),
-  html: node => `<span class="message-subtext">${node.content}</span>`
+  parse: (capture, parse, state) => ({ content: SimpleMarkdown.parseInline(parse, capture[1], state) }),
+  html: (node, output, state) => `<span class="message-subtext">${output(node.content, state)}</span>`
+}
+
+const discordQuote: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
+    order: SimpleMarkdown.defaultRules.blockQuote.order,
+    match(source, _state, previous) {
+        if (!isAtStartOfLine(previous)) return null
+        return /^ {0,3}>>>[ \t]+([\s\S]+)/.exec(source)
+            ?? /^((?: {0,3}>(?:[ \t][^\n]*|(?=\n|$))(?:\n|$))+)/.exec(source)
+    },
+    parse(capture, parse, state) {
+        const content = /^ {0,3}>>>/.test(capture[0])
+            ? capture[1]
+            : capture[1].replace(/^ {0,3}>[ \t]?/gm, '')
+        return { content: SimpleMarkdown.parseInline(parse, content.replace(/\n+$/, ''), state) }
+    },
+    html(node, output, state) {
+        return `<blockquote class="message-quote">${output(node.content, state)}</blockquote>`
+    }
 }
 
 // Older exports can serialize a custom emoji as :name:.
 function emojiUrl(image: Asset | null | undefined, onlyOffline: boolean) {
-    const url = checkUrl(image)
-    if (!url || onlyOffline && /^https?:\/\//i.test(url)) return null
-    return url
+    return checkUrl(image, onlyOffline === false) || null
+}
+
+type ArchivedEmojiNode = SimpleMarkdown.SingleASTNode & {
+    name: string; token: string; id?: string; url: string | null; index: number; animated: boolean
+}
+
+function renderArchivedEmoji(node: ArchivedEmojiNode, interactive: boolean, reducedMotion: boolean) {
+    const metadata = {
+        'data-archive-emoji': node.token,
+        'data-archive-emoji-id': node.id && /^\d{17,24}$/.test(node.id) && !/^0+$/.test(node.id) ? node.id : undefined,
+    }
+    const alias = `:${node.name}:`
+    if (!node.url) {
+        return SimpleMarkdown.htmlTag('span', SimpleMarkdown.sanitizeText(alias), { class: 'message-emoji', ...metadata })
+    }
+    const still = reducedMotion && node.animated
+    const image = still ? SimpleMarkdown.htmlTag('span', SimpleMarkdown.sanitizeText(alias), {
+        class: 'emoji-still', 'data-emoji-still': node.url, 'data-emoji-label': node.name, ...metadata
+    }) : SimpleMarkdown.htmlTag('img', '', {
+        class: 'message-emoji', src: node.url, alt: node.name, title: alias, 'data-archive-image': node.name, ...metadata
+    }, false)
+    if (!interactive || node.index < 0) return image
+    return SimpleMarkdown.htmlTag('button', image, {
+        type: 'button', class: 'archive-emoji-button', 'data-context': 'emoji',
+        'data-archive-image-control': 'emoji', 'data-emoji-index': String(node.index),
+        'data-archive-image-url': still ? node.url : undefined,
+        'data-archive-image': still ? node.name : undefined,
+        'aria-haspopup': 'dialog', 'aria-label': `View emoji ${alias}`, ...metadata
+    })
 }
 
 const oldEmoji: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
@@ -297,24 +382,15 @@ const oldEmoji: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
         const emotes: Emoji[] = state.emotes
         return token && emotes.some(emoji => emoji.name.toLowerCase() === token[1].toLowerCase()) ? token : null
     },
-    parse(capture, _, state) {
+    parse(capture, _, state): ArchivedEmojiNode {
         const name = capture[1]
-        const emoji = state.emotes.find((item: Emoji) => item.name.toLowerCase() === name.toLowerCase())
-        return { type: 'oldEmoji', name, url: emojiUrl(emoji?.image, state.onlyOffline) }
+        const index = state.emotes.findIndex((item: Emoji) => item.name.toLowerCase() === name.toLowerCase())
+        const emoji = state.emotes[index] as Emoji | undefined
+        return { type: 'oldEmoji', name, token: capture[0], id: emoji?._id, index, animated: emojiHasMotion(emoji), url: emojiUrl(emoji?.image, state.onlyOffline) }
     },
-    html(node) {
-        const name = SimpleMarkdown.sanitizeText(node.name)
-        if (!node.url) return `<span class="message-emoji">:${name}:</span>`
-        return `<img class="message-emoji" src="${SimpleMarkdown.sanitizeText(node.url)}" alt="${name}" title=":${name}:">`
+    html(node, _, state) {
+        return renderArchivedEmoji(node as ArchivedEmojiNode, !state.inLink, state.reducedMotion)
     },
-}
-
-// TODO: there HAS to be a better way to do this
-function openInGalleryTemplate(asset: Asset) {
-    if (asset == null) {
-        return "javascript:void(0)";
-    }
-    return `globalShowSingleAsset(JSON.parse(decodeURIComponent(escape(atob('${btoa(unescape(encodeURIComponent(JSON.stringify(asset))))}')))))`;
 }
 
 // new emojis
@@ -326,19 +402,15 @@ const newEmoji: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
   match: function(source, state, lookbehind) {
       return /^<(a)?:(\w{2,32}):(\d{17,24})>/.exec(source);
   },
-  parse: function(capture, recurseParse, state) {
+  parse: function(capture, recurseParse, state): ArchivedEmojiNode {
     const name = capture[2]
     const id = capture[3]
-    const paddedId = id.padStart(24, '0')
-    const asset = state.emotes.find((emoji: Emoji) => emoji._id === paddedId)?.image
-    const archivedUrl = emojiUrl(asset, state.onlyOffline)
-    return { type: 'newEmoji', name, url: archivedUrl, imageObj: archivedUrl ? asset : null };
+    const index = state.emotes.findIndex((emoji: Emoji) => emoji._id?.padStart(24, '0') === id.padStart(24, '0'))
+    const emoji = state.emotes[index] as Emoji | undefined
+    return { type: 'newEmoji', name, id, token: capture[0], index, animated: !!capture[1] || emojiHasMotion(emoji), url: emojiUrl(emoji?.image, state.onlyOffline) }
   },
-  html: function(node, recurseOutput, state) {
-    const name = SimpleMarkdown.sanitizeText(node.name)
-    if (!node.url) return `<span class="message-emoji">:${name}:</span>`
-    const action = node.imageObj ? ` onclick="${openInGalleryTemplate(node.imageObj)}" style="cursor:pointer"` : ''
-    return `<img class="message-emoji" src="${SimpleMarkdown.sanitizeText(node.url)}" title=":${name}:" alt="${name}"${action}>`
+  html: function(node, _, state) {
+    return renderArchivedEmoji(node as ArchivedEmojiNode, !state.inLink, state.reducedMotion)
   },
 }
 
@@ -355,7 +427,7 @@ const textSpoiler: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
     html(node, output, state) {
         const content = output(node.content, state)
         if (!state.hideSpoilers) return `<span class="text-spoiler">${content}</span>`
-        return `<span class="text-spoiler" tabindex="-1"><button type="button" data-reveal-spoiler aria-label="Reveal spoiler">Spoiler</button><template>${content}</template></span>`
+        return `<span class="text-spoiler" tabindex="-1"><button type="button" data-reveal-spoiler data-context aria-label="Reveal spoiler">Spoiler</button><template>${content}</template></span>`
     },
 }
 
@@ -403,7 +475,7 @@ parse: function(capture, recurseParse, state) {
       };
   },
   html: function(node, recurseOutput, state) {
-      return `${node.textBefore}<span class="message-highlight">${node.searchTerm}</span>`;
+      return `${SimpleMarkdown.sanitizeText(node.textBefore)}<span class="message-highlight">${SimpleMarkdown.sanitizeText(node.searchTerm)}</span>`;
   },
 }
 
@@ -412,64 +484,26 @@ parse: function(capture, recurseParse, state) {
 // code
 // ```
 
-const codeBlock = {
+const codeBlock: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
     order: SimpleMarkdown.defaultRules.codeBlock.order - 0.2,
-    match: function(source, state, lookbehind) {
-        return /^```([a-z0-9]*)\n([\s\S]*?)\n?```/.exec(source);
+    match(source) {
+        return /^```([\w+#.-]*)[ \t]*\n([\s\S]*?)\n?```/.exec(source)
+            ?? /^```([\s\S]*?)```/.exec(source)
     },
-    parse: function(capture, recurseParse, state) {
+    parse(capture) {
         return {
-            type: 'codeBlock',
-            language: capture[1],
-            content: capture[2].trim(),
-        };
-    },
-    html: function(node, recurseOutput, state) {
-        try {
-            let highlightedCode = ''
-            if (node.language === '') {
-                highlightedCode = node.content;
-            }
-            else {
-                highlightedCode = hljs.highlight(node.language, node.content).value;
-            }
-            return `<pre><code class="hljs-codeblock language-${node.language}">${highlightedCode}</code></pre>`;
-        }
-        catch (error) {
-            return `<pre><code class="hljs-codeblock language-${node.language}">${node.content}</code></pre>`;
+            language: capture[2] === undefined ? '' : capture[1].toLowerCase(),
+            content: capture[2] ?? capture[1]
         }
     },
+    html(node) {
+        let code = SimpleMarkdown.sanitizeText(node.content)
+        if (node.language && hljs.getLanguage(node.language)) {
+            code = hljs.highlight(node.content, { language: node.language, ignoreIllegals: true }).value
+        }
+        return `<div class="message-code"><div class="code-toolbar"><button type="button" data-copy-code>Copy Code</button></div><pre><code class="hljs-codeblock">${code}</code></pre></div>`
+    }
 }
-
-// badly formatted code blocks - without language and code in the first or last line
-// ```private void main() {
-// code
-// }```
-const badlyFormattedCodeBlock = {
-    order: SimpleMarkdown.defaultRules.codeBlock.order - 0.1,
-    match: function(source, state, lookbehind) {
-        return /^```([\s\S]*?\n[\s\S]*?)```/.exec(source);
-    },
-    parse: function(capture, recurseParse, state) {
-        return {
-            type: 'codeBlock',
-            content: capture[1].trim(),
-        };
-    },
-    html: function(node, recurseOutput, state) {
-        try {
-            const highlightedCode = hljs.highlight("txt", node.content).value;
-            return `<pre><code class="hljs-codeblock">${highlightedCode}</code></pre>`;
-        }
-        catch (error) {
-            return `<pre><code class="hljs-codeblock">${node.content}</code></pre>`;
-        }
-    },
-}
-
-
-
-
 
 export const rules = {
     array: SimpleMarkdown.defaultRules.array,
@@ -480,10 +514,9 @@ export const rules = {
     // lheading: SimpleMarkdown.defaultRules.lheading,
     hr: SimpleMarkdown.defaultRules.hr,
     codeBlock: codeBlock,
-    badlyFormattedCodeBlock: badlyFormattedCodeBlock,
     // codeBlock: SimpleMarkdown.defaultRules.codeBlock,
     fence: SimpleMarkdown.defaultRules.fence,
-    blockQuote: SimpleMarkdown.defaultRules.blockQuote,
+    discordQuote,
     list: SimpleMarkdown.defaultRules.list,
     def: SimpleMarkdown.defaultRules.def,
     table: SimpleMarkdown.defaultRules.table,
@@ -498,6 +531,7 @@ export const rules = {
     mailto: SimpleMarkdown.defaultRules.mailto,
     url: SimpleMarkdown.defaultRules.url,
     link: markdownLink,
+    bareInvite,
     image: markdownImage,
     // reflink: SimpleMarkdown.defaultRules.reflink,
     refimage: SimpleMarkdown.defaultRules.refimage,
@@ -515,7 +549,7 @@ export const rules = {
     highlightSearchTerms: highlightSearchTerms,
     twemoji: twemoji,
     textSpoiler: textSpoiler,
-    text: SimpleMarkdown.defaultRules.text,
+    text: archivedText,
 };
 
 const parse = SimpleMarkdown.parserFor(rules);
@@ -525,9 +559,23 @@ var htmlOutput = SimpleMarkdown.outputFor(rules, 'html');
 
 
 export function parseMarkdown(input: string, state: any) {
-    let tree = parse(input, state);
-    return {
-        tree: tree,
-        html: htmlOutput(tree, state)
+    const mentionById = new Map<string, Mention>()
+    const legacyMentionAliases = new Map<string, Mention | null>()
+    for (const mention of (state.mentions ?? []) as Mention[]) {
+        if (!mention) continue
+        const id = validMentionId(mention)
+        if (id) mentionById.set(id, mention)
+        for (const name of [mention.nickname, mention.name]) {
+            if (!name) continue
+            const alias = name.toLowerCase()
+            const existing = legacyMentionAliases.get(alias)
+            if (existing === undefined || existing?._id === mention._id) legacyMentionAliases.set(alias, mention)
+            else legacyMentionAliases.set(alias, null)
+        }
     }
+    const aliases = [...legacyMentionAliases.keys()].sort((a, b) => b.length - a.length).map(escapeRegExp)
+    const legacyMentionPattern = aliases.length ? new RegExp(`^@(${aliases.join('|')})(?![\\p{L}\\p{N}_])`, 'iu') : null
+    const context = { ...state, mentionById, legacyMentionAliases, legacyMentionPattern }
+    const tree = parse(input, context)
+    return { tree, html: htmlOutput(tree, context) }
 }

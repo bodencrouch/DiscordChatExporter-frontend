@@ -1,50 +1,76 @@
 <script lang="ts">
+    import { setContext } from 'svelte'
     import type { Message } from "../../js/interfaces"
-    import { archiveMessageLink } from "../../js/helpers"
+    import { archiveMessageLink, originalDiscordMessageLink, referencedArchiveMessage, referencedMessageLocation } from "../../js/helpers"
+    import { channelMentionGuildContext } from '../../js/stores/guildState.svelte'
+    import { embedSpoilerForText } from "../../js/markdownLinks"
     import { renderTimestamp } from "../../js/time"
     import MessageMarkdown from "./MessageMarkdown.svelte"
+    import { componentList, remainingAttachments } from "../../js/messageComponents"
+    import MessageComponents from "./MessageComponents.svelte"
     import MessageAttachments from "./MessageAttachments.svelte"
     import MessageStickers from "./MessageStickers.svelte"
     import MessageEmbed from "./MessageEmbed.svelte"
     import MessagePoll from "./MessagePoll.svelte"
     import { buildPoll } from "./messagePollData"
+    import { onMessageRightClick } from './messageRightClick'
+    import UnavailableMessageActions from './UnavailableMessageActions.svelte'
 
-    let { message, messageState }: { message: Message, messageState: unknown } = $props()
+    let { message }: { message: Message } = $props()
     let forward = $derived(message.forwardedMessage)
+    let embedSpoiler = $derived(embedSpoilerForText(forward?.content ?? ''))
     let poll = $derived(forward ? buildPoll(forward) : null)
-    let reference = $derived(message.reference)
+    let reference = $derived(referencedArchiveMessage(message))
+    let location = $derived(reference ?? referencedMessageLocation(message))
+    let roles = $derived(forward?.roles ?? [])
+    let mentions = $derived(reference?.mentions ?? [])
+    let roleGuildId = $derived(location?.guildId ?? null)
+    setContext(channelMentionGuildContext, () => reference === null ? undefined : location?.guildId)
     const snapshotMedia = () => ({
         attachments: forward?.attachments?.filter(asset => asset?._id) ?? [],
-        stickers: forward?.stickers?.filter(sticker => sticker?.source) ?? [],
+        stickers: forward?.stickers?.filter(Boolean) ?? [],
         embeds: forward?.embeds ?? []
     })
     let media = $derived(snapshotMedia())
-    let source = $derived(reference?.message ? archiveMessageLink(reference.message) : null)
+    let components = $derived(componentList(forward?.components))
+    let attachments = $derived(remainingAttachments(components, media.attachments))
+    let source = $derived(reference !== null && location?._id && location.channelId ? archiveMessageLink(location) : null)
+    let originalLink = $derived(location ? originalDiscordMessageLink(location) : null)
+
 </script>
 
 <figure data-forwarded aria-label="Forwarded message">
     <figcaption>Forwarded</figcaption>
     {#if forward}
-        {#if forward.content}<MessageMarkdown content={forward.content} emotes={forward.emotes ?? []} />{/if}
-        {#if poll}<MessagePoll {poll} />{/if}
-        {#each media.embeds as embed}
-            {#if embed !== poll?.summaryEmbed}<MessageEmbed {embed} {messageState} />{/if}
-        {/each}
-        {#if media.attachments.length}<MessageAttachments attachments={media.attachments} />{/if}
-        {#if media.stickers.length}<MessageStickers stickers={media.stickers} />{/if}
-        {#if forward.timestamp || source}
-            <footer>
-                {#if source}
-                    <a href={source}>View original message</a>
-                {/if}
-                {#if forward.timestamp}<time datetime={forward.timestamp}>{renderTimestamp(forward.timestamp)}</time>{/if}
-            </footer>
+        {#if forward.content}
+            <MessageMarkdown content={forward.content} emotes={forward.emotes ?? []}
+                channels={forward.channels ?? []} {roles} {mentions} {roleGuildId} />
         {/if}
+        {#if poll}<MessagePoll {poll} emotes={forward.emotes ?? []} onActions={event => onMessageRightClick(event, message)} />{/if}
+        {#each media.embeds as embed}
+            {#if embed !== poll?.summaryEmbed}
+                <MessageEmbed {embed} channels={forward.channels} {roles} {mentions} {roleGuildId} spoiler={embedSpoiler(embed.url)} />
+            {/if}
+        {/each}
+        {#if components.length}
+            <MessageComponents {components} attachments={media.attachments} context={{ ...forward, mentions, guildId: roleGuildId ?? undefined }} />
+        {/if}
+        {#if attachments.length}<MessageAttachments {attachments} flags={forward.flags} />{/if}
+        {#if media.stickers.length}<MessageStickers stickers={media.stickers} />{/if}
     {:else}
         <p>This export has no forwarded content.</p>
-        {#if source}
-            <a href={source}>View original message</a>
-        {/if}
+    {/if}
+    {#if source || originalLink || forward?.timestamp}
+        <footer>
+            {#if source}
+                <a href={source} data-message-source data-original-discord-link={originalLink ?? undefined}>View original message</a>
+            {:else if originalLink && location}
+                <UnavailableMessageActions guildId={location.guildId} channelId={location.channelId} messageId={location._id}>
+                    <span class="source-unavailable">Original message unavailable in this export</span>
+                </UnavailableMessageActions>
+            {/if}
+            {#if forward?.timestamp}<time datetime={forward.timestamp}>{renderTimestamp(forward.timestamp)}</time>{/if}
+        </footer>
     {/if}
 </figure>
 
@@ -64,11 +90,12 @@
         background: var(--sidebar);
     }
     figcaption, footer, p {
-        color: #b8bac6;
+        color: var(--muted);
         font-size: 13px;
     }
     figcaption { font-weight: 600; font-style: italic; }
     footer { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
-    a { color: #a8c2ff; }
+    a { color: var(--link); }
+    .source-unavailable { color: var(--muted); }
     p { margin: 0; }
 </style>

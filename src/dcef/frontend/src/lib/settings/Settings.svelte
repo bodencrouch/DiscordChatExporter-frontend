@@ -1,9 +1,10 @@
 <script>
-    import { nameRenderer, startingDayOfTheWeek, developerMode, online, gifs, channelScrollPosition, hideSpoilers, font, timestampFormat, dateFormat, timeFormat, locale} from '../../js/stores/settingsStore.svelte';
+    import { nameRenderer, startingDayOfTheWeek, developerMode, online, gifs, channelScrollPosition, hideSpoilers, font, timestampFormat, dateFormat, timeFormat, locale, theme, messageDisplay, chatFontSize, messageGroupSpacing, motionPreference, roleColorDisplay } from '../../js/stores/settingsStore.svelte';
     import { dateFormats, timeFormats, formatMoment, browserLocales } from '../../js/time';
     import RadioButton from './RadioButton.svelte';
     import RadioGroup from './RadioGroup.svelte';
     import MenuOpenOverlay from './MenuOpenOverlay.svelte';
+    import MessageAppearancePreview from './MessageAppearancePreview.svelte'
     import { getLayoutState } from '../../js/stores/layoutState.svelte';
     import Icon from '../icons/Icon.svelte';
     let testDate = '2020-01-16T11:04:47.215+00:00';
@@ -21,37 +22,61 @@
     }
 
     const layoutState = getLayoutState()
+    $: narrow = layoutState.windowWidth <= 1000
 </script>
 
-<div class="close-btn" on:click={closeBtn}>
+<button type="button" class="close-btn" aria-label="Close settings" on:click={closeBtn}>
     <svg role="img" width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M18.4 4L12 10.4L5.6 4L4 5.6L10.4 12L4 18.4L5.6 20L12 13.6L18.4 20L20 18.4L13.6 12L20 5.6L18.4 4Z"></path></svg>
-</div>
+</button>
 
 
 <div class="container" class:hidden={!layoutState.settingsshown} class:mobilemenuhidden={!layoutState.settingssidemenushown}>
-    <div class="tabs">
+    <nav class="tabs" aria-label="Settings sections" inert={narrow && !layoutState.settingssidemenushown}>
         <div class="category">App settings</div>
-        <div class="tab" class:selected={selectedTab == "appearance"} on:click={() => selectTab("appearance")}>Appearance</div>
-        <div class="tab" class:selected={selectedTab == "privacy"} on:click={() => selectTab("privacy")}>Privacy & Safety</div>
-        <div class="tab" class:selected={selectedTab == "accessibility"} on:click={() => selectTab("accessibility")}>Accessibility</div>
+        <button type="button" class="tab" class:selected={selectedTab == "appearance"} on:click={() => selectTab("appearance")}>Appearance</button>
+        <button type="button" class="tab" class:selected={selectedTab == "privacy"} on:click={() => selectTab("privacy")}>Privacy & Safety</button>
+        <button type="button" class="tab" class:selected={selectedTab == "accessibility"} on:click={() => selectTab("accessibility")}>Accessibility</button>
 
         <hr>
 
         <div class="category">Advanced settings</div>
-        <div class="tab" class:selected={selectedTab == "advanced"} on:click={() => selectTab("advanced")}>Advanced</div>
-    </div>
+        <button type="button" class="tab" class:selected={selectedTab == "advanced"} on:click={() => selectTab("advanced")}>Advanced</button>
+    </nav>
 
     <div class="settings-scroller">
         <MenuOpenOverlay leftOffset={233} />
 
-        <div class="settings">
+        <div class="settings" inert={narrow && layoutState.settingssidemenushown}>
             {#if selectedTab == "appearance"}
                 <div class="title-wrapper">
-                    <div class="hamburger-btn" on:click={layoutState.toggleSettingsSideMenu}>
-                        <Icon name="other/hamburger" width={37*.5} height={32*.5} />
-                    </div>
+                    <button type="button" class="hamburger-btn" aria-label="Show settings sections" on:click={layoutState.toggleSettingsSideMenu}>
+                        <Icon name="other/hamburger" width={20} height={20} />
+                    </button>
                     <div class="title">Appearance</div>
                 </div>
+
+                <RadioGroup title="Theme">
+                    <RadioButton title="Light" name="theme" value="light" bind:group={$theme} />
+                    <RadioButton title="Dark" name="theme" value="dark" bind:group={$theme} />
+                    <RadioButton title="Midnight" name="theme" value="midnight" bind:group={$theme} />
+                    <RadioButton title="Sync with device" name="theme" value="system" bind:group={$theme} />
+                </RadioGroup>
+
+                <RadioGroup title="Message display">
+                    <RadioButton title="Cozy" name="messageDisplay" value="cozy" bind:group={$messageDisplay} />
+                    <RadioButton title="Compact" name="messageDisplay" value="compact" bind:group={$messageDisplay} />
+                </RadioGroup>
+
+                <label class="chat-setting">
+                    <span>Chat font size <output>{$chatFontSize}px</output></span>
+                    <input aria-label="Chat font size" type="range" min="12" max="24" step="1" bind:value={$chatFontSize} />
+                </label>
+                <label class="chat-setting">
+                    <span>Space between message groups <output>{$messageGroupSpacing}px</output></span>
+                    <input aria-label="Space between message groups" type="range" min="0" max="24" step="1" bind:value={$messageGroupSpacing} />
+                </label>
+                <MessageAppearancePreview />
+                <hr>
 
                 <RadioGroup
                     title={"Name format"}
@@ -172,9 +197,9 @@
 
             {#if selectedTab == "privacy"}
                 <div class="title-wrapper">
-                    <div class="hamburger-btn" on:click={layoutState.toggleSettingsSideMenu}>
-                        <Icon name="other/hamburger" width={37*.5} height={32*.5} />
-                    </div>
+                    <button type="button" class="hamburger-btn" aria-label="Show settings sections" on:click={layoutState.toggleSettingsSideMenu}>
+                        <Icon name="other/hamburger" width={20} height={20} />
+                    </button>
                     <div class="title">Privacy & Safety</div>
                 </div>
 
@@ -240,11 +265,28 @@
 
             {#if selectedTab == "accessibility"}
                 <div class="title-wrapper">
-                    <div class="hamburger-btn" on:click={layoutState.toggleSettingsSideMenu}>
-                        <Icon name="other/hamburger" width={37*.5} height={32*.5} />
-                    </div>
+                    <button type="button" class="hamburger-btn" aria-label="Show settings sections" on:click={layoutState.toggleSettingsSideMenu}>
+                        <Icon name="other/hamburger" width={20} height={20} />
+                    </button>
                     <div class="title">Accessibility</div>
                 </div>
+
+                <RadioGroup title="Reduced motion" description="Use still emoji previews, reduce interface transitions, and pause animated attachments and stickers until you open or play them.">
+                    <RadioButton title="Sync with device" name="motionPreference" value="system" bind:group={$motionPreference} />
+                    <RadioButton title="Reduce motion" name="motionPreference" value="reduce" bind:group={$motionPreference} />
+                    <RadioButton title="Allow motion" name="motionPreference" value="allow" bind:group={$motionPreference} />
+                </RadioGroup>
+
+                <hr>
+
+                <RadioGroup title="Role colors" description="Choose how role colors appear on names and role mentions.">
+                    <RadioButton title="Show colors in names" name="roleColorDisplay" value="name" bind:group={$roleColorDisplay} />
+                    <RadioButton title="Show colors next to names" name="roleColorDisplay" value="dot" bind:group={$roleColorDisplay} />
+                    <RadioButton title="Hide role colors" name="roleColorDisplay" value="none" bind:group={$roleColorDisplay} />
+                </RadioGroup>
+                <MessageAppearancePreview />
+
+                <hr>
 
                 <RadioGroup
                     title={"Discord font"}
@@ -289,9 +331,9 @@
 
             {#if selectedTab == "advanced"}
                 <div class="title-wrapper">
-                    <div class="hamburger-btn" on:click={layoutState.toggleSettingsSideMenu}>
-                        <Icon name="other/hamburger" width={37*.5} height={32*.5} />
-                    </div>
+                    <button type="button" class="hamburger-btn" aria-label="Show settings sections" on:click={layoutState.toggleSettingsSideMenu}>
+                        <Icon name="other/hamburger" width={20} height={20} />
+                    </button>
                     <div class="title">Advanced</div>
                 </div>
 
@@ -330,14 +372,14 @@
         height: 100dvh;
         width: 100vw;
         z-index: 1000;
-        min-width: 700px;
-        background-color: #313338;
+        min-width: 0;
+        background-color: var(--chat);
     }
     @media (max-width: 1000px) {
         .container {
             width: calc(233px + 100vw);
             left: 0px;
-            grid-template-columns: 233px 2fr;
+            grid-template-columns: 233px minmax(0, 1fr);
             transition: left 0.2s ease-in-out;
         }
         .container.mobilemenuhidden {
@@ -346,7 +388,7 @@
     }
 
     .tabs {
-        background-color: #2b2d31;
+        background-color: var(--sidebar);
         display: flex;
         flex-direction: column;
         gap: 2px;
@@ -373,23 +415,23 @@
         cursor: pointer;
         font-weight: 500;
 
-        color: #b5bac1;
+        color: var(--muted);
     }
 
     .tab:hover
     {
-        background-color: #35373c;
-        color: #dbdee1;
+        background-color: var(--surface-selected);
+        color: var(--text-normal);
     }
 
     .tab.selected {
-        background-color: #404249;
-        color: white;
+        background-color: var(--surface-selected);
+        color: var(--text);
     }
 
     .tabs .category {
         width: 200px;
-        color:#949ba4;
+        color:var(--subtle);
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: .02em;
@@ -401,7 +443,7 @@
     .tabs hr {
         border: 0;
         height: 1px;
-        background: #3b3d44;
+        background: var(--edge-strong);
         margin: 5px 30px 15px 0;
         width: 172px;
     }
@@ -409,7 +451,7 @@
     .settings-scroller {
         position: relative;
         padding-top: 30px;
-        background-color: #313338;
+        background-color: var(--chat);
         padding-left: 35px;
         padding-right: 35px;
         width: 100%;
@@ -419,8 +461,7 @@
     }
     @media (max-width: 1000px) {
         .settings-scroller {
-            margin-right: -233px;
-            margin-left: 0px;
+            padding-inline: 20px;
         }
     }
 
@@ -428,6 +469,10 @@
         width: 100%;
         max-width: 660px;
     }
+    .chat-setting { display: grid; gap: 10px; margin-top: 20px; color: var(--text); }
+    .chat-setting span { display: flex; justify-content: space-between; gap: 8px; }
+    .chat-setting output { color: var(--muted); }
+    .chat-setting input { all: revert; margin: 0; width: 100%; accent-color: #8993ff; }
 
     .close-btn {
         position: absolute;
@@ -447,13 +492,13 @@
         z-index: 1005;
     }
     .close-btn svg {
-        color: #b5bac1;
+        color: var(--muted);
     }
     .close-btn:hover {
         border: 2px solid #dbdee1;
     }
     .close-btn:hover svg {
-        color: #dbdee1;
+        color: var(--text-normal);
     }
 
     .settings .title-wrapper {
@@ -468,13 +513,13 @@
         font-weight: 600;
         font-size: 20px;
         line-height: 24px;
-        color: #f2f3f5;
+        color: var(--text);
     }
 
     .settings hr {
         border: 0;
         height: 1px;
-        background: #3f4147;
+        background: var(--edge-strong);
         margin: 30px 0 40px 0;
     }
 

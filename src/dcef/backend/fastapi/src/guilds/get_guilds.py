@@ -1,7 +1,8 @@
 import pymongo
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from ..common.Database import Database
+from ..common.helpers import pad_id
 
 router = APIRouter(
 	prefix="",
@@ -30,3 +31,25 @@ async def get_guilds():
 			}
 		).sort([("msg_count", pymongo.DESCENDING)])
 	return list(cursor)
+
+
+@router.get("/guilds/mutual")
+def mutual_archived_guilds(
+	user_id: str = Query(pattern=r"^[0-9]{1,24}$"),
+	viewer_id: str = Query(pattern=r"^[0-9]{1,24}$"),
+):
+	"""Return archive-visible servers with messages by both selected authors."""
+	users = Database.visible_author_pair(user_id, viewer_id)
+	if users is None:
+		return []
+
+	direct_messages = pad_id("0")
+	allowed = Database.get_allowlisted_guild_ids()
+	scope = {"$in": [guild_id for guild_id in allowed if guild_id != direct_messages]} if allowed else {"$ne": direct_messages}
+	guilds = Database.get_global_collection("guilds").find({"_id": scope}, {"_id": 1})
+	return [
+		guild["_id"] for guild in guilds
+		if Database.get_guild_collection(guild["_id"], "authors").count_documents(
+			{"_id": {"$in": users}, "msg_count": {"$gt": 0}}, limit=2
+		) == 2
+	]

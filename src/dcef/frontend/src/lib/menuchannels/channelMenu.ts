@@ -1,20 +1,94 @@
-import { archiveLink } from '../../js/helpers'
+import { muteMenuItem } from '../../js/stores/mutedConversations.svelte'
+import { tick } from 'svelte'
+import { isDirectMessageClosed, setDirectMessageClosed } from '../../js/stores/closedDirectMessages.svelte'
+import { archiveLink, archiveMessageLink, originalDiscordChannelLink, originalDiscordMessageLink } from '../../js/helpers'
 import type { Channel } from '../../js/interfaces'
-import { copyItem, showMenu } from '../../js/stores/menuStore'
-import { searchArchive } from '../message/messageRightClick'
+import { archive, markRead, openChannelDetails, openSharedItems, openThreads, toggleFavorite, toggleFollowedThread } from '../../js/stores/archive.svelte'
+import { findChannel, getGuildState } from '../../js/stores/guildState.svelte'
+import { getLayoutState } from '../../js/stores/layoutState.svelte'
+import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
+import { focusConversationSearch } from '../search/focusConversationSearch'
+import { getSearchState } from '../search/searchState.svelte'
+import { copyLinkMenuItem, openInNewTabItem } from '../linkActions'
 
-export function channelMenu(e: MouseEvent, channel: Channel, thread = false) {
+export async function closeDirectMessage(channel: Channel, opener: HTMLElement) {
+    const guild = getGuildState()
+    const row = opener.closest('.channel-row')
+    const next = row?.nextElementSibling?.querySelector<HTMLButtonElement>('.channel') ??
+        row?.previousElementSibling?.querySelector<HTMLButtonElement>('.channel')
+    const active = guild.guildId === null && guild.channelId === channel._id
+    if (active) {
+        guild.beginNavigation()
+        guild.changeChannelId(null, null)
+        getSearchState().hideSearch()
+        getLayoutState().showSidePanel()
+    }
+    setDirectMessageClosed(channel._id, true)
+    if (active) await guild.pushState()
+    await tick()
+    if (next?.isConnected && next.getClientRects().length) next.focus({preventScroll: true})
+    else document.querySelector<HTMLButtonElement>('[data-find-conversation]')?.focus({preventScroll: true})
+}
+
+export function channelMenu(e: MouseEvent, channel: Channel, thread = false, options: {
+    afterRemove?: () => void
+    afterUnfollow?: () => void
+    order?: MenuItem[]
+    matchingMessageId?: string
+} = {}) {
     const kind = thread ? 'Thread' : 'Channel'
-    if (channel._id === '0') {
-        showMenu(e, [copyItem('Copy Channel Name', channel.name)])
+    if (!/^\d+$/.test(channel._id) || /^0+$/.test(channel._id)) {
+        showMenu(e, [copyItem('Copy ' + kind + ' Name', channel.name)])
         return
     }
     const id = BigInt(channel._id).toString()
-    const url = archiveLink(channel.guildId, channel._id)
-    showMenu(e, [
-        {name: 'Search in ' + kind, icon: 'search', action: () => searchArchive('in_id:' + id)},
-        copyItem('Copy ' + kind + ' Link', url, true),
-        copyItem('Copy ' + kind + ' Name', channel.name),
-        copyItem('Copy ' + kind + ' ID', id, true)
-    ])
+    const original = originalDiscordChannelLink(channel.guildId, channel._id)
+    const href = archiveLink(channel.guildId, channel._id)
+    const favorite = archive.favorites.includes(channel._id)
+    const opener = e.currentTarget instanceof HTMLElement ? e.currentTarget : undefined
+    const parent = thread ? undefined : findChannel(channel._id)
+    const items: MenuItem[] = [
+        {name: 'View ' + kind + ' Details', icon: 'info', action: () => openChannelDetails(channel, opener)},
+        ...(parent?.threads.length && opener ? [{name: 'Browse Threads', icon: 'search' as const, action: () => openThreads(parent, opener)}] : []),
+        {name: 'Shared Media', icon: 'media', action: () => openSharedItems(channel)},
+        {name: 'Search in ' + kind, icon: 'search', action: () => {
+            if (opener?.closest('dialog')) archive.panel = ''
+            return focusConversationSearch(channel._id)
+        }},
+        muteMenuItem(channel.guildId, kind, channel._id),
+        {name: favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: 'saved', action: () => {
+            if (toggleFavorite(channel._id) && favorite) options.afterRemove?.()
+        }},
+        copyLinkMenuItem('Copy ' + kind + ' Link', href, true)
+    ]
+    if (thread) {
+        const following = archive.followedThreads.includes(channel._id)
+        items.unshift({name: following ? 'Unfollow Thread' : 'Follow Thread', action: () => {
+            if (toggleFollowedThread(channel._id) && following) options.afterUnfollow?.()
+        }})
+    }
+    if (archive.unread[channel._id]) {
+        items.unshift({name: 'Mark as Read', action: () => markRead(channel._id)})
+    }
+    if (!thread && /^0+$/.test(channel.guildId) && opener && !isDirectMessageClosed(channel._id)) {
+        items.push({name: 'Close DM', action: () => closeDirectMessage(channel, opener)})
+    }
+    if (original) items.push(copyLinkMenuItem('Copy Original Discord Link', original))
+    items.push(openInNewTabItem('Open ' + kind + ' in New Tab', href))
+    const matchId = options.matchingMessageId
+    if (thread && matchId && /^[0-9]{17,24}$/.test(matchId) && !/^0+$/.test(matchId)) {
+        const message = {guildId: channel.guildId, channelId: channel._id, _id: matchId.padStart(24, '0')}
+        const matchHref = archiveMessageLink(message)
+        const matchOriginal = originalDiscordMessageLink(message)
+        items.push(copyLinkMenuItem('Copy Matching Message Link', matchHref, true))
+        if (matchOriginal) items.push(copyLinkMenuItem('Copy Matching Message Discord Link', matchOriginal))
+        items.push(openInNewTabItem('Open Matching Message in New Tab', matchHref))
+    }
+    if (channel.topic) items.push(copyItem('Copy Topic', channel.topic))
+    items.push(copyItem('Copy ' + kind + ' Name', channel.name), copyItem('Copy ' + kind + ' ID', id, true))
+    if (options.order?.length) {
+        const [first, ...rest] = options.order
+        items.push({...first, divider: true}, ...rest)
+    }
+    showMenu(e, items)
 }

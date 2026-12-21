@@ -1,6 +1,6 @@
 :root {
-  color: white;
-  background-color: #242424;
+  color: var(--text);
+  background-color: var(--chat);
 }
 
 :root {
@@ -130,7 +130,7 @@
 }
 
 body {
-  background-color: #1E1F22;
+  background-color: var(--chat);
   margin: 0;
   display: flex;
   width: 100svw;
@@ -156,10 +156,97 @@ input {
     --chat: #202024;
     --edge: #ffffff17;
     --hover: #ffffff10;
+    --text: #f2f3f5;
+    --text-normal: #dbdee1;
+    --muted: #b5bac1;
+    --subtle: #979ba5;
+    --link: #a8c2ff;
+    --surface-raised: #2b2d31;
+    --surface-overlay: #111214;
+    --surface-selected: #383a44;
+    --edge-strong: #444650;
+    --scroll-thumb: #646875;
+    --focus-ring: #86b8ff;
+    --mention-text: #d5d8ff;
+    --mention-background: #3e446e;
+    --mention-hover: #4b5380;
+    --highlight-text: #fff;
+    --highlight-background: #6a5936;
+    --author-darken: 0%;
+    --chat-font-size: 16px;
+    --chat-group-spacing: 17px;
     color-scheme: dark;
 }
 
-button:focus-visible, input:focus-visible { outline: 2px solid #86b8ff; outline-offset: -2px; }
+:root[data-theme="midnight"] {
+    --rail: #08080b;
+    --sidebar: #111115;
+    --chat: #151519;
+    --edge: #ffffff20;
+    --hover: #ffffff14;
+    --surface-raised: #202025;
+    --surface-overlay: #0c0c10;
+    --surface-selected: #2b2c37;
+}
+
+:root[data-theme="light"] {
+    --rail: #e7e9f0;
+    --sidebar: #f1f2f6;
+    --chat: #fafaff;
+    --edge: #20233524;
+    --hover: #252d5114;
+    --text: #202127;
+    --text-normal: #2b2d35;
+    --muted: #4c505e;
+    --subtle: #565b69;
+    --link: #3046a0;
+    --surface-raised: #e8ebf3;
+    --surface-overlay: #fafaff;
+    --surface-selected: #dde2ef;
+    --edge-strong: #b6bbcf;
+    --scroll-thumb: #868da3;
+    --focus-ring: #3155b5;
+    --mention-text: #263b99;
+    --mention-background: #e0e6ff;
+    --mention-hover: #d2dcff;
+    --highlight-text: #3d2c03;
+    --highlight-background: #f5dfaa;
+    --author-darken: 47%;
+    color-scheme: light;
+}
+
+:root[data-reduced-motion] *,
+:root[data-reduced-motion] *::before,
+:root[data-reduced-motion] *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+}
+
+:root:not([data-role-colors="dot"]):not([data-role-colors="none"]) [data-role-color] {
+    color: color-mix(in srgb, var(--archive-role-color), black var(--author-darken));
+}
+
+:root:not([data-role-colors="dot"]):not([data-role-colors="none"]) .message-mention[data-role-color] {
+    background-color: color-mix(in srgb, var(--archive-role-color) 12%, transparent);
+}
+
+:root[data-role-colors="dot"] [data-role-color]::before {
+    content: '';
+    display: inline-block;
+    width: 0.5em;
+    height: 0.5em;
+    margin-inline-end: 0.3em;
+    vertical-align: 0.1em;
+    border-radius: 50%;
+    background: var(--archive-role-color);
+}
+
+:root[data-message-display="compact"] {
+    --message-heading-spacing: calc(var(--chat-group-spacing) * 0.4);
+}
+
+button:focus-visible, input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
 @media (hover: none) {
     [data-context] { -webkit-touch-callout: none; }

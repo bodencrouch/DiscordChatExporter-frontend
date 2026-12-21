@@ -1,40 +1,114 @@
 <script lang="ts">
-    import type { Channel } from "../../js/interfaces";
+    import { online } from "../../js/stores/settingsStore.svelte"
+    import { tick } from "svelte";
+    import { replaceSearchToken } from "./searchQuery";
+    import type { Asset, Channel, Emoji } from "../../js/interfaces";
     import { checkUrl } from "../../js/helpers";
     import { fetchAutocomplete } from "../../js/stores/api";
+    import { guildLocalEmoji, reactionSearchName } from '../../js/stores/localReactions.svelte'
+    import ReactionEmoji from '../message/ReactionEmoji.svelte'
+    import { commandSearchFilter } from '../message/commandText'
     import { findChannelsByName, findThreadsByName, getGuildState } from "../../js/stores/guildState.svelte";
     import Icon from "../icons/Icon.svelte";
     import ChannelIcon from "../menuchannels/ChannelIcon.svelte";
     import SearchCalendar from "./SearchCalendar.svelte";
     import { getSearchState } from "./searchState.svelte";
     import { getLayoutState } from "../../js/stores/layoutState.svelte";
+    import { openArchiveDestination, resolveArchivePermalink, type ArchivePermalink } from '../../js/stores/archiveNavigation'
+    import { showMenu } from '../../js/stores/menuStore'
+    import { pastedPermalinkMenuItems } from '../linkActions'
+    import ArchiveIcon from '../ArchiveIcon.svelte'
 
     interface MyProps {
         domInput: HTMLInputElement;
         visible: boolean;
         focusInput: () => void;
         blurInput: () => void;
+        dismissCalendar: () => void;
     }
-    let { domInput, visible, focusInput, blurInput}: MyProps = $props();
+    let { domInput, visible, focusInput, blurInput, dismissCalendar }: MyProps = $props();
 
     const searchState = getSearchState()
     const guildState = getGuildState();
     const layoutState = getLayoutState();
+    const pastedLink = $derived(resolveArchivePermalink(searchState.searchPrompt))
+
+    function followPastedLink(link: ArchivePermalink) {
+        blurInput()
+        searchState.clearSearch(false)
+        return openArchiveDestination(link.destination)
+    }
+
+    export function openPastedPermalink(event: KeyboardEvent) {
+        if (!pastedLink) return false
+        if (event.ctrlKey || event.metaKey) window.open(pastedLink.href, '_blank', 'noopener,noreferrer')
+        else void followPastedLink(pastedLink)
+        return true
+    }
+
+    export function hasPastedPermalink() { return !!pastedLink }
+
+    export function pastedPermalinkContext(event: MouseEvent) {
+        const link = pastedLink
+        if (link) showMenu(event, pastedPermalinkMenuItems(link, () => followPastedLink(link)))
+    }
+
+    function measureMobileSuggestions(element: HTMLElement) {
+        if (!layoutState.mobile) return
+        const update = () => layoutState.setSearchSuggestionsHeight(Math.ceil(element.getBoundingClientRect().height))
+        const observer = new ResizeObserver(update)
+        observer.observe(element)
+        update()
+        return () => {
+            observer.disconnect()
+            layoutState.setSearchSuggestionsHeight(0)
+        }
+    }
 
     let lastWord = $derived(searchState.selection.lastWord);
     let isKey = $derived(searchState.selection.lastWordIsKey);
     let lastKey = $derived(searchState.selection.lastKey);
     let lastValue = $derived(searchState.selection.lastValue);
     let allHistory = $derived(searchState.searchHistory);
-    let fromAutoComplete = $state([])
-    let mentionAutoComplete = $state([])
+    type UserSuggestion = { id?: string; key: string; description: string; description2: string; icon?: Asset }
+    let fromAutoComplete = $state<UserSuggestion[]>([])
+    let mentionAutoComplete = $state<UserSuggestion[]>([])
     let channelAutoComplete = $state<Channel[]>([])
     let threadAutoComplete = $state<Channel[]>([])
     let filenameAutoComplete = $state([])
-    let emojisAutoComplete = $state([])
+    type EmojiSuggestion = {id?: string; key: string; description2: string; icon?: Asset | null; localEmoji?: Emoji}
+    type CommandSuggestion = {key: string; description2: string}
+    let archivedCommands = $state<{guildId: string | null; value: string; suggestions: CommandSuggestion[]} | null>(null)
+    const commandsAutoComplete = $derived(
+        !isKey && archivedCommands && lastKey.toLowerCase() === 'command' && archivedCommands.guildId === guildState.guildId &&
+        archivedCommands.value === lastValue ? archivedCommands.suggestions : [])
+    let archivedEmojis = $state<{guildId: string | null; value: string; suggestions: EmojiSuggestion[]} | null>(null)
+    const emojiTerm = $derived((isKey ? lastKey : lastValue).replace(/^:|:$/g, '').toLowerCase())
+    const emojisAutoComplete = $derived.by(() => {
+        if (!lastWord || (!isKey && lastKey.toLowerCase() !== 'reaction')) return []
+        const found = new Map<string, EmojiSuggestion>()
+        for (const emoji of guildLocalEmoji(guildState.guildId ?? '0')) {
+            const name = reactionSearchName(emoji)
+            if (!name.toLowerCase().includes(emojiTerm) && !emoji.name.toLowerCase().includes(emojiTerm)) continue
+            const suggestion = {id: emoji.source === 'custom' ? emoji._id : undefined,
+                key: name, description2: 'Added in this browser', localEmoji: emoji}
+            found.set(emojiSuggestionToken(suggestion), suggestion)
+        }
+        if (archivedEmojis && archivedEmojis.guildId === guildState.guildId && archivedEmojis.value === emojiTerm) {
+            for (const suggestion of archivedEmojis.suggestions) {
+                if (typeof suggestion?.key !== 'string') continue
+                const token = emojiSuggestionToken(suggestion)
+                if (!found.has(token)) found.set(token, suggestion)
+            }
+        }
+        return [...found.values()].slice(0, isKey ? 3 : 10)
+    })
     let selectBoolean = $state(false)
 
     let showCalendar = $state(false)
+    let calendar = $state<{focusDate: () => void}>()
+
+    export function calendarIsOpen() { return visible && showCalendar }
 
 
 
@@ -49,7 +123,9 @@
         { key: 'in', value: 'channel', hidden: false },
         { key: 'pinned', value: 'true or false', hidden: false },
         { key: 'deleted', value: 'true or false', hidden: false },
+        { key: 'edited', value: 'true or false', hidden: false },
         { key: 'reaction', value: 'emoji', hidden: false },
+        { key: 'command', value: 'command name', hidden: false },
         { key: 'message_id', value: 'message id', hidden: true },
         { key: 'in_id', value: 'channel id', hidden: true },
         { key: 'category_id', value: 'category id', hidden: true },
@@ -163,64 +239,29 @@
         searchState.clearSearchHistory();
     }
 
-    async function selectFullSuggestion(suggestion: string): any {
-        const selection = searchState.selection;
-        let newSearchPrompt = selection.textBefore
-        if (selection.lastWord.length !== 0) {
-            newSearchPrompt = newSearchPrompt.slice(0, selection.lastWord.length * -1)
-        }
-        newSearchPrompt += suggestion;
-        if (selection.textAfter.length > 0 && selection.textAfter[0] !== ' ') {
-            // remove next word till space or end
-            let nextSpace = selection.textAfter.indexOf(' ')
-            if (nextSpace === -1) {
-                // no space found, remove the word after
-            }
-            else {
-                newSearchPrompt += selection.textAfter.slice(nextSpace + 1);
-            }
-        }
-        else {
-            newSearchPrompt += selection.textAfter;
-        }
-        await guildState.changeThreadId(null)
-        searchState.setSearchPrompt(newSearchPrompt);
-        searchState.search(guildState.guildId)
-        searchState.addToSearchHistory(newSearchPrompt)
-        setTimeout(() => {
-            blurInput();
-        }, 0);
+    async function insertSuggestion(token: string, complete: boolean) {
+        const updated = replaceSearchToken(searchState.searchPrompt, searchState.selection, token, complete)
+        searchState.setSearchPrompt(updated.text)
+        searchState.setSelection(updated.caret, updated.caret)
+        await tick()
+        focusInput()
+        domInput?.setSelectionRange(updated.caret, updated.caret)
+        void promptChanged()
     }
 
-    function selectKeySuggestion(suggestion: string): any {
-        const selection = searchState.selection;
-        console.log("selectKeySuggestion selection", selection);
-        let newSearchPrompt = selection.textBefore
-        if (selection.lastWord.length !== 0) {
-            newSearchPrompt = newSearchPrompt.slice(0, selection.lastWord.length * -1)
-        }
-        newSearchPrompt += suggestion + ':';
-        if (selection.textAfter.length > 0 && selection.textAfter[0] !== ' ') {
-            // remove next word till space or end
-            let nextSpace = selection.textAfter.indexOf(' ')
-            if (nextSpace === -1) {
-                // no space found, remove the word after
-            }
-            else {
-                newSearchPrompt += selection.textAfter.slice(nextSpace + 1);
-            }
-        }
-        else {
-            newSearchPrompt += selection.textAfter;
-        }
-        searchState.setSearchPrompt(newSearchPrompt);
+    function selectFullSuggestion(suggestion: string) {
+        void insertSuggestion(suggestion.trimEnd(), true)
     }
 
-    async function selectAndSearch(searchTerm: string): Promise<any> {
-        console.log("searching for", searchTerm);
-        await guildState.changeThreadId(null)
+    function selectKeySuggestion(key: string) {
+        void insertSuggestion(key + ':', false)
+    }
+
+    async function selectAndSearch(searchTerm: string) {
+        blurInput()
+        if (!layoutState.mobile) await guildState.changeThreadId(null, null)
         searchState.setSearchPrompt(searchTerm)
-        searchState.search(guildState.guildId)
+        searchState.search()
         searchState.addToSearchHistory(searchTerm)
     }
     function restoreFocus(): any {
@@ -235,6 +276,14 @@
         highlighted = undefined
     }
     export function moveSuggestion(direction: number) {
+        if (pastedLink) {
+            list.querySelector<HTMLAnchorElement>('.permalink')?.focus()
+            return
+        }
+        if (calendarIsOpen()) {
+            calendar?.focusDate()
+            return
+        }
         const options = Array.from(list.querySelectorAll<HTMLElement>('.item'))
         if (!options.length) return
         const current = highlighted ? options.indexOf(highlighted) : -1
@@ -251,129 +300,112 @@
         option.click()
         return true
     }
-    export async function promptChanged() {
+    export function removeHighlightedHistory() {
+        const search = highlighted?.dataset.historySearch
+        if (!search || !list.contains(highlighted ?? null)) return false
+        removeHistory(search)
+        return true
+    }
+    function removeHistory(search: string) {
         clearHighlight()
-        if (searchState.selection.lastWord.length === 0) {
-            dateOptions = []
-            hasOptions = []
-            fromAutoComplete = []
-            mentionAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = []
-            selectBoolean = false
-            showCalendar = false
+        focusInput()
+        searchState.removeFromSearchHistory(search)
+    }
+    let suggestionRequest = 0
+    export async function promptChanged() {
+        const request = ++suggestionRequest
+        const key = lastKey.toLowerCase()
+        const value = lastValue
+        const guildId = guildState.guildId
+        clearHighlight()
+        dateOptions = []
+        hasOptions = []
+        fromAutoComplete = []
+        mentionAutoComplete = []
+        channelAutoComplete = []
+        threadAutoComplete = []
+        filenameAutoComplete = []
+        archivedEmojis = null
+        archivedCommands = null
+        selectBoolean = false
+        showCalendar = false
+        if (pastedLink || !lastWord) return
+
+        if (isKey) {
+            const term = emojiTerm
+            dateOptions = allDateOptions.filter(filter => filter.display.startsWith(key))
+            hasOptions = allHasOptions.filter(filter => filter.startsWith(key))
+            channelAutoComplete = findChannelsByName(lastKey).slice(0, 3)
+            threadAutoComplete = findThreadsByName(lastKey).slice(0, 3)
+            const [users, files, emojis] = await Promise.all([
+                fetchAutocomplete(guildId, "users", lastKey, 3),
+                fetchAutocomplete(guildId, "filenames", lastKey, 3),
+                fetchAutocomplete(guildId, "reactions", term, 3)
+            ])
+            if (request !== suggestionRequest) return
+            fromAutoComplete = users
+            mentionAutoComplete = users
+            filenameAutoComplete = files
+            if (Array.isArray(emojis)) archivedEmojis = {guildId, value: term, suggestions: emojis}
+            return
         }
-        else if (isKey && lastKey.length > 0) {
-            dateOptions = allDateOptions.filter(filter => filter.display.startsWith(lastKey.toLowerCase()))
-            hasOptions = allHasOptions.filter(filter => filter.startsWith(lastKey.toLowerCase()))
-            const usersPromise = fetchAutocomplete(guildState.guildId, "users", searchState.selection.lastKey, 3)
-            const fileNamePromise = fetchAutocomplete(guildState.guildId, "filenames", searchState.selection.lastKey, 3)
-            const emojisPromise = fetchAutocomplete(guildState.guildId, "reactions", searchState.selection.lastKey, 3)
-            channelAutoComplete = findChannelsByName(searchState.selection.lastKey).slice(0, 3)
-            threadAutoComplete = findThreadsByName(searchState.selection.lastKey).slice(0, 3)
-            fromAutoComplete = await usersPromise
-            mentionAutoComplete = await usersPromise
-            filenameAutoComplete = await fileNamePromise
-            emojisAutoComplete = await emojisPromise
-            selectBoolean = false
-            showCalendar = false
-        }
-        else if (lastKey.toLowerCase() === 'from') {
-            mentionAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = []
-            fromAutoComplete = await fetchAutocomplete(guildState.guildId, "users", searchState.selection.lastValue, 10)
-            selectBoolean = false
-            showCalendar = false
-        }
-        else if (lastKey.toLowerCase() === 'mentions') {
-            fromAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = []
-            mentionAutoComplete = await fetchAutocomplete(guildState.guildId, "users", searchState.selection.lastValue, 10)
-            selectBoolean = false
-            showCalendar = false
-        }
-        else if (lastKey.toLowerCase() === 'in') {
-            fromAutoComplete = []
-            mentionAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = []
-            channelAutoComplete = findChannelsByName(searchState.selection.lastValue).slice(0, 10)
-            threadAutoComplete = findThreadsByName(searchState.selection.lastValue).slice(0, 10)
-            selectBoolean = false
-            showCalendar = false
-        }
-        else if (lastKey.toLowerCase() === 'file') {
-            fromAutoComplete = []
-            mentionAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            emojisAutoComplete = []
-            filenameAutoComplete = await fetchAutocomplete(guildState.guildId, "filenames", searchState.selection.lastValue, 10)
-            selectBoolean = false
-            showCalendar = false
-        }
-        else if (lastKey.toLowerCase() === 'pinned' || lastKey.toLowerCase() === 'deleted') {
-            fromAutoComplete = []
-            mentionAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = []
+
+        if (key === 'in') {
+            const channelName = value.replace(/^#/, '')
+            channelAutoComplete = findChannelsByName(channelName).slice(0, 10)
+            threadAutoComplete = findThreadsByName(channelName).slice(0, 10)
+        } else if (['pinned', 'deleted', 'edited'].includes(key)) {
             selectBoolean = true
-            showCalendar = false
-        }
-        else if (['before', 'during', 'after'].includes(lastKey.toLowerCase())) {
-            fromAutoComplete = []
-            mentionAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = []
-            selectBoolean = false
+        } else if (['before', 'during', 'after'].includes(key)) {
             showCalendar = true
-        }
-        else if (lastKey.toLowerCase() === 'has') {
-            hasOptions = allHasOptions.filter(filter => filter.startsWith(lastValue.toLowerCase()))
-            fromAutoComplete = []
-            mentionAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = []
-            selectBoolean = false
-            showCalendar = false
-        }
-        else if (lastKey.toLowerCase() === 'reaction') {
-            fromAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = await fetchAutocomplete(guildState.guildId, "reactions", searchState.selection.lastValue, 10)
-            mentionAutoComplete = []
-            selectBoolean = false
-            showCalendar = false
-        }
-        else {
-            console.log("no autocomplete for", lastKey);
-            fromAutoComplete = []
-            mentionAutoComplete = []
-            channelAutoComplete = []
-            threadAutoComplete = []
-            filenameAutoComplete = []
-            emojisAutoComplete = []
-            selectBoolean = false
-            showCalendar = false
+        } else if (key === 'has') {
+            hasOptions = allHasOptions.filter(filter => filter.startsWith(value.toLowerCase()))
+        } else if (key === 'from' || key === 'mentions') {
+            const users = await fetchAutocomplete(guildId, "users", value, 10)
+            if (request !== suggestionRequest) return
+            if (key === 'from') fromAutoComplete = users
+            else mentionAutoComplete = users
+        } else if (key === 'file') {
+            const files = await fetchAutocomplete(guildId, "filenames", value, 10)
+            if (request === suggestionRequest) filenameAutoComplete = files
+        } else if (key === 'command') {
+            const found = await fetchAutocomplete(guildId, 'commands', value, 10)
+            if (request === suggestionRequest && Array.isArray(found)) {
+                archivedCommands = {guildId, value, suggestions: found.filter(item => typeof item?.key === 'string')}
+            }
+        } else if (key === 'reaction') {
+            const term = emojiTerm
+            const emojis = await fetchAutocomplete(guildId, "reactions", term, 10)
+            if (request === suggestionRequest && Array.isArray(emojis)) archivedEmojis = {guildId, value: term, suggestions: emojis}
         }
     }
 
+    function userFilter(key: 'from' | 'mentions', user: UserSuggestion) {
+        if (user.id && /^\d+$/.test(user.id)) {
+            const token = `${key}_id:${BigInt(user.id)}`
+            searchState.rememberFilterLabel(token, user.key)
+            return token
+        }
+        return `${key}:${escapeValue(user.key)}`
+    }
+
+    function channelFilter(channel: Channel) {
+        return /^\d+$/.test(channel._id) && !/^0+$/.test(channel._id)
+            ? `in_id:${BigInt(channel._id)} `
+            : `in:${escapeValue(channel.name)} `
+    }
+
+    function emojiSuggestionToken(emoji: EmojiSuggestion) {
+        return emoji.id && /^[0-9]{1,24}$/.test(emoji.id) && !/^0+$/.test(emoji.id)
+            ? `reaction_id:${BigInt(emoji.id)}`
+            : `reaction:${escapeValue(emoji.key.toLowerCase())}`
+    }
+
+    function selectEmoji(emoji: EmojiSuggestion) {
+        const token = emojiSuggestionToken(emoji)
+        searchState.rememberFilterLabel(token, emoji.key)
+        selectFullSuggestion(token)
+    }
 
     function escapeValue(value: string) {
         value = value.replace(/"/g, '\\"');
@@ -384,16 +416,35 @@
     }
 </script>
 
-<div bind:this={list} class="autocomplete list" class:visible={visible} class:ismobile={layoutState.mobile}>
+<div bind:this={list} {@attach measureMobileSuggestions} class="autocomplete list" class:visible={visible} class:ismobile={layoutState.mobile}>
     <!-- <div>lastWord: {lastWord}</div>
     <div>isKey: {isKey}</div>
     <div>lastKey: {lastKey}</div>
     <div>lastValue: {lastValue}</div>
     <div>selectedSuggestionIndex: {selectedSuggestionIndex}</div> -->
-    {#if showCalendar}
-        <SearchCalendar chooseDate={(dateString)=>{
-            selectFullSuggestion(`${lastKey}:${dateString} `)
-        }}/>
+    {#if pastedLink}
+        {@const link = pastedLink}
+        <a class="permalink" data-context href={link.href} oncontextmenu={pastedPermalinkContext}
+            onkeydown={event => {
+                if (event.key !== 'ArrowUp') return
+                event.preventDefault()
+                focusInput()
+            }}
+            onclick={event => {
+                if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+                event.preventDefault()
+                event.stopPropagation()
+                void followPastedLink(link)
+            }}>
+            <ArchiveIcon name="link" size={18} />
+            <span>{link.destination.id ? 'Jump to message' : link.destination.channel ? 'Open conversation'
+                : link.destination.guild ? 'Open server' : 'Open Direct Messages'}</span>
+        </a>
+    {:else if showCalendar}
+        {#key lastKey + ':' + lastValue}
+            <SearchCalendar bind:this={calendar} value={lastValue} exit={dismissCalendar}
+                chooseDate={date => selectFullSuggestion(`${lastKey}:${date}`)} />
+        {/key}
     {:else}
         {#if searchState.searchPrompt.length > 0 && isKey}
             <div class="searchfor">
@@ -430,11 +481,11 @@
                     <div>From User</div>
                 </div>
                 {#each fromAutoComplete as user, i}
-                    <div class="item item-user" onclick={()=>selectFullSuggestion(`from:${escapeValue(user.key)} `)} title={user.description2}>
+                    <div class="item item-user" onclick={()=>selectFullSuggestion(userFilter('from', user))} title={user.description2}>
                         {#if isKey}
                             <span class="key">from:</span>
                         {/if}
-                        <img src={checkUrl(user.icon)} alt="">
+                        <img src={checkUrl(user.icon, $online) || '/favicon.png'} alt="">
                         <span class="displayname">{user.description}</span> <span class="username">{user.key}</span>
                         <div class="gradient">
                             <div class="icon"><Icon name="other/plus" width={18} /></div>
@@ -450,16 +501,28 @@
                     <div>Mentions User</div>
                 </div>
                 {#each mentionAutoComplete as user, i}
-                    <div class="item item-user" onclick={()=>selectFullSuggestion(`mentions:${escapeValue(user.key)} `)} title={user.description2}>
+                    <div class="item item-user" onclick={()=>selectFullSuggestion(userFilter('mentions', user))} title={user.description2}>
                         {#if isKey}
                             <span class="key">mentions:</span>
                         {/if}
-                        <img src={checkUrl(user.icon)} alt="">
+                        <img src={checkUrl(user.icon, $online) || '/favicon.png'} alt="">
                         <span class="displayname">{user.description}</span> <span class="username">{user.key}</span>
                         <div class="gradient">
                             <div class="icon"><Icon name="other/plus" width={18} /></div>
                         </div>
                     </div>
+                {/each}
+            </div>
+        {/if}
+        {#if commandsAutoComplete.length > 0}
+            <hr>
+            <div class="list-group">
+                <div class="category"><div>Commands</div></div>
+                {#each commandsAutoComplete as command (command.key)}
+                    <button type="button" tabindex="-1" class="item item-user item-command"
+                        title={command.description2} onclick={() => selectFullSuggestion(commandSearchFilter(command.key))}>
+                        <span class="displayname">/{command.key}</span>
+                    </button>
                 {/each}
             </div>
         {/if}
@@ -469,12 +532,14 @@
                 <div class="category">
                     <div>Reaction</div>
                 </div>
-                {#each emojisAutoComplete as emoji, i}
-                    <div class="item item-emoji" onclick={()=>selectFullSuggestion(`reaction:${escapeValue(emoji.key)} `)} title={emoji.description2}>
+                {#each emojisAutoComplete as emoji (emojiSuggestionToken(emoji))}
+                    {@const icon = checkUrl(emoji.icon, $online)}
+                    <div class="item item-emoji" onclick={() => selectEmoji(emoji)} title={emoji.description2}>
                         {#if isKey}
                             <span class="key">reaction:</span>
                         {/if}
-                        <img src={checkUrl(emoji.icon)} alt="">
+                        {#if emoji.localEmoji}<ReactionEmoji emoji={emoji.localEmoji} />
+                        {:else if icon}<img src={icon} alt="">{/if}
                         <span class="displayname">{emoji.key}</span>
                         <div class="gradient">
                             <div class="icon"><Icon name="other/plus" width={18} /></div>
@@ -490,7 +555,7 @@
                     <div>In Channel</div>
                 </div>
                 {#each channelAutoComplete as channel, i}
-                    <div class="item item-channel" onclick={()=>selectFullSuggestion(`in:${escapeValue(channel.name)} `)} title={`${channel.msg_count} messages`}>
+                    <div class="item item-channel" onclick={()=>selectFullSuggestion(channelFilter(channel))} title={`${channel.msg_count} messages`}>
                         {#if isKey}
                             <span class="key">in:</span>
                         {/if}
@@ -509,7 +574,7 @@
                     <div>In Thread</div>
                 </div>
                 {#each threadAutoComplete as channel, i}
-                    <div class="item item-channel" onclick={()=>selectFullSuggestion(`in:${escapeValue(channel.name)} `)} title={`${channel.msg_count} messages`}>
+                    <div class="item item-channel" onclick={()=>selectFullSuggestion(channelFilter(channel))} title={`${channel.msg_count} messages`}>
                         {#if isKey}
                             <span class="key">in:</span>
                         {/if}
@@ -610,16 +675,20 @@
             <div class="list-group">
                 <div class="category">
                     <div>History</div>
-                    <button class="help-btn" onclick={clearHistory}>
+                    <button class="help-btn" type="button" aria-label="Clear search history" onclick={clearHistory}>
                         <Icon name="other/bin" width={16} />
                     </button>
                 </div>
-                {#each history as searchPrompt}
-                    <div class="item item-txt" onclick={()=>selectAndSearch(searchPrompt)} title={searchPrompt}>
-                        <span class="value">{searchPrompt}</span>
-                        <div class="gradient">
-                            <div class="icon"><Icon name="other/plus" width={18} /></div>
-                        </div>
+                {#each history as searchPrompt (searchPrompt)}
+                    <div class="history-row">
+                        <button type="button" class="item item-txt history-search" data-history-search={searchPrompt}
+                            onclick={event => { event.stopPropagation(); void selectAndSearch(searchPrompt) }} title={searchPrompt}>
+                            <span class="value">{searchPrompt}</span>
+                        </button>
+                        <button type="button" class="help-btn" aria-label={'Remove recent search ' + searchPrompt}
+                            onclick={() => removeHistory(searchPrompt)}>
+                            <Icon name="modal/x" width={15} />
+                        </button>
                     </div>
                 {/each}
             </div>
@@ -630,14 +699,26 @@
 
 
 <style>
+    .permalink {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 12px;
+        color: var(--text);
+        text-decoration: none;
+    }
+    .permalink:hover, .permalink:focus-visible { background: var(--hover); }
+    .history-row { display: flex; align-items: center; }
+    .history-search { flex: 1; min-width: 0; text-align: start; }
+    .history-row > button:last-child { flex: none; }
     .autocomplete::-webkit-scrollbar-track {
-        background-color: #111214;
+        background-color: var(--surface-overlay);
     }
     .autocomplete::-webkit-scrollbar-corner {
-        background-color: #111214;
+        background-color: var(--surface-overlay);
     }
     .autocomplete::-webkit-resizer {
-        background-color: #111214;
+        background-color: var(--surface-overlay);
     }
     .autocomplete::-webkit-scrollbar {
         width: 0px;
@@ -648,7 +729,7 @@
     }
     .autocomplete::-webkit-scrollbar-thumb {
         height: 50px;
-        background-color: #2c2c2c;
+        background-color: var(--scroll-thumb);
         border-radius: 3px;
 
         width: 5px;
@@ -656,24 +737,25 @@
 
         /*left+right scrollbar padding magix*/
         background-clip: padding-box;
-        border: 3px solid #111214;
+        border: 3px solid var(--edge);
     }
 
     .autocomplete {
         position: absolute;
         top: 32px;
         left: 0px;
-        background-color: #111214;
+        background-color: var(--surface-overlay);
         width: 100%;
         max-width: 320px;
         z-index: 100;
         border-radius: 3px;
 
-        max-height: 100svh;
+        max-height: calc(100dvh - 52px);
         overflow-y: auto;
 
         &.ismobile {
             max-width: 100%;
+            max-height: 50dvh;
         }
 
         display: none;
@@ -688,7 +770,7 @@
             align-items: center;
 
             height: 55px;
-            background-color: #232428;
+            background-color: var(--surface-raised);
             padding: 15px;
 
             .text-wrap {
@@ -701,7 +783,7 @@
 
                 .searchfor-txt {
                     text-transform: uppercase;
-                    color: #c4c9ce;
+                    color: var(--text-normal);
                     font-weight: 400;
                     font-size: 12px;
                 }
@@ -709,7 +791,7 @@
                 .searchfor-value {
                     font-size: 15px;
                     font-weight: 600;
-                    color: white;
+                    color: var(--text);
                     white-space: nowrap;
                     overflow: hidden;
                     text-overflow: ellipsis;
@@ -721,9 +803,9 @@
 
 
             .searchfor-entericon {
-                color: #c4c9ce;
-                background-color: #80848e;
-                border: 1px solid #313338;
+                color: var(--text-normal);
+                background-color: var(--surface-selected);
+                border: 1px solid var(--edge-strong);
                 height: 23px;
                 padding: 1px 6px 4px 6px;
                 border-radius: 4px;
@@ -732,16 +814,18 @@
                 font-size: 12px;
                 text-transform: uppercase;
                 font-weight: 600;
-                box-shadow: inset 0 -4px 0 #1e1f22;
+                box-shadow: inset 0 -4px 0 var(--edge);
             }
         }
     }
+
+    .item-command { width: 100%; text-align: left; }
 
     .category {
         padding: 5px 20px 10px 20px;
         text-transform: uppercase;
         font-weight: 800;
-        color: #b5bac1;
+        color: var(--muted);
         font-size: 12px;
 
         display: flex;
@@ -750,10 +834,10 @@
 
         .help-btn {
             cursor: pointer;
-            color: #b5bac1;
+            color: var(--muted);
         }
         .help-btn:hover {
-            color: #d8dbde;
+            color: var(--text);
         }
     }
 
@@ -784,7 +868,7 @@
                     right: 0;
                     width: 60px;
                     height: 100%;
-                    background: linear-gradient(90deg, #00000000 0%, #111214dd 70%, #111214 100%);
+                    background: linear-gradient(90deg, transparent, var(--surface-overlay) 85%);
 
                     display: flex;
                     justify-content: end;
@@ -792,16 +876,16 @@
                     padding-right: 8px;
 
                     .icon {
-                        color: #dbdee1;
+                        color: var(--text-normal);
                         display: none;
                     }
                 }
 
                 &:hover,
                 &:global(.highlighted) {
-                    background-color: #232528;
+                    background-color: var(--surface-selected);
                     .gradient {
-                        background: linear-gradient(90deg, #00000000 0%, #313338dd 70%, #313338 100%);
+                        background: linear-gradient(90deg, transparent, var(--surface-selected) 85%);
                         .icon {
                             display: block;
                         }
@@ -812,13 +896,13 @@
             .item-txt {
                 .key {
                     font-weight: 600;
-                    color: #b5bac1;
+                    color: var(--muted);
                     margin-right: 5px;
                 }
 
                 .value {
                     font-weight: 500;
-                    color: #949ba4;
+                    color: var(--subtle);
                     white-space: nowrap;
                 }
             }
@@ -827,7 +911,7 @@
                 .key {
                     font-size: 16px;
                     font-weight: 400;
-                    color: #949ba4;
+                    color: var(--subtle);
                     margin-right: 5px;
                 }
 
@@ -841,7 +925,7 @@
                 .displayname {
                     font-size: 16px;
                     font-weight: 500;
-                    color: #dbdee1;
+                    color: var(--text-normal);
                     margin-right: 5px;
                     white-space: nowrap;
                 }
@@ -849,7 +933,7 @@
                 .username {
                     font-size: 16px;
                     font-weight: 500px;
-                    color: #949ba4;
+                    color: var(--subtle);
                     white-space: nowrap;
                 }
             }
@@ -858,7 +942,7 @@
                 .key {
                     font-size: 16px;
                     font-weight: 400;
-                    color: #949ba4;
+                    color: var(--subtle);
                     margin-right: 5px;
                 }
 
@@ -872,7 +956,7 @@
                 .displayname {
                     font-size: 16px;
                     font-weight: 500;
-                    color: #dbdee1;
+                    color: var(--text-normal);
                     margin-right: 5px;
                     white-space: nowrap;
                 }
@@ -882,14 +966,14 @@
                 .key {
                     font-size: 16px;
                     font-weight: 400;
-                    color: #949ba4;
+                    color: var(--subtle);
                     margin-right: 5px;
                 }
 
                 .channelname {
                     font-size: 16px;
                     font-weight: 500;
-                    color: #949ba4;
+                    color: var(--subtle);
                     margin-right: 5px;
                     white-space: nowrap;
 
@@ -903,7 +987,7 @@
                 .categoryname {
                     font-size: 10px;
                     font-weight: 600;
-                    color: #676c72;
+                    color: var(--subtle);
                     white-space: nowrap;
                     text-transform: uppercase;
                     margin-top: 4px;
@@ -912,10 +996,10 @@
 
             .item:hover {
                 .key {
-                    color: #dbdee1;
+                    color: var(--text-normal);
                 }
                 .value {
-                    color: #dbdee1;
+                    color: var(--text-normal);
                 }
             }
         }
@@ -925,7 +1009,7 @@
             margin: 0 20px;
             border: 0;
             padding: 0;
-            border-top: 1px solid #2e2f34;
+            border-top: 1px solid var(--edge);
         }
     }
 </style>

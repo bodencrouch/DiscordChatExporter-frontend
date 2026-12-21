@@ -1,4 +1,30 @@
-import type { Category, Channel, ConversationDestination } from "../interfaces";
+import { buildChannelGroups, directMessagesId } from '../channelGroups'
+import type { MessageLocation } from '../helpers'
+import type { Category, Channel, ConversationDestination, Emoji, Guild, Message } from "../interfaces";
+import type { PinsByChannel } from './pins.svelte'
+import type { SearchReaction } from './localReactions.svelte'
+
+export async function fetchMutualGuilds(userId: string, viewerId: string, signal: AbortSignal): Promise<string[]> {
+    const params = new URLSearchParams({user_id: userId, viewer_id: viewerId})
+    const response = await fetch('/api/guilds/mutual?' + params, {signal})
+    if (!response.ok) throw new Error(`Could not load mutual servers (${response.status})`)
+    const data = await response.json()
+    if (!Array.isArray(data) || !data.every(id => typeof id === 'string' && /^[0-9]{24}$/.test(id))) {
+        throw new Error('Invalid mutual server list')
+    }
+    return data
+}
+
+export async function findArchivedDirectConversation(userId: string, viewerId: string, signal: AbortSignal) {
+    const params = new URLSearchParams({user_id: userId, viewer_id: viewerId})
+    const response = await fetch('/api/conversations/direct?' + params, {signal})
+    if (!response.ok) throw new Error(`Could not find a direct conversation (${response.status})`)
+    const {channel_id: channelId} = await response.json()
+    if (channelId !== null && (typeof channelId !== 'string' || !/^[0-9]{24}$/.test(channelId) || /^0+$/.test(channelId))) {
+        throw new Error('Invalid direct conversation')
+    }
+    return channelId as string | null
+}
 
 export async function fetchConversations(signal: AbortSignal): Promise<ConversationDestination[]> {
     const response = await fetch('/api/conversations', { signal });
@@ -8,118 +34,105 @@ export async function fetchConversations(signal: AbortSignal): Promise<Conversat
     return data;
 }
 
-export async function fetchMessages(guildId: string | null, channelId: string | null, direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit: number = 50) {
+export async function fetchMessages(guildId: string | null, channelId: string | null,
+    direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit = 50,
+    options: { pinned?: boolean; signal?: AbortSignal } = {}) {
     if (channelId === null) {
-        console.error("api - fetchMessageIds - channelId is null")
-        return {
-            prev_page_cursor: null,
-            messageIds: [],
-            next_page_cursor: null,
-            messages: []
-        }
+        return { prevPage: null, messageIds: [], nextPage: null, messages: [] }
     }
-    if (guildId === null) {
-        guildId = "000000000000000000000000"
-    }
-    if (messageId === null || messageId === "first") {
-        messageId = "000000000000000000000000"
-    }
-    else if (messageId === "last") {
-        messageId = "999999999999999999999999"
-    }
-    try {
-        let response
-        if (direction === "first") {
-            response = await fetch(`/api/guild/messages?guild_id=${encodeURIComponent(guildId)}&channel_id=${encodeURIComponent(channelId)}&next_page_cursor=0&limit=${encodeURIComponent(limit)}`)
-        }
-        else if (direction === "last") {
-            response = await fetch(`/api/guild/messages?guild_id=${encodeURIComponent(guildId)}&channel_id=${encodeURIComponent(channelId)}&prev_page_cursor=999999999999999999999999&limit=${encodeURIComponent(limit)}`)
-        }
-        else if (direction === "before") {
-            response = await fetch(`/api/guild/messages?guild_id=${encodeURIComponent(guildId)}&channel_id=${encodeURIComponent(channelId)}&prev_page_cursor=${encodeURIComponent(messageId)}&limit=${encodeURIComponent(limit)}`)
-        }
-        else if (direction === "after") {
-            response = await fetch(`/api/guild/messages?guild_id=${encodeURIComponent(guildId)}&channel_id=${encodeURIComponent(channelId)}&next_page_cursor=${encodeURIComponent(messageId)}&limit=${encodeURIComponent(limit)}`)
-        }
-        else {
-            response = await fetch(`/api/guild/messages?guild_id=${encodeURIComponent(guildId)}&channel_id=${encodeURIComponent(channelId)}&around_page_cursor=${encodeURIComponent(messageId)}&limit=${encodeURIComponent(limit)}`)
-        }
+    const params = new URLSearchParams({
+        guild_id: guildId ?? "000000000000000000000000",
+        channel_id: channelId,
+        limit: String(limit),
+    })
+    const cursor = messageId === "last" ? "999999999999999999999999"
+        : !messageId || messageId === "first" ? "000000000000000000000000" : messageId
+    if (direction === "first") params.set("next_page_cursor", "0")
+    else if (direction === "last") params.set("prev_page_cursor", "999999999999999999999999")
+    else if (direction === "before") params.set("prev_page_cursor", cursor)
+    else if (direction === "after") params.set("next_page_cursor", cursor)
+    else params.set("around_page_cursor", cursor)
+    if (options.pinned) params.set("pinned", "true")
 
-        if (!response.ok) throw new Error(`Messages request failed (${response.status})`)
-        let retObj = await response.json()
-        return retObj
-    }
-    catch (e) {
-        console.error("api - Failed to fetch message ids", e)
-        throw e
-    }
+    const response = await fetch("/api/guild/messages?" + params, { signal: options.signal })
+    if (!response.ok) throw new Error(`Messages request failed (${response.status})`)
+    return response.json()
 }
 
-export async function fetchSearch(guildId: string | null, prompt: string, direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit: number = 50) {
-    if (guildId === null) {
-        guildId = "000000000000000000000000"
-    }
-    if (messageId === null || messageId === "first") {
-        messageId = "000000000000000000000000"
-    }
-    else if (messageId === "last") {
-        messageId = "999999999999999999999999"
-    }
-    try {
-        let response
-        if (direction === "first") {
-            response = await fetch(`/api/guild/search?guild_id=${encodeURIComponent(guildId)}&prompt=${encodeURIComponent(prompt)}&next_page_cursor=0&limit=${encodeURIComponent(limit)}`)
-        }
-        else if (direction === "last") {
-            response = await fetch(`/api/guild/search?guild_id=${encodeURIComponent(guildId)}&prompt=${encodeURIComponent(prompt)}&prev_page_cursor=999999999999999999999999&limit=${encodeURIComponent(limit)}`)
-        }
-        else if (direction === "before") {
-            response = await fetch(`/api/guild/search?guild_id=${encodeURIComponent(guildId)}&prompt=${encodeURIComponent(prompt)}&prev_page_cursor=${encodeURIComponent(messageId)}&limit=${encodeURIComponent(limit)}`)
-        }
-        else if (direction === "after") {
-            response = await fetch(`/api/guild/search?guild_id=${encodeURIComponent(guildId)}&prompt=${encodeURIComponent(prompt)}&next_page_cursor=${encodeURIComponent(messageId)}&limit=${encodeURIComponent(limit)}`)
-        }
-        else {
-            response = await fetch(`/api/guild/search?guild_id=${encodeURIComponent(guildId)}&prompt=${encodeURIComponent(prompt)}&around_page_cursor=${encodeURIComponent(messageId)}&limit=${encodeURIComponent(limit)}`)
-        }
+type SearchPage = { messages: Message[], prevPage: string | null, nextPage: string | null }
 
-        if (!response.ok) throw new Error(`Search request failed (${response.status})`)
-        let messageIds = await response.json()
-        return messageIds
-    }
-    catch (e) {
-        console.error("api - Failed to fetch search", e)
-        throw e
-    }
+export const archiveMessageBatchSize = 20
+
+export function messageLocationKey({guildId, channelId, _id}: MessageLocation) {
+    return [guildId || directMessagesId, channelId, _id].map(id => id.padStart(24, '0')).join(':')
 }
 
-export async function fetchPinnedMessages(guildId: string | null, channelId: string, direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit: number = 50) {
-    const prompt = `pinned:true in_id:${encodeURIComponent(channelId)}`
-    return fetchSearch(guildId, prompt, direction, messageId, limit)
+export function validMessageLocation({guildId, channelId, _id}: MessageLocation) {
+    return [guildId || directMessagesId, channelId, _id].every(id => /^\d{1,24}$/.test(id))
 }
 
-export async function fetchSearchCount(guildId: string | null, prompt: string): Promise<number | string> {
-    // delay a bit to make sure (faster) search query runs first
-    await new Promise(r => setTimeout(r, 25));
+export async function fetchArchiveMessagePreviews(targets: MessageLocation[], signal: AbortSignal): Promise<Message[]> {
+    const response = await fetch('/api/messages/saved', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({targets: targets.map(target => ({
+            guild_id: target.guildId || directMessagesId, channel_id: target.channelId, message_id: target._id
+        }))}),
+        signal
+    })
+    if (!response.ok) throw new Error(`Could not load archive message previews (${response.status})`)
+    const { messages } = await response.json()
+    if (!Array.isArray(messages)) throw new Error('Invalid archive message previews')
+    return messages
+}
 
-    if (guildId === null) {
-        guildId = "000000000000000000000000"
+export async function fetchArchivePins(guildId: string | null, channelId: string,
+    overrides: Record<string, boolean> | undefined, before: string | undefined, signal: AbortSignal): Promise<SearchPage> {
+    if (!overrides || !Object.keys(overrides).length) {
+        return fetchMessages(guildId, channelId, before ? 'before' : 'last', before, 20, {pinned: true, signal})
     }
-    try {
-        let response = await fetch(`/api/guild/search/count?guild_id=${encodeURIComponent(guildId)}&prompt=${encodeURIComponent(prompt)}`)
-        let count = await response.text()
-        // if numeric, return as number
-        try {
-            return Number(count)
-        }
-        catch (e) {
-            return "error"
-        }
-    }
-    catch (e) {
-        console.error("api - Failed to fetch search count", e)
-        return "error"
-    }
+    const response = await fetch('/api/guild/pins', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({guild_id: guildId ?? '0', channel_id: channelId, before, overrides}),
+        signal,
+    })
+    if (!response.ok) throw new Error(`Pins request failed (${response.status})`)
+    return response.json()
+}
+
+export type BrowserSearchState = {overrides?: PinsByChannel; local_reactions?: SearchReaction[]}
+
+function requestSearch(path: string, params: URLSearchParams, signal: AbortSignal, browserState?: BrowserSearchState) {
+    if (!browserState) return fetch(path + '?' + params, {signal})
+    return fetch(path, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({...Object.fromEntries(params), ...browserState}),
+        signal,
+    })
+}
+
+export async function fetchSearch(guildId: string, prompt: string,
+    direction: "before" | "after", cursor: string, limit: number, signal: AbortSignal,
+    {relevance = false, browserState}: {relevance?: boolean; browserState?: BrowserSearchState} = {}): Promise<SearchPage> {
+    const params = new URLSearchParams({ guild_id: guildId, prompt, limit: String(limit) })
+    if (relevance) params.set("relevance", "true")
+    params.set(direction === "before" ? "prev_page_cursor" : "next_page_cursor", cursor)
+    const response = await requestSearch('/api/guild/search', params, signal, browserState)
+    if (!response.ok) throw new Error(`Search request failed (${response.status})`)
+    const page = await response.json()
+    if (!Array.isArray(page?.messages)) throw new Error("Invalid search results")
+    return page
+}
+
+export async function fetchSearchCount(guildId: string, prompt: string, signal: AbortSignal, browserState?: BrowserSearchState): Promise<number> {
+    const params = new URLSearchParams({ guild_id: guildId, prompt })
+    const response = await requestSearch('/api/guild/search/count', params, signal, browserState)
+    if (!response.ok) throw new Error(`Search count request failed (${response.status})`)
+    const count = await response.json()
+    if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid search count")
+    return count
 }
 
 export async function fetchAutocomplete(guildId: string | null, key: string, value: string, limit: number = 3) {
@@ -137,14 +150,24 @@ export async function fetchAutocomplete(guildId: string | null, key: string, val
     }
 }
 
+export async function fetchArchivedEmojis(guildId: string, name: string, before: string | null, signal: AbortSignal) {
+    const params = new URLSearchParams({guild_id: guildId, name})
+    if (before) params.set('before', before)
+    const response = await fetch('/api/guild/emojis?' + params, {signal})
+    if (!response.ok) throw new Error(`Could not load archived emoji (${response.status})`)
+    const page = await response.json() as {emojis: Emoji[]; before: string | null}
+    if (!Array.isArray(page?.emojis)) throw new Error('Invalid archived emoji list')
+    return page
+}
 
 
-export async function fetchGuilds() {
+
+export async function fetchGuilds(): Promise<Guild[]> {
     try {
         const response = await fetch('/api/guilds')
         const guilds = await response.json()
         console.log("guilds", guilds);
-        return guilds
+        return Array.isArray(guilds) ? guilds : []
         // guilds.set(response_json)
     }
     catch (e) {
@@ -154,123 +177,16 @@ export async function fetchGuilds() {
 }
 
 
-function isThreadChannel(channel: Channel) {
-    return ['GuildPublicThread', 'GuildPrivateThread', 'GuildNewsThread'].includes(channel.type)
-}
-
-export async function fetchCategoriesChannelsThreads(guildId: string | null): Promise<Category[]> {
-    if (guildId === null) {
-        guildId = "000000000000000000000000"
-    }
-    console.log("aaaaaa fetchCategoriesChannelsThreads", guildId);
+export async function fetchCategoriesChannelsThreads(guildId: string | null): Promise<Category[] | null> {
+    const id = guildId ?? directMessagesId
     try {
-        const response = await fetch(`/api/guild/channels?guild_id=${guildId}`)
-        let json_response: Channel[] = await response.json()
-
-        let categories_temp = []
-        let channels_temp = []
-        let lost_threads = []
-
-
-
-        // create categories
-        if (guildId === "000000000000000000000000") {
-            let category = {
-                _id: '0',
-                name: "Direct Messages",
-                channels: [],
-                msg_count: 0,
-            }
-            categories_temp.push(category)
-        }
-        else {
-            let found_categories_ids: string[] = []
-            for (let channel of json_response) {
-                if (!isThreadChannel(channel)) {
-                    if (!found_categories_ids.includes(channel.categoryId)) {
-                        let category = {
-                            _id: channel.categoryId,
-                            name: channel.category,
-                            channels: [],
-                            msg_count: 0,
-                        }
-                        categories_temp.push(category)
-                        found_categories_ids.push(channel.categoryId)
-                    }
-                }
-            }
-        }
-
-        // create channels (excluding threads)
-        for (let channel of json_response) {
-            if (!isThreadChannel(channel)) {
-                channel["threads"] = []
-                if (guildId === "000000000000000000000000") {
-                    channel["categoryId"] = '0'
-                }
-                channels_temp.push(channel)
-            }
-        }
-
-        // add threads to their respective channels
-        for (let channel of json_response) {
-            if (isThreadChannel(channel)) {
-                let parent_channel = channels_temp.find((c) => c._id === channel.categoryId)
-                if (parent_channel) {
-                    parent_channel.msg_count += channel.msg_count
-                    parent_channel.threads.push(channel)
-                }
-                else {
-                    lost_threads.push(channel)
-                }
-            }
-        }
-
-        // add channels to their respective categories
-        for (let channel of channels_temp) {
-            let category = categories_temp.find((c) => c._id === channel.categoryId)
-            if (category) {
-                category.msg_count += channel.msg_count
-                category.channels.push(channel)
-            }
-            else {
-                console.error("(this will never happen) - Category not found for channel", channel)
-            }
-        }
-
-        // push threads without parent channel to a separate category so they are shown in the UI
-        if (lost_threads.length > 0) {
-            let msg_count = lost_threads.reduce((acc, thread) => acc + thread.msg_count, 0)
-            categories_temp.push({
-                _id: '0',
-                name: 'Lost threads / forums',
-                channels: [{
-                    _id: '0',
-                    type: 'GuildTextChat',
-                    categoryId: '0',
-                    category: 'Lost threads / forums',
-                    name: 'Lost threads / forums',
-                    topic: null,
-                    threads: lost_threads,
-                    msg_count: msg_count,
-                    guildId: guildId,
-                }]
-            })
-        }
-
-        console.log("categories", categories_temp);
-        categories_temp = categories_temp.sort((a, b) => b.msg_count - a.msg_count)
-        categories_temp.forEach((category) => {
-            category.channels = category.channels.sort((a, b) => b.msg_count - a.msg_count)
-            category.channels.forEach((channel) => {
-                channel.threads = channel.threads.sort((a, b) => b.msg_count - a.msg_count)
-            })
-        })
-
-        return categories_temp
+        const response = await fetch('/api/guild/channels?' + new URLSearchParams({guild_id: id}))
+        if (!response.ok) throw new Error(`Channels request failed (${response.status})`)
+        const channels: Channel[] = await response.json()
+        if (!Array.isArray(channels)) throw new Error('Invalid channel list')
+        return buildChannelGroups(channels, id)
+    } catch (error) {
+        console.error('Could not load channels', error)
+        return null
     }
-    catch (e) {
-        console.error("api - Failed to fetch channels", e)
-    }
-    return []
 }

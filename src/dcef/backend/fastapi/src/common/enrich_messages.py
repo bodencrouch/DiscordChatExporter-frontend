@@ -4,17 +4,57 @@ from .Database import Database
 from .helpers import pad_id
 
 
+def _poll_emoji_id(value) -> str | None:
+	value = str(value)
+	return pad_id(value) if re.fullmatch(r"[0-9]{17,24}", value) and value.strip("0") else None
+
+
+def poll_emoji_ids(payload: dict) -> set[str]:
+	ids = set()
+	poll = payload.get("poll")
+	answers = poll.get("answers") if isinstance(poll, dict) else None
+	if isinstance(answers, list):
+		for answer in answers:
+			if not isinstance(answer, dict):
+				continue
+			media = answer.get("poll_media")
+			emoji = media.get("emoji") if isinstance(media, dict) else None
+			if not isinstance(emoji, dict):
+				emoji = answer.get("emoji")
+			if isinstance(emoji, dict):
+				if emoji_id := _poll_emoji_id(emoji.get("id")):
+					# JSON numbers cannot carry a snowflake losslessly into the browser.
+					emoji["id"] = emoji_id
+					ids.add(emoji_id)
+
+	for embed in payload.get("embeds") or []:
+		if not isinstance(embed, dict):
+			continue
+		embed_fields = embed.get("fields")
+		if not isinstance(embed_fields, list):
+			continue
+		fields = {field.get("name"): field for field in embed_fields
+			if isinstance(field, dict) and isinstance(field.get("name"), str)}
+		if fields.get("poll_question_text", {}).get("value") and fields.get("victor_answer_id", {}).get("value"):
+			field = fields.get("victor_answer_emoji_id", {})
+			if emoji_id := _poll_emoji_id(field.get("value")):
+				field["value"] = emoji_id
+				ids.add(emoji_id)
+
+	return ids
+
+
 def add_archived_emotes(messages: list, guild_id: str):
-	"""Resolve each text payload against its export and the guild emoji index."""
+	"""Resolve text and poll emoji against the export and the guild emoji index."""
 	pattern = re.compile(r"<a?:\w{2,32}:(\d{17,24})>")
 	parts = []
 	needed = set()
 	for message in messages:
 		message_text = " ".join(row["content"] for row in message["content"])
-		parts.append((message, message_text))
+		parts.append((message, message_text + " " + (message.get("componentText") or "")))
 		forward = message.get("forwardedMessage")
 		if isinstance(forward, dict):
-			parts.append((forward, forward.get("content") or ""))
+			parts.append((forward, (forward.get("content") or "") + " " + (forward.get("componentText") or "")))
 		for parent in (message, forward or {}):
 			for embed in parent.get("embeds") or []:
 				parts.append((embed, embed.get("description") or ""))
@@ -25,7 +65,7 @@ def add_archived_emotes(messages: list, guild_id: str):
 			emoji["_id"]: emoji for emoji in payload.get("inlineEmojis") or []
 			if isinstance(emoji, dict) and "_id" in emoji
 		}
-		ids = {pad_id(id_) for id_ in pattern.findall(text)}
+		ids = {pad_id(id_) for id_ in pattern.findall(text)} | poll_emoji_ids(payload)
 		needed.update(ids)
 		resolved_parts.append((payload, local, ids))
 
@@ -45,41 +85,54 @@ def add_archived_emotes(messages: list, guild_id: str):
 		payload["emotes"] = list(local.values())
 
 
-def get_roles_from_db(role_ids: list, guild_id: str) -> dict:
-	"""
-	try to find roles from DB by their name
-	use exact match only
-	"""
-	collection_roles = Database.get_guild_collection(guild_id, "roles")
-	if len(role_ids) == 0:
-		return {}
+def add_archived_mentions(messages: list, guild_id: str):
+	channel_pattern = re.compile(r'<#(\d{17,24})>')
+	role_pattern = re.compile(r'<@&(\d{17,24})>')
+	guild_id = pad_id(guild_id)
+	payloads = defaultdict(list)
 
-	or_ = []
-	for role_id in role_ids:
-		or_.append({"_id": role_id})
+	def collect(payload, text, source):
+		text.append(payload.get("componentText") or "")
+		for embed in payload.get("embeds") or []:
+			if not isinstance(embed, dict):
+				continue
+			text.append(embed.get("description") or "")
+			text.extend(field.get("value") for field in embed.get("fields") or [] if isinstance(field, dict))
+		parts = [part for part in text if isinstance(part, str)]
+		channel_ids = dict.fromkeys(pad_id(id_) for part in parts for id_ in channel_pattern.findall(part))
+		role_ids = dict.fromkeys(pad_id(id_) for part in parts for id_ in role_pattern.findall(part))
+		payload["channels"] = []
+		payload["roles"] = []
+		if (channel_ids or role_ids) and re.fullmatch(r"[0-9]{24}", source or ""):
+			payloads[source].append((payload, channel_ids, role_ids))
 
-	query = {"$or": or_}
+	for message in messages:
+		collect(message, [row["content"] for row in message["content"]], guild_id)
+		forward = message.get("forwardedMessage")
+		if isinstance(forward, dict):
+			reference = message.get("reference")
+			source = (pad_id(reference.get("guildId")) if isinstance(reference, dict) else None) or guild_id
+			collect(forward, [forward.get("content")], source)
 
-	roles = list(collection_roles.find(query))
-	return roles
+	allowed = set(Database.get_allowlisted_guild_ids()) if any(source != guild_id for source in payloads) else set()
+	for source, entries in payloads.items():
+		if allowed and source not in allowed:
+			continue
+		channel_ids = {id_ for _, mentioned, _ in entries for id_ in mentioned}
+		role_ids = {id_ for _, _, mentioned in entries for id_ in mentioned}
+		channels = {}
+		roles = {}
+		if channel_ids:
+			collection = Database.get_guild_collection(source, "channels")
+			channels = {item["_id"]: {**item, "guildId": source} for item in collection.find(
+				{"_id": {"$in": list(channel_ids)}, "type": {"$nin": ["GuildCategory", "4", 4]}}, {"name": 1, "type": 1})}
+		if role_ids:
+			collection = Database.get_guild_collection(source, "roles")
+			roles = {role["_id"]: role for role in collection.find({"_id": {"$in": list(role_ids)}})}
+		for payload, mentioned_channels, mentioned_roles in entries:
+			payload["channels"] = [channels[id_] for id_ in mentioned_channels if id_ in channels]
+			payload["roles"] = [roles[id_] for id_ in mentioned_roles if id_ in roles]
 
-def get_channels_from_db(channel_ids: list, guild_id: str) -> dict:
-	"""
-	try to find channels from DB by their name
-	use exact match only
-	"""
-	collection_channels = Database.get_guild_collection(guild_id, "channels")
-	if len(channel_ids) == 0:
-		return {}
-
-	or_ = []
-	for channel_id in channel_ids:
-		or_.append({"_id": channel_id})
-
-	query = {"$or": or_}
-
-	channels = list(collection_channels.find(query))
-	return channels
 
 def get_channel_info(channel_id: str, guild_id: str):
 	"""
@@ -108,74 +161,36 @@ def get_channel_info(channel_id: str, guild_id: str):
 
 
 
+def filter_mentioned_users(messages: list, denied: set):
+	for message in messages:
+		if users := message.get("mentions"):
+			message["mentions"] = [user for user in users if pad_id(user.get("_id")) not in denied]
+
+
 def enrich_messages(list_of_messages: list, guild_id: str) -> list:
 	reactions_with_users = [
 		reaction for message in list_of_messages for reaction in (message.get("reactions") or [])
 		if isinstance(reaction.get("users"), list) and reaction["users"]
 	]
-	if reactions_with_users:
+	interactions_with_users = [
+		interaction for message in list_of_messages
+		if isinstance(interaction := message.get("interaction"), dict)
+		and isinstance(interaction.get("user"), dict)
+	]
+	if reactions_with_users or interactions_with_users or any(message.get("mentions") for message in list_of_messages):
 		denied = set(Database.get_denylisted_user_ids())
 		if denied:
-			for reaction in reactions_with_users:
-				reaction["users"] = [user for user in reaction["users"] if pad_id(user.get("_id")) not in denied]
+			filter_mentioned_users(list_of_messages, denied)
+		for reaction in reactions_with_users:
+			reaction["users"] = [user for user in reaction["users"] if pad_id(user.get("_id")) not in denied]
+		for interaction in interactions_with_users:
+			user = interaction["user"]
+			if pad_id(user.get("_id") or user.get("id")) in denied:
+				interaction["user"] = None
 
 	add_archived_emotes(list_of_messages, guild_id)
 
-	# add roles mentioned in message content to messages
-	regex = re.compile(r'<@&(\d{17,24})>')
-	role_ids = []
-	for message in list_of_messages:
-		for content in message["content"]:
-			message_content = content["content"]
-			search = regex.findall(message_content)
-			for role_id in search:
-				role_ids.append(pad_id(role_id))
-
-	role_ids = list(set(role_ids))
-	roles = get_roles_from_db(role_ids=role_ids, guild_id=guild_id)
-	for message in list_of_messages:
-		message["roles"] = []
-		message_role_ids = []
-		for content in message["content"]:
-			message_content = content["content"]
-			search = regex.findall(message_content)
-			for role_id in search:
-				message_role_ids.append(pad_id(role_id))
-
-		for role_id in message_role_ids:
-			for role in roles:
-				if role["_id"] == role_id:
-					message["roles"].append(role)
-	# END add roles
-
-	# add channels
-	# <#123>
-	regex = re.compile(r'<#(\d{17,24})>')
-	channel_ids = []
-	for message in list_of_messages:
-		for content in message["content"]:
-			message_content = content["content"]
-			search = regex.findall(message_content)
-			for channel_id in search:
-				channel_ids.append(pad_id(channel_id))
-
-	channel_ids = list(set(channel_ids))
-	channels = get_channels_from_db(channel_ids=channel_ids, guild_id=guild_id)
-	for message in list_of_messages:
-		message["channels"] = []
-		message_channel_ids = []
-		for content in message["content"]:
-			message_content = content["content"]
-			search = regex.findall(message_content)
-			for channel_id in search:
-				message_channel_ids.append(pad_id(channel_id))
-
-		for channel_id in message_channel_ids:
-			for channel in channels:
-				if channel["_id"] == channel_id:
-					message["channels"].append(channel)
-	# END add channels
-
+	add_archived_mentions(list_of_messages, guild_id)
 
 	for message in list_of_messages:
 		if message["type"] == "ThreadCreated":
@@ -226,6 +241,7 @@ def enrich_messages_with_referenced(list_of_messages: list, guild_id: str):
 		references.append((reference, target_guild, target_id))
 
 	previews = {}
+	parents_enriched = False
 	allowed_guilds = set(Database.get_allowlisted_guild_ids()) if requested_ids else set()
 	for target_guild, ids in requested_ids.items():
 		if allowed_guilds and target_guild not in allowed_guilds:
@@ -233,13 +249,14 @@ def enrich_messages_with_referenced(list_of_messages: list, guild_id: str):
 		targets = message_ids_to_messages(target_guild, list(ids))
 		if target_guild == guild_id:
 			enrich_messages(list_of_messages + targets, guild_id)
+			parents_enriched = True
 		else:
 			enrich_messages(targets, target_guild)
 		for target in targets:
 			preview = {key: value for key, value in target.items() if key not in ("reference", "referencedMessage")}
 			previews[target_guild, target["_id"]] = preview
 
-	if guild_id not in requested_ids:
+	if not parents_enriched:
 		enrich_messages(list_of_messages, guild_id)
 
 	for reference, target_guild, target_id in references:

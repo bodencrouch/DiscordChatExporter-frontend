@@ -1,5 +1,5 @@
 import moment from 'moment/min/moment-with-locales';
-import { get } from 'svelte/store';
+import { get, readable } from 'svelte/store';
 import {dateFormat, locale, timeFormat } from './stores/settingsStore.svelte';
 
 export const browserLocales = [...new Set(['en', ...navigator.languages.map(lang => lang.split('-')[0])])]
@@ -57,6 +57,34 @@ export function renderTimestamp(date) {
     return renderDate(date) + ' ' + renderTime(date);
 }
 
+export const messageCalendarDate = readable(new Date(), set => {
+    let timer: ReturnType<typeof setTimeout>
+    function refresh() {
+        clearTimeout(timer)
+        const now = new Date()
+        set(now)
+        const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+        timer = setTimeout(refresh, midnight.getTime() - now.getTime())
+    }
+    refresh()
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+        clearTimeout(timer)
+        document.removeEventListener('visibilitychange', refresh)
+    }
+})
+
+export function formatMessageTime(timestamp: string, datePattern: string, timePattern: string, language: string, now: Date) {
+    const date = moment(timestamp).locale(language)
+    const reference = moment(now).locale(language)
+    const absolute = date.format(datePattern + ' ' + timePattern)
+    const clock = date.format(timePattern)
+    const day = date.isSame(reference, 'day') ? 'sameDay'
+        : date.isSame(reference.clone().subtract(1, 'day'), 'day') ? 'lastDay' : undefined
+    const label = day ? date.format(date.localeData().calendar(day, date, reference).replace(/\bLT\b/g, timePattern)) : absolute
+    return { absolute, clock, label }
+}
+
 
 // (modified) https://github.com/vegeta897/snow-stamp/blob/4803e7889da524b8c83bc2d72882b82f02622662/src/convert.js#L1-L9
 // Converts a snowflake ID string into a JS Date object using the Discord's epoch (in ms)
@@ -66,6 +94,26 @@ export function snowflakeToDate(snowflake: string) {
 	// https://discord.com/developers/docs/reference#snowflakes
 	const milliseconds = BigInt(snowflake) >> 22n
 	return new Date(Number(milliseconds) + DISCORD_EPOCH)
+}
+
+export function archiveDayCursor(value: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+    const date = new Date(value + 'T00:00:00')
+    if (!Number.isFinite(date.getTime()) || localDay(date) !== value) return null
+    const cursor = BigInt(Math.max(0, date.getTime() - DISCORD_EPOCH)) << 22n
+    return 'date:' + cursor.toString().padStart(24, '0')
+}
+
+export function archiveDayFromCursor(cursor: string | null) {
+    const id = /^date:(\d{1,24})$/.exec(cursor ?? '')?.[1]
+    if (!id) return null
+    const date = snowflakeToDate(id)
+    return Number.isFinite(date.getTime()) ? { id: id.padStart(24, '0'), date, day: localDay(date) } : null
+}
+
+export function localDay(date: Date) {
+    return [String(date.getFullYear()).padStart(4, '0'), String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0')].join('-')
 }
 
 export function darkenColor(color: string, amount: number) {

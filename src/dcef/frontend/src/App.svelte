@@ -1,20 +1,100 @@
 <script lang="ts">
     import Shortcuts from './lib/Shortcuts.svelte'
     import ArchiveDialog from './lib/ArchiveDialog.svelte'
+    import SavedMessages from './lib/SavedMessages.svelte'
+    import ArchivedThreads from './lib/ArchivedThreads.svelte'
+    import SharedItems from './lib/SharedItems.svelte'
+    import Inbox from './lib/Inbox.svelte'
     import ArchiveSwitcher from './lib/ArchiveSwitcher.svelte'
     import Authors from './lib/Authors.svelte'
-    import { archive } from './js/stores/archive.svelte'
+    import RoleMembers from './lib/RoleMembers.svelte'
+    import { archive, closeAuthors, markGuildRead, markRead } from './js/stores/archive.svelte'
+    import { closeArchiveThread, followArchiveLink, openArchiveDestination } from './js/stores/archiveNavigation'
 
     import { getImagegalleryState } from './lib/imagegallery/imagegalleryState.svelte'
     import { getViewUserState } from './lib/viewuser/viewUserState.svelte'
     import { getSearchState } from './lib/search/searchState.svelte'
+    import { focusConversationSearch } from './lib/search/focusConversationSearch'
     import { copyTextToClipboard } from './js/helpers'
     import { contextMenu } from './js/stores/menuStore'
+    import ReactionPicker from './lib/message/ReactionPicker.svelte'
+    import ManualLinkCopy from './lib/ManualLinkCopy.svelte'
+    import { manualLinkCopy } from './js/stores/linkClipboard'
+    import { loadPreferenceDirectory, needsPreferenceDirectory, showInSidebar, unreadIndicator } from './js/stores/mutedConversations.svelte'
     import { tick } from 'svelte'
+
+    const loadMuteScope = $derived(needsPreferenceDirectory())
+    $effect(() => {
+        if (!loadMuteScope) return
+        const request = new AbortController()
+        void loadPreferenceDirectory(request.signal)
+        return () => request.abort()
+    })
 
     const gallery = getImagegalleryState()
     const profile = getViewUserState()
     const search = getSearchState()
+
+    async function closeMobileDrawer() {
+        layoutState.hideSidePanel()
+        await tick()
+        document.getElementById('archive-channel-list-toggle')?.focus({preventScroll: true})
+    }
+
+    function attachDrawerSwipe(element: HTMLElement) {
+        if (!layoutState.mobile) return
+        const controller = new AbortController()
+        const {signal} = controller
+        let swipe: {id: number; x: number; y: number; opening: boolean; horizontal: boolean} | undefined
+
+        function available() {
+            return layoutState.mobile && !layoutState.settingsshown && !layoutState.mobileSearchOpen &&
+                !$contextMenu && !document.querySelector('dialog[open]')
+        }
+
+        element.addEventListener('touchstart', event => {
+            swipe = undefined
+            const touch = event.touches.item(0)
+            const target = event.target
+            if (!touch || event.touches.length !== 1 || !available() || !(target instanceof Element) ||
+                target.closest('input, textarea, select, [contenteditable], pre, audio, video') ||
+                window.getSelection()?.isCollapsed === false) return
+            const opening = !layoutState.mobilesidepanelshown
+            if (opening && touch.clientX > 32) return
+            swipe = {id: touch.identifier, x: touch.clientX, y: touch.clientY, opening, horizontal: false}
+        }, {passive: true, signal})
+
+        element.addEventListener('touchmove', event => {
+            const touch = event.touches.item(0)
+            if (!swipe || !touch || touch.identifier !== swipe.id || event.touches.length !== 1) return
+            const dx = (touch.clientX - swipe.x) * (swipe.opening ? 1 : -1)
+            const dy = Math.abs(touch.clientY - swipe.y)
+            if (!swipe.horizontal && Math.max(Math.abs(dx), dy) < 10) return
+            if (!available() || !event.cancelable || (!swipe.horizontal && dx <= dy * 1.4)) {
+                swipe = undefined
+                return
+            }
+            swipe.horizontal = true
+            event.preventDefault()
+        }, {passive: false, signal})
+
+        element.addEventListener('touchend', event => {
+            const gesture = swipe
+            swipe = undefined
+            const touch = event.changedTouches.item(0)
+            if (!gesture?.horizontal || !touch || touch.identifier !== gesture.id || !available() ||
+                gesture.opening === layoutState.mobilesidepanelshown) return
+            const dx = (touch.clientX - gesture.x) * (gesture.opening ? 1 : -1)
+            if (dx < 64 || dx < Math.abs(touch.clientY - gesture.y) * 1.4) return
+            if (gesture.opening) layoutState.showSidePanel()
+            else if (document.activeElement?.closest('#archive-server-list, #archive-channel-list')) {
+                void closeMobileDrawer()
+            } else layoutState.hideSidePanel()
+        }, {passive: true, signal})
+
+        element.addEventListener('touchcancel', () => { swipe = undefined }, {passive: true, signal})
+        return () => controller.abort()
+    }
 
     function outsidePins(event: PointerEvent) {
         if (gallery.isGalleryShown || document.querySelector('dialog[open]') || !(event.target instanceof Element) || event.target.closest('[role=menu]')) return
@@ -28,22 +108,39 @@
     }
 
     function jumpSection(direction: number) {
+        const drawerOpen = layoutState.mobile && layoutState.mobilesidepanelshown
         const groups = Array.from(document.querySelectorAll<HTMLElement>('[data-keyboard-section]'))
-            .filter(group => !group.inert && group.getClientRects().length && group.querySelector(navigationItems))
+            .filter(group => !group.closest('[inert]') && group.getClientRects().length &&
+                (!drawerOpen || group.matches('#archive-server-list, #archive-channel-list')))
+            .map(group => ({
+                group,
+                items: Array.from(group.querySelectorAll<HTMLElement>(navigationItems))
+                    .filter(item => item.closest('[data-keyboard-section]') === group &&
+                        !item.closest('[inert]') && item.getClientRects().length)
+            }))
+            .filter(section => section.items.length)
         if (!groups.length) return
-        const current = groups.findIndex(group => group.contains(document.activeElement))
+        const activeGroup = document.activeElement?.closest('[data-keyboard-section]')
+        const current = groups.findIndex(section => section.group === activeGroup)
         const index = current < 0 ? (direction > 0 ? 0 : groups.length - 1)
             : (current + direction + groups.length) % groups.length
-        const group = groups[index]
-        const items = Array.from(group.querySelectorAll<HTMLElement>(navigationItems))
-            .filter(item => item.closest('[data-keyboard-section]') === group && item.getClientRects().length)
-        const selected = items.find(item => item.classList.contains('selected')) || items[0]
-        selected?.focus()
+        const { items } = groups[index]
+        const scroller = items[0].closest('.scroll-container')?.getBoundingClientRect()
+        const visibleMessage = scroller && items.find(item => {
+            const bounds = item.getBoundingClientRect()
+            return bounds.bottom > scroller.top && bounds.top < scroller.bottom
+        })
+        const selected = items.find(item => item.getAttribute('aria-current') === 'page') ??
+            items.find(item => item.classList.contains('selected')) ?? visibleMessage ?? items[0]
+        selected.focus()
+
     }
 
     function listKeys(event: KeyboardEvent) {
         const target = event.target
-        if (!(target instanceof HTMLElement) || !target.matches(navigationItems)) return
+        if (!(target instanceof HTMLElement)) return
+        const sidebarDisclosure = target.matches('[data-sidebar-disclosure]')
+        if (!sidebarDisclosure && !target.matches(navigationItems)) return
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c' && target.matches('.message[data-id]')) {
             if (window.getSelection()?.toString()) return
             const content = target.dataset.messageText
@@ -54,24 +151,72 @@
             return
         }
         if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
-        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
         const group = target.closest('[data-keyboard-section]')
         if (!group) return
+        const sidebar = group.matches('#archive-server-list, #archive-channel-list')
+        const item = sidebarDisclosure ? target.previousElementSibling : target
+        if (sidebar && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+            const adjacent = item?.nextElementSibling
+            const disclosure = item?.hasAttribute('aria-expanded') ? item as HTMLElement
+                : adjacent instanceof HTMLElement && adjacent.matches('[data-sidebar-disclosure]') ? adjacent : undefined
+            const expanded = disclosure?.getAttribute('aria-expanded')
+            const opening = event.key === 'ArrowRight'
+            if (disclosure && expanded === String(!opening)) {
+                event.preventDefault()
+                disclosure.click()
+                return
+            }
+            const childrenId = disclosure?.getAttribute('aria-controls')
+            const parentId = item?.closest('[data-sidebar-children]')?.getAttribute('aria-labelledby')
+            const next = opening ? document.getElementById(childrenId ?? '')?.querySelector<HTMLElement>(navigationItems)
+                : document.getElementById(parentId ?? '')
+            if (next?.getClientRects().length) {
+                event.preventDefault()
+                next.focus()
+            }
+            return
+        }
+        const vertical = event.key === 'ArrowUp' || event.key === 'ArrowDown'
+        const edge = sidebar && (event.key === 'Home' || event.key === 'End')
+        if (!vertical && !edge) return
         const items = Array.from(group.querySelectorAll<HTMLElement>(navigationItems))
             .filter(item => item.closest('[data-keyboard-section]') === group && item.getClientRects().length)
-        const next = items[items.indexOf(target) + (event.key === 'ArrowUp' ? -1 : 1)]
+        const index = item instanceof HTMLElement ? items.indexOf(item) : -1
+        const next = edge ? (event.key === 'Home' ? items[0] : items.at(-1))
+            : items[index + (event.key === 'ArrowUp' ? -1 : 1)]
         if (next) {
             event.preventDefault()
             next.focus()
         }
     }
 
+    async function navigateChannels(direction: number, unreadOnly: boolean) {
+        const guild = guildState.guildId
+        const channels = guildState.categories.flatMap(category => category.channels)
+        const ids = (unreadOnly ? channels.flatMap(channel => [channel, ...channel.threads]) : channels)
+            .map(channel => channel._id).filter(id => id !== '0')
+        const current = (unreadOnly ? guildState.threadId : null) ?? guildState.channelId
+        const index = current === null ? -1 : ids.indexOf(current)
+        const start = index < 0 && direction < 0 ? ids.length : index
+        for (let offset = 1; offset <= ids.length; offset++) {
+            const id = ids[(start + offset * direction + ids.length) % ids.length]
+            if (id === current && (unreadOnly || !guildState.threadId)) continue
+            if (unreadOnly) {
+                if (!unreadIndicator(guild, id)) continue
+            } else if (!showInSidebar(guild, id, id === current)) {
+                continue
+            }
+            await openArchiveDestination({guild, channel: id}, !unreadOnly)
+            return
+        }
+    }
+
     async function shortcut(event: KeyboardEvent) {
-        if (event.defaultPrevented || event.isComposing || $contextMenu || archive.panel) return
+        if (event.defaultPrevented || event.isComposing || $contextMenu || $manualLinkCopy || archive.panel || archive.roleMembers) return
         const key = event.key.toLowerCase()
         const mod = event.ctrlKey || event.metaKey
-        if (gallery.isGalleryShown) return
-        if (profile.shown || document.querySelector('dialog[data-reactions-dialog][open]')) return
+        if (gallery.isGalleryShown || document.fullscreenElement) return
+        if (profile.shown || document.querySelector('dialog[data-reactions-dialog][open], dialog[data-server-folder-dialog][open], dialog[data-reaction-picker][open]')) return
         const modal = document.querySelector<HTMLElement>('.gallery-wrapper .gallery-closebtn')
         if (modal || layoutState.settingsshown) {
             if (key === 'escape') {
@@ -86,17 +231,9 @@
         } else if (mod && key === 'k') {
             event.preventDefault()
             archive.panel = 'switch'
-        } else if (mod && key === 'f' && !event.shiftKey) {
+        } else if (mod && key === 'f' && !event.shiftKey && !event.altKey) {
             event.preventDefault()
-            layoutState.hideSidePanel()
-            if (layoutState.mobile) {
-                await guildState.changeThreadId(null, null)
-                search.showSearch()
-            }
-            await tick()
-            const input = document.querySelector<HTMLInputElement>('.searchinput-wrapper input')
-            input?.focus()
-            input?.select()
+            await focusConversationSearch(guildState.threadId ?? guildState.channelId)
         } else if (mod && key === ',') {
             event.preventDefault()
             layoutState.showSettings()
@@ -110,7 +247,7 @@
         } else if (mod && key === 'u' && !layoutState.threadshown && !layoutState.searchshown) {
             event.preventDefault()
             archive.members = !archive.members
-        } else if (key === 'f6' && !layoutState.mobile) {
+        } else if (key === 'f6' && !mod && !event.altKey) {
             event.preventDefault()
             jumpSection(event.shiftKey ? -1 : 1)
         } else if (!mod && !event.altKey && (key === 'pageup' || key === 'pagedown') && !isTextControl(event.target)) {
@@ -121,39 +258,47 @@
                 event.preventDefault()
                 scroller.scrollBy({ top: scroller.clientHeight * (key === 'pageup' ? -0.9 : 0.9) })
             }
-        } else if (key === 'escape') {
-            if (layoutState.threadpinnedshown) layoutState.hideThreadPinned()
+        } else if (key === 'escape' && event.shiftKey && !event.altKey && !mod) {
+            if (guildState.guildId) {
+                event.preventDefault()
+                markGuildRead(guildState.guildId)
+            }
+        } else if (key === 'escape' && !mod && !event.altKey) {
+            const conversation = guildState.threadId ?? guildState.channelId
+            if (layoutState.mobile && layoutState.mobilesidepanelshown) {
+                event.preventDefault()
+                await closeMobileDrawer()
+            } else if (layoutState.threadpinnedshown) layoutState.hideThreadPinned()
             else if (layoutState.channelpinnedshown) layoutState.hideChannelPinned()
-            else if (archive.members && !layoutState.threadshown && !layoutState.searchshown) archive.members = false
-            else if (layoutState.mobile && layoutState.mobilesidepanelshown) layoutState.hideSidePanel()
-            else if (layoutState.threadshown) {
-                await guildState.changeThreadId(null, null)
-                await guildState.pushState()
-            } else if (layoutState.searchshown || layoutState.mobile) search.hideSearch()
+            else if (archive.members && !layoutState.threadshown && !layoutState.searchshown) closeAuthors()
+            else if (layoutState.mobileSearchOpen) {
+                search.hideSearch(true)
+                if (layoutState.threadshown) {
+                    await tick()
+                    document.querySelector<HTMLButtonElement>('.thread-search')?.focus({ preventScroll: true })
+                }
+            } else if (layoutState.searchshown) search.hideSearch(true)
+            else if (conversation && archive.unread[conversation] && !isTextControl(event.target)) {
+                event.preventDefault()
+                markRead(conversation)
+            } else if (layoutState.threadshown) {
+                await closeArchiveThread()
+            } else if (layoutState.mobile) search.hideSearch(true)
         } else if (event.altKey && mod && ['arrowup', 'arrowdown'].includes(key)) {
             event.preventDefault()
-            const servers: (string | null)[] = [null, ...guildState.guilds.map((g: { _id: string }) => g._id).filter((id: string) => !/^0+$/.test(id))]
+            const servers: (string | null)[] = [null, ...guildState.serverRail.flatMap(entry => entry.servers.map(server => server._id))]
             const next = servers.indexOf(guildState.guildId) + (key === 'arrowdown' ? 1 : -1)
             await guildState.selectServer(servers[(next + servers.length) % servers.length])
-            document.querySelector('.guild.selected')?.scrollIntoView({block: 'nearest'})
-        } else if (event.altKey && !mod && !event.shiftKey && ['arrowup', 'arrowdown'].includes(key)) {
-            const channels = guildState.categories.flatMap(category => category.channels).filter(c => c._id !== '0')
-            if (!channels.length) return
+        } else if (event.altKey && !mod && ['arrowup', 'arrowdown'].includes(key)) {
             event.preventDefault()
-            const index = channels.findIndex(c => c._id === guildState.channelId)
-            const next = key === 'arrowdown' ? index + 1 : (index < 0 ? channels.length : index) - 1
-            await guildState.changeThreadId(null, null)
-            await guildState.changeChannelId(channels[(next + channels.length) % channels.length]._id, 'last')
-            layoutState.hideSidePanel()
-            await guildState.pushState()
-            await tick()
-            document.querySelector('.categories-wrapper .channel.selected')?.scrollIntoView({block: 'nearest'})
+            await navigateChannels(key === 'arrowdown' ? 1 : -1, event.shiftKey)
         } else {
             listKeys(event)
         }
     }
 
     import MenuCategories from "./lib/menuchannels/MenuCategories.svelte";
+    import ChannelSidebarResize from './lib/menuchannels/ChannelSidebarResize.svelte'
     import Guilds from "./lib/Guilds.svelte";
     import HeaderMain from "./lib/HeaderMain.svelte";
     import SearchResults from "./lib/search/SearchResults.svelte";
@@ -162,35 +307,87 @@
     import Settings from "./lib/settings/Settings.svelte";
     import ContextMenu from "./lib/components/menu/ContextMenu.svelte";
     import { onMount } from "svelte";
-    import { font, theme } from './js/stores/settingsStore.svelte';
+    import { chatFontSize, font, messageDisplay, messageGroupSpacing, reducedMotion, roleColorDisplay, theme } from './js/stores/settingsStore.svelte';
     import { getGuildState } from './js/stores/guildState.svelte';
     import { getLayoutState } from './js/stores/layoutState.svelte';
     import ViewUser from './lib/viewuser/ViewUser.svelte';
     import ImageGallery from './lib/imagegallery/ImageGallery.svelte';
 
     onMount(() => {
+      const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+      let selectedTheme: 'dark' | 'midnight' | 'light' | 'system' = 'dark';
+      function applyTheme() {
+        const current = selectedTheme === 'system' ? (systemTheme.matches ? 'dark' : 'light') : selectedTheme;
+        document.documentElement.setAttribute('data-theme', current);
+      }
       const unsubscribeTheme = theme.subscribe(value => {
-        document.documentElement.setAttribute('data-theme', value);
+        selectedTheme = value;
+        applyTheme();
       });
+      systemTheme.addEventListener('change', applyTheme);
 
       const unsubscribeFont = font.subscribe(value => {
         document.documentElement.setAttribute('data-font', value);
       });
+      const unsubscribeDisplay = messageDisplay.subscribe(value => {
+        document.documentElement.setAttribute('data-message-display', value);
+      });
+      const unsubscribeSize = chatFontSize.subscribe(value => {
+        document.documentElement.style.setProperty('--chat-font-size', value + 'px');
+      });
+      const unsubscribeSpacing = messageGroupSpacing.subscribe(value => {
+        document.documentElement.style.setProperty('--chat-group-spacing', value + 'px');
+      });
+      const unsubscribeMotion = reducedMotion.subscribe(value => {
+        document.documentElement.toggleAttribute('data-reduced-motion', value);
+      });
+      const unsubscribeRoleColors = roleColorDisplay.subscribe(value => {
+        document.documentElement.dataset.roleColors = value;
+      });
 
       return () => {
         unsubscribeTheme()
+        systemTheme.removeEventListener('change', applyTheme)
         unsubscribeFont()
+        unsubscribeDisplay()
+        unsubscribeSize()
+        unsubscribeSpacing()
+        unsubscribeMotion()
+        unsubscribeRoleColors()
       }
     })
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
+    const sidebarWidthKey = 'dcef.channelSidebarWidth.v1'
+    const minimumSidebarWidth = 180
+    const maximumSidebarWidth = $derived(Math.min(420, Math.floor(layoutState.windowWidth *
+      (layoutState.searchshown || layoutState.threadshown ? 0.28 : 0.36))))
+    const defaultSidebarWidth = $derived(Math.max(225, Math.min(288, Math.round(layoutState.windowWidth * 0.19))))
+    let preferredSidebarWidth = $state(readSidebarWidth())
+    let previewSidebarWidth = $state<number | null>(null)
+    const sidebarWidth = $derived(Math.max(minimumSidebarWidth, Math.min(maximumSidebarWidth,
+      previewSidebarWidth ?? preferredSidebarWidth ?? defaultSidebarWidth)))
 
-    // Navigate when a channel mention is selected.
-    window.globalSetChannel = async (guildId: string, channelId: string) => {
-      await guildState.comboSetGuildChannel(guildId, channelId)
-      await guildState.pushState()
+    function readSidebarWidth() {
+      try {
+        const value = Number(localStorage.getItem(sidebarWidthKey))
+        return Number.isInteger(value) && value >= minimumSidebarWidth && value <= 420 ? value : null
+      } catch {
+        return null
+      }
     }
+
+    function saveSidebarWidth(width: number | null) {
+      preferredSidebarWidth = width
+      try {
+        if (width === null) localStorage.removeItem(sidebarWidthKey)
+        else localStorage.setItem(sidebarWidthKey, String(width))
+      } catch {
+        // Retain the width for this session if browser storage is unavailable.
+      }
+    }
+
 </script>
 
 <svelte:head>
@@ -198,26 +395,44 @@
     <meta name="description" content="View your JSON DiscordChatExporter exports as if you were using Discord interface"/>
 </svelte:head>
 
-<svelte:window on:keydown={shortcut} on:pointerdown={outsidePins} />
-{#if archive.panel === 'shortcuts'}<Shortcuts />{:else if archive.panel === 'switch'}<ArchiveSwitcher />{:else if archive.panel}<ArchiveDialog />{/if}
+<svelte:window on:keydown={shortcut} on:pointerdown={outsidePins} on:click={followArchiveLink} />
+{#if archive.panel === 'shortcuts'}<Shortcuts />{:else if archive.panel === 'switch'}<ArchiveSwitcher />{:else if archive.panel === 'inbox'}<Inbox />{:else if archive.panel === 'saved'}<SavedMessages />{:else if archive.panel === 'threads' && archive.threadsChannel}<ArchivedThreads channel={archive.threadsChannel} />{:else if archive.panel === 'shared' && archive.sharedChannel}<SharedItems channel={archive.sharedChannel} />{:else if archive.panel === 'details' && archive.detailsChannel}<ArchiveDialog channel={archive.detailsChannel} />{/if}
 {#if archive.notice && !$contextMenu}<div role="status" class="toast">{archive.notice}</div>{/if}
+<span id="archive-unread-status" hidden>Unread messages</span>
+<span id="archive-muted-status" hidden>Muted</span>
 <ViewUser />
+{#if archive.roleMembers}<RoleMembers scope={archive.roleMembers} />{/if}
 <ImageGallery />
+<ReactionPicker />
+{#if $manualLinkCopy}<ManualLinkCopy {...$manualLinkCopy} />{/if}
 
 <div style="width: 100%;height: 100%;">
   <main
+    {@attach attachDrawerSwipe}
+    inert={layoutState.settingsshown}
     class:mobile={layoutState.mobile} class:desktop={!layoutState.mobile}
     class:searchshown={layoutState.searchshown} class:searchhidden={!layoutState.searchshown}
     class:mobilesidepanelshown={layoutState.mobilesidepanelshown} class:mobilesidepanelhidden={!layoutState.mobilesidepanelshown}
     class:threadshown={layoutState.threadshown} class:threadhidden={!layoutState.threadshown}
+    class:mobilesearchopen={layoutState.mobileSearchOpen}
+    style:--channel-sidebar-width={sidebarWidth + 'px'}
+    style:--search-suggestions-height={layoutState.searchSuggestionsHeight + 'px'}
     >
-      <div data-keyboard-section class="guilds" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><Guilds /></div>
-      <div data-keyboard-section class="channels" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><MenuCategories /></div>
-      <div class="header-main" inert={layoutState.mobile && layoutState.threadshown}><HeaderMain /></div>
+      <div id="archive-server-list" data-keyboard-section class="guilds" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><Guilds /></div>
+      <div id="archive-channel-list" data-keyboard-section class="channels" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}>
+        <MenuCategories />
+        {#if !layoutState.mobile}
+          <ChannelSidebarResize width={sidebarWidth} minimum={minimumSidebarWidth} maximum={maximumSidebarWidth}
+            onPreview={width => previewSidebarWidth = width} onSave={saveSidebarWidth} />
+        {/if}
+      </div>
+      <div class="header-main" data-keyboard-section={layoutState.mobile ? '' : undefined}
+          inert={layoutState.mobile && layoutState.threadshown && !layoutState.mobileSearchOpen}><HeaderMain /></div>
       <div data-keyboard-section class="channel" inert={layoutState.mobile && (layoutState.threadshown || layoutState.mobilesidepanelshown || layoutState.searchshown)}>
-        <Channel />
+        <Channel obscured={layoutState.mobile && archive.members && !layoutState.searchshown && !layoutState.threadshown} />
         {#if archive.members && !layoutState.searchshown && !layoutState.threadshown}
-          {#key guildState.guildId}<Authors />{/key}
+          {@const conversationId = guildState.guildId === null ? guildState.channel?._id : undefined}
+          {#key JSON.stringify([guildState.guildId, conversationId])}<Authors {conversationId} />{/key}
         {/if}
       </div>
       <div data-keyboard-section class="search-results"><SearchResults /></div>
@@ -248,11 +463,13 @@
   }
   .channels {
     grid-area: channels;
+    position: relative;
+    min-width: 0;
   }
   .header-main {
     grid-area: header-main;
   }
-  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); border-radius: 8px; background: #111116; padding: 10px 16px; box-shadow: 0 5px 20px #0006; z-index: 100001; pointer-events: none; }
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); border-radius: 8px; background: var(--surface-overlay); color: var(--text); border: 1px solid var(--edge); padding: 10px 16px; box-shadow: 0 5px 20px #0006; z-index: 100001; pointer-events: none; }
   .channel {
     display: flex;
     position: relative;
@@ -298,7 +515,7 @@
     grid-template-areas:
     "guilds channels header-main"
     "guilds channels        channel";
-    grid-template-columns: 72px clamp(225px, 19vw, 288px) 1fr;
+    grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr);
     grid-template-rows: 47px 1fr;
   }
   main.desktop.searchhidden.threadhidden .search-results {
@@ -315,7 +532,7 @@
     grid-template-areas:
     "guilds channels header-main    thread"
     "guilds channels        channel thread";
-    grid-template-columns: 72px clamp(225px, 19vw, 288px) 1fr 1fr;
+    grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr) minmax(0, 1fr);
     grid-template-rows: 47px 1fr;
   }
   main.desktop.searchhidden.threadshown .search-results {
@@ -330,7 +547,7 @@
     "guilds channels header-main    header-main   "
     "guilds channels        channel search-results";
 
-    grid-template-columns: 72px clamp(225px, 19vw, 288px) minmax(0, 1fr) min(38vw, 420px);
+    grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr) min(38vw, 420px);
     grid-template-rows: 47px 1fr;
   }
   main.desktop.searchshown.threadshown .search-results,
@@ -350,9 +567,11 @@
 
   /* hide hidden elements */
   main.mobile.threadhidden .thread,
+  main.mobile.mobilesearchopen.threadshown > .thread,
   main.mobile.searchhidden .search-results {
     display: none;
   }
+  main.mobile.mobilesearchopen.threadshown > .channel { visibility: hidden; }
 
 
   /* animate side panel */
@@ -397,9 +616,17 @@
   main.mobile .search-results {
     position: absolute;
     width: 100%;
-    height: calc(100% - 47px);
-    top: 47px;
+    bottom: 0;
+    top: calc(47px + var(--search-suggestions-height));
     left: 0;
+  }
+
+  /* Keep sidebar controls above the content while it slides out of the way. */
+  main.mobile.mobilesidepanelshown > :is(.guilds, .channels) {
+    z-index: 2;
+  }
+  main.mobile.mobilesidepanelshown > :is(.channel, .header-main, .thread, .search-results) {
+    z-index: 1;
   }
 
   /* side panel shown */

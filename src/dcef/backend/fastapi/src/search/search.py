@@ -3,14 +3,22 @@ import json
 import traceback
 import re
 from dateutil.relativedelta import relativedelta
+from typing import Annotated
 
+from ..channels.get_channels import CATEGORY_TYPES, THREAD_TYPES
 from ..common.cursor_pagination import cursor_pagination
 
 from ..common.enrich_messages import enrich_messages_with_referenced
 from ..common.helpers import pad_id, print_json
+from ..common.media_query import asset_conditions, asset_extension_filter, extension_pattern, media_kind_conditions
+from ..common.component_query import FILE, component_conditions, component_file_conditions, component_link_conditions
+from ..common.pin_query import pin_condition
 from ..common.Database import Database
+from .relevance import relevance_page
 
 from fastapi import APIRouter, Query
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, Field
 
 from ..common.Database import Database
 
@@ -45,6 +53,7 @@ def parse_prompt(prompt: str):
 	search = {
 		"message_contains": [],          # words that must be in the message content (and)
 		"message_ids": [],               # message ids (strings) (or)
+		"command_names": [],             # archived interaction names (or)
 		"from_user_ids": [],             # user ids (strings) (or)
 		"from_users": [],                # user names (or)
 		"reaction_from_ids": [],         # user ids (strings) (or)
@@ -95,8 +104,8 @@ def parse_prompt(prompt: str):
 			inside_quotes = not inside_quotes
 			continue
 
-		if char == ":" and not inside_quotes and word in valid_search_keys:
-			current_key = word
+		if char == ":" and not inside_quotes and word.lower() in valid_search_keys:
+			current_key = word.lower()
 			word = ""
 			continue
 
@@ -122,11 +131,12 @@ def parse_prompt(prompt: str):
 						print("Invalid number")
 				elif search_category["type"] == "choice":
 					if current_key.lower() == "has":
-						if word.lower() == "link":
+						word = word.lower()
+						if word == "link":
 							search["containing_links"] = True
 						elif word == "embed":
 							search["containing_embeds"] = True
-						elif word.lower() == "poll":
+						elif word == "poll":
 							search["containing_polls"] = True
 						elif word == "file":
 							search["containing_attachments"] = True
@@ -204,24 +214,21 @@ def parse_prompt(prompt: str):
 
 
 def category_names_to_ids(in_category_ids: list, in_categories: list, guild_id: str):
-	"""
-	Convert category names to ids
-	"""
-	collection_channels = Database.get_guild_collection(guild_id, "channels")
-
-	if len(in_categories) == 0:
+	if not in_categories:
 		return in_category_ids
+	collection_channels = Database.get_guild_collection(guild_id, "channels")
+	explicit = {"type": {"$in": CATEGORY_TYPES}, "name": {"$in": in_categories}}
+	from_exports = {
+		"type": {"$nin": [*CATEGORY_TYPES, *THREAD_TYPES]},
+		"category": {"$in": in_categories},
+		"categoryId": {"$ne": None},
+	}
+	return [
+		*in_category_ids,
+		*collection_channels.distinct("_id", explicit),
+		*collection_channels.distinct("categoryId", from_exports),
+	]
 
-	out_category_ids = in_category_ids.copy()
-	for category in in_categories:
-		if category in out_category_ids:
-			continue
-
-		channel_id = collection_channels.find_one({"category": category}, {"categoryId": 1})
-		if channel_id:
-			out_category_ids.append(channel_id["categoryId"])
-
-	return out_category_ids
 
 def extend_channels(channels: list, guild_id: str):
 	"""
@@ -244,31 +251,11 @@ def extend_channels(channels: list, guild_id: str):
 
 
 def channel_names_to_ids(in_channel_ids: list, in_channels: list, guild_id: str):
-	"""
-	Convert channel names to ids.
-	"""
-	collection_channels = Database.get_guild_collection(guild_id, "channels")
-
-	if len(in_channels) == 0:
+	if not in_channels:
 		return in_channel_ids
+	collection_channels = Database.get_guild_collection(guild_id, "channels")
+	return [*in_channel_ids, *collection_channels.distinct("_id", {"name": {"$in": in_channels}})]
 
-	out_channel_ids = in_channel_ids.copy()
-	for channel in in_channels:
-		if channel in out_channel_ids:
-			continue
-
-		channel_id = collection_channels.find_one(
-			{
-				"name": channel
-			},
-			{
-				"_id": 1
-			}
-		)
-		if channel_id:
-			out_channel_ids.append(channel_id["_id"])
-
-	return out_channel_ids
 
 def extend_reactions(reaction_ids: list, reactions: list, guild_id: str):
 	"""
@@ -324,15 +311,60 @@ def extend_users(user_ids: list, usernames: list, guild_id: str):
 
 
 @router.get("/guild/search")
-async def search_messages(guild_id: str, prompt: str = None, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100):
-	return await search_messages_(guild_id, prompt, prev_page_cursor, around_page_cursor, next_page_cursor, limit, return_count=False)
+async def search_messages(guild_id: str, prompt: str = None, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100, relevance: bool = False):
+	return await search_messages_(guild_id, prompt, prev_page_cursor, around_page_cursor, next_page_cursor, limit, return_count=False, relevance=relevance)
 
 @router.get("/guild/search/count")
 async def count_messages(guild_id: str, prompt: str = None):
 	return await search_messages_(guild_id, prompt, prev_page_cursor=None, around_page_cursor=None, next_page_cursor=None, limit=0, return_count=True)
 
+SearchSnowflake = Annotated[str, Field(pattern=r"^[0-9]{1,24}$")]
 
-async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100, return_count: bool = False):
+
+class LocalSearchReaction(BaseModel):
+	channel_id: SearchSnowflake
+	message_id: SearchSnowflake
+	ids: list[SearchSnowflake]
+	names: list[str]
+
+
+class ArchiveSearchRequest(BaseModel):
+	guild_id: str = Field(pattern=r"^[0-9]{1,24}$")
+	prompt: str
+	overrides: dict[str, dict[str, bool]] = Field(default_factory=dict)
+	local_reactions: list[LocalSearchReaction] = Field(default_factory=list)
+	prev_page_cursor: str | None = None
+	next_page_cursor: str | None = None
+	limit: int = Field(default=25, ge=1, le=100)
+	relevance: bool = False
+
+
+@router.post("/guild/search")
+async def search_messages_with_local_state(request: ArchiveSearchRequest):
+	return await search_messages_(
+		request.guild_id, request.prompt, prev_page_cursor=request.prev_page_cursor,
+		next_page_cursor=request.next_page_cursor, limit=request.limit, relevance=request.relevance,
+		pin_overrides=request.overrides, local_reactions=request.local_reactions,
+	)
+
+
+@router.post("/guild/search/count")
+async def count_messages_with_local_state(request: ArchiveSearchRequest):
+	return await search_messages_(request.guild_id, request.prompt, return_count=True,
+		pin_overrides=request.overrides, local_reactions=request.local_reactions)
+
+
+def local_reaction_conditions(local_reactions, reaction_ids, reaction_names):
+	names = {name.strip(":").casefold() for name in reaction_names}
+	ids = set(reaction_ids)
+	message_ids_by_channel = {}
+	for row in local_reactions:
+		if ids.intersection(pad_id(value) for value in row.ids) or names.intersection(name.casefold() for name in row.names):
+			message_ids_by_channel.setdefault(pad_id(row.channel_id), set()).add(pad_id(row.message_id))
+	return [{"channelId": channel, "_id": {"$in": sorted(message_ids)}} for channel, message_ids in message_ids_by_channel.items()]
+
+
+async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100, return_count: bool = False, relevance: bool = False, pin_overrides: dict | None = None, local_reactions: list[LocalSearchReaction] | None = None):
 	"""
 	Searches for messages that contain the prompt.
 	"""
@@ -382,6 +414,7 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		message_ids = [pad_id(id) for id in message_ids]
 
 		denylisted_user_ids = Database.get_denylisted_user_ids()
+		filter_from_users = bool(from_user_ids or from_users)
 		from_user_ids = [pad_id(id) for id in from_user_ids]
 		from_user_ids = extend_users(from_user_ids, from_users, guild_id)
 		from_user_ids = [user_id for user_id in from_user_ids if user_id not in denylisted_user_ids]  # remove denylisted users
@@ -392,6 +425,7 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		reaction_from_ids = extend_users(reaction_from_ids, reaction_from, guild_id)
 		reaction_from_ids = [user_id for user_id in reaction_from_ids if user_id not in denylisted_user_ids]    # remove denylisted users
 
+		filter_mentions = bool(mentions_user_ids or mentions_users)
 		mentions_user_ids = [pad_id(id) for id in mentions_user_ids]
 		mentions_user_ids = extend_users(mentions_user_ids, mentions_users, guild_id)
 		mentions_user_ids = [user_id for user_id in mentions_user_ids if user_id not in denylisted_user_ids]    # remove denylisted users
@@ -399,7 +433,10 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		reaction_ids = [pad_id(id) for id in reaction_ids]
 		reactions = [reaction.lower() for reaction in reactions]
 		reaction_ids = extend_reactions(reaction_ids, reactions, guild_id)
-		extensions = [ext.lower() for ext in extensions]
+		extensions = [ext.lower().removeprefix(".") for ext in extensions if ext.lstrip(".")]
+		filter_channels = bool(in_channel_ids or in_channels)
+		filter_categories = bool(in_category_ids or in_categories)
+		in_channels = [*in_channels, *(name[1:] for name in in_channels if name.startswith("#"))]
 		in_channel_ids = channel_names_to_ids(in_channel_ids, in_channels, guild_id)
 		in_channel_ids = [pad_id(id) for id in in_channel_ids]
 		in_channel_ids = extend_channels(in_channel_ids, guild_id)      # extend channels with threads and forum posts
@@ -426,7 +463,12 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		if len(message_ids) > 0:
 			query["_id"] = {"$in": message_ids}
 
-		if len(from_user_ids) > 0:
+		command_names = [name.strip().removeprefix("/").strip() for name in search["command_names"]]
+		command_names = [re.escape(name) for name in command_names if name]
+		if command_names:
+			query["interaction.name"] = {"$regex": r"^\s*/?\s*(?:" + "|".join(command_names) + r")\s*$", "$options": "i"}
+
+		if filter_from_users:
 			query["author._id"] = {"$in": from_user_ids}
 		elif len(denylisted_user_ids) > 0:
 			query["author._id"] = {"$nin": denylisted_user_ids}
@@ -437,48 +479,46 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		if filter_reaction_emoji:
 			reaction_query["emoji._id"] = {"$in": reaction_ids}
 		if reaction_query:
-			query["reactions"] = {"$elemMatch": reaction_query}
+			archived = {"reactions": {"$elemMatch": reaction_query}}
+			local = local_reaction_conditions(local_reactions, reaction_ids, reactions) if local_reactions and not filter_reaction_users else []
+			query["$and"].append({"$or": [archived, *local]} if local else archived)
 
-		if len(mentions_user_ids) > 0:
+		if filter_mentions:
 			query["mentions._id"] = {"$in": mentions_user_ids}
 
-		media_paths = (
-			"attachments", "embeds.thumbnail",
-			"forwardedMessage.attachments", "forwardedMessage.embeds.thumbnail"
-		)
 		if extensions:
-			query["$and"].append({"$or": [
-				{f"{path}.extension": {"$in": extensions}} for path in media_paths
-			]})
+			query["$and"].append({"$or": asset_conditions(
+				asset_extension_filter(extensions),
+				component_url_pattern=rf"^[^?#]*\.{extension_pattern(extensions)}(?:[?#].*)?$",
+			)})
 		if filenames:
+			name_pattern = {"$regex": "(?:" + "|".join(filenames) + ")", "$options": "i"}
 			query["$and"].append({"$or": [
-				{f"{path}.filenameWithoutHash": {"$regex": filename, "$options": "i"}}
-				for filename in filenames for path in media_paths
+				*asset_conditions({"$or": [{"filenameWithoutHash": name_pattern}, {"fileName": name_pattern}]},
+					component_url_pattern=rf"^(?:[^?#]*/)?[^/?#]*{name_pattern['$regex']}[^/?#]*(?:[?#].*)?$"),
+				*component_conditions({"type": {"$in": FILE}, "name": name_pattern}),
 			]})
 
 
-		if len(in_channel_ids) > 0:
-			query["channelId"] = {"$in": in_channel_ids}
-
-		if len(in_category_ids) > 0:
-			query["channelId"] = {"$in": in_category_ids}
+		if filter_channels:
+			query["$and"].append({"channelId": {"$in": in_channel_ids}})
+		if filter_categories:
+			query["$and"].append({"channelId": {"$in": in_category_ids}})
 
 		if is_pinned is not None:
-			query["isPinned"] = is_pinned
+			query["$and"].append(pin_condition(is_pinned, pin_overrides))
 
-		media_conditions = []
-		for kind, enabled in (("audio", attachment_is_audio), ("image", attachment_is_image), ("video", attachment_is_video)):
-			if enabled is not None:
-				operator = "$or" if enabled else "$and"
-				condition = kind if enabled else {"$nin": [kind]}
-				media_conditions.append({operator: [{f"{path}.type": condition} for path in media_paths]})
-		if media_conditions:
-			query["$and"].append({"$or": media_conditions})
+		media_kinds = tuple(kind for kind, enabled in (
+			("audio", attachment_is_audio), ("image", attachment_is_image), ("video", attachment_is_video)
+		) if enabled)
+		if media_kinds:
+			query["$and"].append({"$or": media_kind_conditions(media_kinds)})
 
 		if containing_links:
+			pattern = {"$regex": r"\b(?:https?://|www\.)[^\s<>]+", "$options": "i"}
 			query["$and"].append({"$or": [
-				{path: {"$regex": "^http|^www"}}
-				for path in ("content.content", "forwardedMessage.content")
+				*[{path: pattern} for path in ("content.content", "forwardedMessage.content", "embeds.url", "forwardedMessage.embeds.url")],
+				*component_link_conditions(pattern),
 			]})
 
 		if search["containing_polls"]:
@@ -507,6 +547,7 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		):
 			if enabled:
 				query["$and"].append({"$or": [
+					*(component_file_conditions() if field == "attachments" else []),
 					{f"{field}.0": {"$exists": True}},
 					{f"forwardedMessage.{field}.0": {"$exists": True}}
 				]})
@@ -526,39 +567,17 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 				query["$or"] = [{"isDeleted": False}, {"isDeleted": None}]
 
 
-		if len(message_contains) > 0:
-			and_ = []
-			for message_should_contain in message_contains:
-				and_.append({
-					"$or": [
-						{
-							"content.content": {
-								"$regex": message_should_contain,
-								"$options": "i"
-							}
-						},
-						{
-							"forwardedMessage.content": {
-								"$regex": message_should_contain,
-								"$options": "i"
-							}
-						},
-						{
-							"embeds.title": {
-								"$regex": message_should_contain,
-								"$options": "i"
-							},
-						},
-						{
-							"embeds.description": {
-								"$regex": message_should_contain,
-								"$options": "i"
-							},
-						},
-					]
-				})
-
-			query["$and"].append({"$and": and_})
+		if message_contains:
+			text_fields = (
+				"content.content", "forwardedMessage.content", "embeds.title", "embeds.description",
+				"componentText", "forwardedMessage.componentText",
+				*(prefix + "components." * depth + "content"
+				  for prefix in ("", "forwardedMessage.") for depth in range(1, 4)),
+			)
+			query["$and"].extend(
+				{"$or": [{field: {"$regex": term, "$options": "i"}} for field in text_fields]}
+				for term in message_contains
+			)
 
 		if len(query["$and"]) == 0:
 			query.pop("$and")
@@ -568,6 +587,10 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 
 		if return_count:
 			return collection_messages.count_documents(query)
+		elif relevance:
+			if around_page_cursor is not None:
+				raise ValueError("Relevance sorting does not support an around cursor")
+			return await run_in_threadpool(relevance_page, collection_messages, query, message_contains, prev_page_cursor, next_page_cursor, limit, guild_id)
 		else:
 			return cursor_pagination(collection_messages, query, prev_page_cursor, around_page_cursor, next_page_cursor, limit, guild_id)
 

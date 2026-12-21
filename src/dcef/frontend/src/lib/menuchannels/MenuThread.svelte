@@ -1,23 +1,24 @@
 <script lang="ts">
+    import { conversationMuted, unreadIndicator } from '../../js/stores/mutedConversations.svelte'
+    import { openArchiveDestination } from '../../js/stores/archiveNavigation'
     import { channelMenu } from "./channelMenu"
     import type { Channel } from "../../js/interfaces";
     import { getGuildState } from "../../js/stores/guildState.svelte";
     import { getLayoutState } from "../../js/stores/layoutState.svelte";
 
 
-    export let thread: Channel
-    export let parentChannelId: string
-    export let isLast: boolean
+    let { thread, isLast, afterUnfollow }: {
+        thread: Channel; isLast: boolean; afterUnfollow?: () => void
+    } = $props()
+    const muted = $derived(conversationMuted(thread.guildId, thread._id))
+    const unread = $derived(unreadIndicator(thread.guildId, thread._id))
 
 
-    async function changeThread(guildId: string, channelId: string, threadId: string) {
-        await guildState.changeGuildId(guildId)
-        if (guildState.channelId !== channelId) {
-            await guildState.changeChannelId(channelId, "last")
+    async function changeThread() {
+        if (guildState.threadId !== thread._id) {
+            return openArchiveDestination({guild: thread.guildId, channel: thread._id}, true)
         }
-        if (guildState.threadId !== threadId) {
-            await guildState.changeThreadId(threadId, "last")
-        }
+        guildState.beginNavigation()
         layoutState.hideSidePanel()
         await guildState.pushState()
     }
@@ -26,14 +27,20 @@
     const layoutState = getLayoutState()
 </script>
 
-<div data-context data-keyboard-item role="button" tabindex="0" class="thread" class:selected={thread._id == guildState.threadId} on:click={()=>changeThread(thread.guildId, parentChannelId, thread._id)} on:contextmenu|preventDefault={(e) => channelMenu(e, thread, true)}>
-    <div class="thread-icon">
+<button type="button" data-context data-keyboard-item class="thread" class:unread class:muted
+    data-sidebar-unread={unread ? thread._id : undefined}
+    aria-current={thread._id === guildState.threadId ? 'page' : undefined}
+    aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined}
+    class:selected={thread._id === guildState.threadId}
+    onclick={changeThread}
+    oncontextmenu={e => channelMenu(e, thread, true, {afterUnfollow})}>
+    <span class="thread-icon" aria-hidden="true">
         {#if isLast}
             <svg class="up" width="12" height="11" viewBox="0 0 12 11" fill="none" aria-hidden="true">
                 <path d="M11 9H4C2.89543 9 2 8.10457 2 7V1C2 0.447715 1.55228 0 1 0C0.447715 0 0 0.447715 0 1V7C0 9.20914 1.79086 11 4 11H11C11.5523 11 12 10.5523 12 10C12 9.44771 11.5523 9 11 9Z" fill="currentColor"></path>
             </svg>
         {:else}
-            <div class="border"></div>
+            <span class="border"></span>
             <svg class="up" width="12" height="11" viewBox="0 0 12 11" fill="none" aria-hidden="true">
                 <path d="M11 9H4C2.89543 9 2 8.10457 2 7V1C2 0.447715 1.55228 0 1 0C0.447715 0 0 0.447715 0 1V7C0 9.20914 1.79086 11 4 11H11C11.5523 11 12 10.5523 12 10C12 9.44771 11.5523 9 11 9Z" fill="currentColor"></path>
             </svg>
@@ -41,23 +48,27 @@
                 <path d="M11 9H4C2.89543 9 2 8.10457 2 7V1C2 0.447715 1.55228 0 1 0C0.447715 0 0 0.447715 0 1V7C0 9.20914 1.79086 11 4 11H11C11.5523 11 12 10.5523 12 10C12 9.44771 11.5523 9 11 9Z" fill="currentColor"></path>
             </svg>
         {/if}
-    </div>
-    <div class="thread-name" title="{thread.msg_count} messages">{thread.name}</div>
-</div>
+    </span>
+    <span class="thread-name" title="{thread.msg_count} messages">{thread.name}</span>
+</button>
 
 
 <style>
     .thread {
+        position: relative;
         display: flex;
+        width: calc(100% - 45px);
         height: 34px;
         margin: 0px 15px 0px 30px;
+        padding: 0;
 
         align-items: center;
+        text-align: left;
         text-decoration: none;
         cursor: pointer;
     }
     .thread:hover {
-        color: white;
+        color: var(--text);
     }
 
     .thread-icon {
@@ -94,14 +105,17 @@
         display: -webkit-box;
         -webkit-line-clamp: 1;
         -webkit-box-orient: vertical;
-        color: #949BA4;
+        color: var(--subtle);
         line-height: 20px;
         font-weight: 500;
         font-size: 16px;
         height: 20px;
         overflow: hidden;
     }
+    .thread.muted:not(.selected):not(:hover) .thread-name { opacity: .7; }
+    .thread.unread::before { content: ''; position: absolute; left: -13px; width: 5px; height: 5px; border-radius: 50%; background: var(--text); }
+    .unread .thread-name { color: var(--text); font-weight: 650; }
     .selected .thread-name {
-        color: white;
+        color: var(--text);
     }
 </style>

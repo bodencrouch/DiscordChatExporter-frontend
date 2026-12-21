@@ -1,6 +1,6 @@
 
 import functools
-from pymongo import MongoClient
+from pymongo import ASCENDING, DESCENDING, MongoClient
 from Formatters import Formatters
 
 print = functools.partial(print, flush=True)
@@ -44,7 +44,10 @@ class MongoDatabase():
 	def create_indexes(self, guild_id):
 		# create case insensitive text indexes
 		# self.col["messages"].create_index("content.content", default_language="none")
-		self.get_guild_collections(guild_id)["messages"].create_index("channelId", default_language="none")
+		messages = self.get_guild_collections(guild_id)["messages"]
+		messages.create_index("channelId", default_language="none")
+		messages.create_index([("mentions._id", ASCENDING), ("_id", DESCENDING)],
+			partialFilterExpression={"mentions._id": {"$exists": True}})
 
 
 

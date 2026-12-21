@@ -1,25 +1,59 @@
 <script lang="ts">
+    import { tick } from 'svelte'
     import { checkUrl, copyTextToClipboard, isSpoilerAttachment } from '../../js/helpers';
-    import { hideSpoilers } from '../../js/stores/settingsStore.svelte';
+    import { online, hideSpoilers, reducedMotion } from '../../js/stores/settingsStore.svelte';
+    import { isAnimatedImage } from '../../js/attachment'
+    import { archive } from '../../js/stores/archive.svelte'
+    import { openArchiveDestination } from '../../js/stores/archiveNavigation'
+    import { contextMenu, showMenu } from '../../js/stores/menuStore';
+    import Menu from '../components/menu/Menu.svelte';
     import MediaSpoiler from '../message/MediaSpoiler.svelte';
+    import { concealedSpoilerButton } from '../message/messageRightClick'
+    import { mediaMessageMenuItems } from '../message/messageMenuItems'
+    import { canCopyImage, copyImage, imageMenuItems } from './imageActions';
     import { getImagegalleryState } from './imagegalleryState.svelte';
+    import ArchiveIcon from '../ArchiveIcon.svelte'
 
     const gallery = getImagegalleryState();
-    window.globalShowSingleAsset = gallery.showSingleAsset;
 
-    let dialog: HTMLDialogElement;
-    let closeButton: HTMLButtonElement;
+    let dialog = $state<HTMLDialogElement>();
+    let closeButton = $state<HTMLButtonElement>();
+    let image = $state<HTMLImageElement>();
+    let imageViewport = $state<HTMLDivElement>();
+    let zoomButton = $state<HTMLButtonElement>();
+    let thumbnails = $state<HTMLDivElement>();
+    let loadedUrl = $state('');
+    let previewWidth = $state(0);
+    let previewHeight = $state(0);
+    let viewportWidth = $state(0);
+    let viewportHeight = $state(0);
+    let fullSize = $state(false);
     let asset = $derived(gallery.shownAsset);
+    let source = $derived(gallery.source);
     let filename = $derived(asset?.filenameWithoutHash || 'Archived image');
-    let url = $derived(checkUrl(asset));
+    let url = $derived(checkUrl(asset, $online));
     let canDownload = $derived(!!url && new URL(url, window.location.href).origin === window.location.origin);
     let concealed = $derived($hideSpoilers && isSpoilerAttachment(asset) && !gallery.isRevealed);
     let failedUrl = $state('');
+    let retryingUrl = $state('');
+    let canZoom = $derived(!concealed && !!url && loadedUrl === url && failedUrl !== url &&
+        !!previewWidth && !!previewHeight &&
+        (fullSize || previewWidth > viewportWidth || previewHeight > viewportHeight));
+    let zoomed = $derived(canZoom && fullSize);
     let copyStatus = $state('');
+    let olderRequest: AbortController | undefined;
+    let loadingOlder = $state(false);
+    let olderFailed = $state(false);
+    let olderStatus = $state('');
+    const hasOlder = $derived(gallery.pagination?.hasOlder() ?? false);
     let swipe: { x: number; y: number; pointerId: number } | null = null;
+    let pan: { x: number; y: number; left: number; top: number; pointerId: number } | null = null;
+    let dragging = $state(false);
+    let suppressPreviewClick = false;
     let startedOnBackdrop = false;
 
     $effect(() => {
+        if (!dialog) return;
         if (gallery.isGalleryShown && !dialog.open) {
             dialog.showModal();
             closeButton?.focus();
@@ -28,41 +62,173 @@
         }
     });
 
+    $effect(() => {
+        const index = gallery.shownAssetIndex;
+        if (gallery.isGalleryShown) {
+            thumbnails?.querySelector(`[data-thumbnail-index="${index}"]`)?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+        }
+    });
+
     function onClose() {
+        if ($contextMenu?.trigger?.closest('dialog') === dialog) contextMenu.set(null);
+        olderRequest?.abort();
+        olderRequest = undefined;
+        loadingOlder = false;
+        olderFailed = false;
+        olderStatus = '';
         copyStatus = '';
         failedUrl = '';
+        retryingUrl = '';
+        loadedUrl = '';
+        fullSize = false;
         swipe = null;
+        pan = null;
+        dragging = false;
+        suppressPreviewClick = false;
         startedOnBackdrop = false;
         gallery.closeGallery();
     }
 
-    function navigate(direction: number) {
-        if (document.activeElement?.closest('.imgbox, footer')) closeButton.focus({ preventScroll: true });
+    function select(index: number, focusThumbnail = false) {
+        if (index === gallery.shownAssetIndex) return;
+        if (document.activeElement?.closest('.imgbox, footer')) closeButton?.focus({ preventScroll: true });
         copyStatus = '';
-        gallery.moveAsset(direction);
+        olderStatus = '';
+        retryingUrl = '';
+        fullSize = false;
+        pan = null;
+        dragging = false;
+        gallery.selectAsset(index);
+        if (focusThumbnail) void tick().then(() => {
+            if (gallery.isGalleryShown && gallery.shownAssetIndex === index) {
+                thumbnails?.querySelector<HTMLButtonElement>(`[data-thumbnail-index="${index}"]`)?.focus({preventScroll: true});
+            }
+        });
+    }
+
+    function navigate(direction: number, thumbnail?: HTMLButtonElement) {
+        const count = gallery.assetsCount;
+        const index = thumbnail ? Number(thumbnail.dataset.thumbnailIndex) : gallery.shownAssetIndex;
+        if (direction > 0 && index === count - 1 && (hasOlder || loadingOlder)) {
+            void loadOlder(!!thumbnail);
+            return;
+        }
+        if (count < 2 || (direction < 0 && index === 0 && hasOlder)) return;
+        select((index + direction + count) % count, !!thumbnail);
+    }
+
+    async function loadOlder(focusThumbnail = false) {
+        const pagination = gallery.pagination;
+        if (!pagination || !hasOlder || loadingOlder) return;
+        const request = new AbortController();
+        olderRequest = request;
+        loadingOlder = true;
+        olderFailed = false;
+        olderStatus = '';
+        const index = gallery.shownAssetIndex;
+        const count = gallery.assetsCount;
+        const trigger = document.activeElement;
+        try {
+            const entries = await pagination.loadOlder(request.signal);
+            if (request.signal.aborted || !gallery.isGalleryShown || gallery.pagination !== pagination) return;
+            if (entries.length) {
+                gallery.appendEntries(entries);
+                if (gallery.shownAssetIndex === index) select(count, focusThumbnail && document.activeElement === trigger);
+            } else if (!hasOlder) olderStatus = 'No older images';
+        } catch {
+            if (!request.signal.aborted) olderFailed = true;
+        } finally {
+            if (olderRequest === request) {
+                olderRequest = undefined;
+                loadingOlder = false;
+                await tick();
+                if (trigger instanceof HTMLElement && !trigger.isConnected && document.activeElement === document.body &&
+                    gallery.isGalleryShown && gallery.pagination === pagination) closeButton?.focus({preventScroll: true});
+            }
+        }
     }
 
     function handleKeys(event: KeyboardEvent) {
-        if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+        if ($contextMenu || event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+        const thumbnail = event.target instanceof HTMLButtonElement && thumbnails?.contains(event.target) ? event.target : undefined;
+        if (thumbnail && (event.key === 'Home' || event.key === 'End')) {
+            event.preventDefault();
+            select(event.key === 'Home' ? 0 : gallery.assetsCount - 1, true);
+            return;
+        }
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        if (gallery.assetsCount < 2 && !hasOlder) return;
+        if (zoomed && event.target instanceof Element && event.target.closest('.imgbox')) return;
         event.preventDefault();
         event.stopPropagation();
-        navigate(event.key === 'ArrowRight' ? 1 : -1);
+        navigate(event.key === 'ArrowRight' ? 1 : -1, thumbnail);
     }
 
     function pointerDown(event: PointerEvent) {
         startedOnBackdrop = event.target === dialog;
-        if (event.pointerType !== 'touch' || !(event.target instanceof HTMLImageElement)) return;
+        if (!event.isPrimary) return;
+        suppressPreviewClick = false;
+        const target = event.target;
+        if (zoomed && event.pointerType !== 'touch' && event.button === 0 && image && target === image && imageViewport) {
+            pan = { x: event.clientX, y: event.clientY, left: imageViewport.scrollLeft,
+                top: imageViewport.scrollTop, pointerId: event.pointerId };
+            image.setPointerCapture(event.pointerId);
+            return;
+        }
+        if (zoomed || event.pointerType !== 'touch' || !(target instanceof Element) ||
+            !target.closest('.imgbox') || target.closest('button, a')) return;
         swipe = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
     }
 
+    function pointerMove(event: PointerEvent) {
+        if (!pan || pan.pointerId !== event.pointerId || !imageViewport) return;
+        const dx = event.clientX - pan.x;
+        const dy = event.clientY - pan.y;
+        if (!dragging && Math.hypot(dx, dy) < 5) return;
+        dragging = true;
+        suppressPreviewClick = true;
+        imageViewport.scrollLeft = pan.left - dx;
+        imageViewport.scrollTop = pan.top - dy;
+    }
+
+    function stopPan(event: PointerEvent) {
+        if (pan?.pointerId !== event.pointerId) return;
+        pan = null;
+        dragging = false;
+    }
+
     function pointerUp(event: PointerEvent) {
+        stopPan(event);
         if (!swipe || swipe.pointerId !== event.pointerId) return;
         const { x, y } = swipe;
         swipe = null;
         const dx = event.clientX - x;
         const dy = event.clientY - y;
-        if (Math.abs(dx) >= 55 && Math.abs(dx) > Math.abs(dy) * 1.4) navigate(dx < 0 ? 1 : -1);
+        if (Math.abs(dx) >= 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            suppressPreviewClick = true;
+            navigate(dx < 0 ? 1 : -1);
+        }
+    }
+
+    async function clickPreview(event: MouseEvent) {
+        if (!image || event.target !== image || !imageViewport || !canZoom || suppressPreviewClick) return;
+        if (zoomed) {
+            fullSize = false;
+            await tick();
+            zoomButton?.focus({preventScroll: true});
+            return;
+        }
+        const zoomedImage = image;
+        const fit = image.getBoundingClientRect();
+        const pointX = (event.clientX - fit.left) / fit.width;
+        const pointY = (event.clientY - fit.top) / fit.height;
+        fullSize = true;
+        await tick();
+        if (image !== zoomedImage || !zoomed || !imageViewport) return;
+        const enlarged = image.getBoundingClientRect();
+        imageViewport.scrollBy({ left: enlarged.left + pointX * enlarged.width - event.clientX,
+            top: enlarged.top + pointY * enlarged.height - event.clientY });
+        imageViewport.focus({preventScroll: true});
     }
 
     async function copyLink() {
@@ -70,14 +236,84 @@
         const ok = await copyTextToClipboard(new URL(copying, window.location.href).href);
         if (gallery.isGalleryShown && url === copying) copyStatus = ok ? 'Link copied' : 'Could not copy link';
     }
+
+    async function copyPixels() {
+        if (!image || concealed) return;
+        const copying = image;
+        const ok = await copyImage(copying);
+        if (gallery.isGalleryShown && copying === image) copyStatus = ok ? 'Image copied' : 'Could not copy image';
+    }
+
+    function retryPreview() {
+        retryingUrl = url;
+        loadedUrl = '';
+        failedUrl = '';
+        fullSize = false;
+        closeButton?.focus({preventScroll: true});
+    }
+
+    function previewLoaded(event: Event) {
+        if (!(event.currentTarget instanceof HTMLImageElement)) return;
+        loadedUrl = event.currentTarget.getAttribute('src') ?? '';
+        previewWidth = event.currentTarget.naturalWidth;
+        previewHeight = event.currentTarget.naturalHeight;
+        if (retryingUrl === loadedUrl) retryingUrl = '';
+    }
+
+    function previewFailed(event: Event) {
+        if (!(event.currentTarget instanceof HTMLImageElement)) return;
+        failedUrl = event.currentTarget.getAttribute('src') ?? '';
+        fullSize = false;
+        if (retryingUrl === failedUrl) retryingUrl = '';
+    }
+
+    function showImageActions(event: MouseEvent) {
+        const thumbnail = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[data-thumbnail-index]') : null;
+        if (thumbnail && thumbnails?.contains(thumbnail)) {
+            const index = Number(thumbnail.dataset.thumbnailIndex);
+            const location = gallery.assetSource(index);
+            showMenu(event, [
+                {name: 'Show Image', action: () => select(index, true)},
+                ...(location ? mediaMessageMenuItems(location) : []),
+            ], thumbnail);
+            return;
+        }
+        if (concealed && event.target instanceof Element) {
+            const reveal = event.target.closest<HTMLButtonElement>(concealedSpoilerButton)
+            if (reveal) showMenu(event, [{name: 'Reveal Spoiler', action: () => reveal.click()}], reveal)
+            return
+        }
+        if (!(event.target instanceof HTMLImageElement) || event.target !== image || concealed) return;
+        const target = event.target;
+        const items = imageMenuItems(target, filename, status => {
+            if (gallery.isGalleryShown && target === image) copyStatus = status;
+        })
+        if (source) items.push(...mediaMessageMenuItems(source, jumpToSource))
+        showMenu(event, items, closeButton)
+    }
+
+    function jumpToSource() {
+        if (!source) return
+        const destination = {guild: source.guildId, channel: source.channelId, id: source._id}
+        dialog?.close()
+        if (archive.panel === 'shared' || archive.panel === 'saved') archive.panel = ''
+        void openArchiveDestination(destination)
+    }
+
+    function showSourceActions(event: MouseEvent) {
+        if (source) showMenu(event, mediaMessageMenuItems(source, jumpToSource))
+    }
 </script>
 
-<dialog class="gallery-wrapper" aria-label="Image gallery" bind:this={dialog} onclose={onClose}
-    onkeydown={handleKeys} onpointerdown={pointerDown} onpointerup={pointerUp} onpointercancel={() => swipe = null}
+<dialog class="gallery-wrapper" aria-label="Image gallery" data-context-host bind:this={dialog} onclose={onClose}
+    oncontextmenu={showImageActions} onkeydown={handleKeys}
+    onpointerdown={pointerDown} onpointermove={pointerMove} onpointerup={pointerUp}
+    onpointercancel={event => { stopPan(event); swipe = null; }}
+    onlostpointercapture={stopPan}
     onmousedown={(event) => { startedOnBackdrop = event.target === dialog; }}
-    onclick={(event) => { if (startedOnBackdrop && event.target === dialog) dialog.close(); }}>
+    onclick={(event) => { if (startedOnBackdrop && event.target === dialog) dialog?.close(); else void clickPreview(event); }}>
     {#if gallery.isGalleryShown && asset}
-        <section class="gallery-panel">
+        <section class="gallery-panel" class:has-thumbnails={gallery.assetsCount > 1}>
             <header>
                 <div class="asset-info" aria-live="polite">
                     <strong>{concealed ? 'Spoiler image' : filename}</strong>
@@ -86,44 +322,109 @@
                     {/if}
                 </div>
                 <button type="button" class="navigation closebtn" aria-label="Close image gallery"
-                    bind:this={closeButton} onclick={() => dialog.close()}>×</button>
+                    data-context data-touch-context data-touch-suppress-click
+                    bind:this={closeButton} onclick={() => dialog?.close()}>×</button>
             </header>
 
             <div class="stage">
                 {#if gallery.assetsCount > 1}
-                    <button type="button" class="navigation previous" aria-label="Previous image" onclick={() => navigate(-1)}>‹</button>
+                    <button type="button" class="navigation previous" aria-label="Previous image"
+                        aria-disabled={hasOlder && gallery.shownAssetIndex === 0} onclick={() => navigate(-1)}>‹</button>
                 {/if}
-                <div class="imgbox">
+                <!-- svelte-ignore a11y_no_noninteractive_tabindex (The full-size image needs a keyboard-scrollable region.) -->
+                <div class="imgbox" class:zoomed class:zoomable={canZoom} class:dragging data-context role={zoomed ? 'region' : undefined}
+                    aria-label={zoomed ? 'Full size image' : undefined} tabindex={zoomed ? 0 : undefined}
+                    bind:this={imageViewport} bind:clientWidth={viewportWidth} bind:clientHeight={viewportHeight}>
                     {#key gallery.shownAssetIndex}
                         <MediaSpoiler spoiler={isSpoilerAttachment(asset)} initiallyRevealed={gallery.isRevealed}
                             onReveal={gallery.revealAsset} label="Reveal spoiler image"
                             aspectRatio={asset.width && asset.height ? asset.width / asset.height : 1}>
                             {#if url && failedUrl !== url}
                                 <img src={url} alt={filename} width={asset.width || undefined} height={asset.height || undefined}
-                                    draggable="false" onerror={event => failedUrl = event.currentTarget.getAttribute('src') ?? ''}>
+                                    style:width={zoomed ? `${previewWidth}px` : undefined}
+                                    style:height={zoomed ? `${previewHeight}px` : undefined}
+                                    bind:this={image} draggable="false"
+                                    onload={previewLoaded} onerror={previewFailed}>
                             {:else}
-                                <p class="missing">Image unavailable in this archive</p>
+                                <div class="missing">
+                                    <p role="status">Image preview unavailable.</p>
+                                    {#if url}
+                                        <button type="button" onclick={retryPreview}>Retry preview</button>
+                                    {/if}
+                                </div>
                             {/if}
                         </MediaSpoiler>
                     {/key}
                 </div>
-                {#if gallery.assetsCount > 1}
-                    <button type="button" class="navigation next" aria-label="Next image" onclick={() => navigate(1)}>›</button>
+                {#if gallery.assetsCount > 1 || hasOlder || loadingOlder}
+                    <button type="button" class="navigation next" aria-label="Next image"
+                        aria-disabled={loadingOlder && gallery.shownAssetIndex === gallery.assetsCount - 1}
+                        onclick={() => navigate(1)}>›</button>
                 {/if}
             </div>
 
+            {#if gallery.assetsCount > 1}
+                <div class="thumbnails" role="group" aria-label="Image thumbnails" bind:this={thumbnails}>
+                    {#each gallery.assets as item, index}
+                        {@const hidden = $hideSpoilers && isSpoilerAttachment(item) && !gallery.isAssetRevealed(index)}
+                        {@const preview = hidden || ($reducedMotion && isAnimatedImage(item)) ? '' : checkUrl(item)}
+                        {@const label = hidden ? 'Spoiler image' : item.filenameWithoutHash || 'Archived image'}
+                        {@const selected = index === gallery.shownAssetIndex}
+                        <button type="button" class="thumbnail" data-context data-thumbnail-index={index}
+                            aria-label={`Image ${index + 1}: ${label}`} aria-current={selected ? 'true' : undefined}
+                            tabindex={selected ? 0 : -1} onclick={() => select(index)}>
+                            {#if hidden}<span aria-hidden="true">Spoiler</span>
+                            {:else}<ArchiveIcon name="media" size={18} />{/if}
+                            {#if preview}
+                                {#key preview}
+                                    <img src={preview} alt="" loading="lazy" decoding="async" draggable="false"
+                                        onerror={event => event.currentTarget.setAttribute('hidden', '')} />
+                                {/key}
+                            {/if}
+                        </button>
+                    {/each}
+                </div>
+            {/if}
+
             <footer>
-                {#if !concealed && url && failedUrl !== url}
-                    <a href={url} target="_blank" rel="noopener noreferrer">Open original</a>
-                    {#if canDownload}
-                        <a href={url} download={filename}>Download</a>
+                {#if !concealed && url}
+                    {#if canZoom}
+                        <button type="button" bind:this={zoomButton} data-context data-touch-context data-touch-suppress-click
+                            onclick={() => fullSize = !fullSize}>{zoomed ? 'Fit to window' : 'View full size'}</button>
+                    {/if}
+                    {#if failedUrl !== url}
+                        <a href={url} target="_blank" rel="noopener noreferrer">Open original</a>
+                        {#if canDownload}
+                            <a href={url} download={filename}>Download</a>
+                        {/if}
                     {/if}
                     <button type="button" onclick={copyLink}>Copy image link</button>
+                    {#if failedUrl !== url && loadedUrl === url && canCopyImage(image)}
+                        <button type="button" onclick={copyPixels}>Copy image</button>
+                    {/if}
                 {/if}
+                {#if source}
+                    <button type="button" onclick={jumpToSource}>Jump to message</button>
+                    <button type="button" data-context aria-haspopup="menu" onclick={showSourceActions} oncontextmenu={showSourceActions}>Message links</button>
+                {/if}
+                {#if hasOlder || loadingOlder || olderFailed}
+                    <button type="button" aria-disabled={loadingOlder} onclick={() => loadOlder()}>
+                        {olderFailed ? 'Retry loading older images' : 'Load older images'}
+                    </button>
+                {/if}
+                <span class="status" role="status">{loadingOlder ? 'Loading older images…' : olderFailed ? 'Could not load older images' : olderStatus}</span>
                 <span class="status" role="status">{copyStatus}</span>
+                {#if !concealed && url && retryingUrl === url}
+                    <span class="status" role="status">Retrying image preview…</span>
+                {/if}
             </footer>
         </section>
     {/if}
+    {#key $contextMenu}
+        {#if $contextMenu && dialog && $contextMenu.trigger?.closest('dialog') === dialog}
+            <Menu menu={$contextMenu} />
+        {/if}
+    {/key}
 </dialog>
 
 <style>
@@ -139,7 +440,7 @@
         border: 0;
         padding: clamp(8px, 3vw, 24px);
         background: transparent;
-        color: #eeeef0;
+        color: var(--text);
         overflow: auto;
     }
 
@@ -156,12 +457,13 @@
         width: min(100%, 1100px);
         height: min(100%, 860px);
         min-height: 0;
-        border: 1px solid #393944;
+        border: 1px solid var(--edge-strong);
         border-radius: 14px;
-        background: #20212b;
+        background: var(--surface-raised);
         box-shadow: 0 18px 64px #0007;
         overflow: hidden;
     }
+    .gallery-panel.has-thumbnails { grid-template-rows: auto minmax(0, 1fr) auto auto; }
 
     header, footer {
         min-width: 0;
@@ -171,11 +473,11 @@
         padding: 8px 12px;
     }
 
-    header { justify-content: space-between; border-bottom: 1px solid #393944; }
-    footer { flex-wrap: wrap; border-top: 1px solid #393944; min-height: 43px; }
+    header { justify-content: space-between; border-bottom: 1px solid var(--edge-strong); }
+    footer { flex-wrap: wrap; border-top: 1px solid var(--edge-strong); min-height: 43px; }
     .asset-info { min-width: 0; display: grid; gap: 2px; }
     .asset-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .asset-info span, .status { color: #bfc1cc; font-size: 0.8rem; }
+    .asset-info span, .status { color: var(--text-normal); font-size: 0.8rem; }
 
     .stage { display: grid; min-height: 0; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
     .previous { grid-column: 1; grid-row: 1; }
@@ -204,7 +506,7 @@
         min-height: 0;
     }
 
-    img {
+    .imgbox img {
         display: block;
         width: auto;
         height: auto;
@@ -213,8 +515,53 @@
         object-fit: contain;
     }
 
-    .missing { margin: 12px; color: #bfc1cc; }
-    .navigation, footer a, footer button {
+    .imgbox.zoomed {
+        grid-template: minmax(100%, max-content) / minmax(100%, max-content);
+        overscroll-behavior: contain;
+        overflow: auto;
+        touch-action: pan-x pan-y pinch-zoom;
+    }
+
+    .imgbox.zoomed:focus-visible { outline-offset: -3px; }
+
+    .imgbox.zoomed :global(.spoiler) { width: auto; height: auto; max-width: none; }
+
+    .zoomed img { max-width: none; max-height: none; }
+    .zoomable:not(.zoomed) img { cursor: zoom-in; }
+    .zoomed img { cursor: grab; user-select: none; }
+    .dragging img { cursor: grabbing; }
+
+    .thumbnails {
+        display: flex;
+        gap: 6px;
+        min-width: 0;
+        overflow-x: auto;
+        overscroll-behavior-inline: contain;
+        padding: 6px 12px;
+        scroll-padding-inline: 12px;
+        scrollbar-width: thin;
+    }
+    .thumbnail {
+        position: relative;
+        display: grid;
+        place-items: center;
+        flex: 0 0 54px;
+        height: 46px;
+        overflow: hidden;
+        border: 2px solid transparent;
+        border-radius: 7px;
+        color: var(--text-normal);
+        background: var(--surface-overlay);
+        font-size: 11px;
+        cursor: pointer;
+    }
+    .thumbnail:hover { background: var(--surface-selected); }
+    .thumbnail[aria-current="true"] { border-color: var(--link); }
+    .thumbnail:focus-visible { outline-offset: -3px; }
+    .thumbnail img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+    .missing { margin: 12px; color: var(--text-normal); text-align: center; }
+    .navigation, .missing button, footer a, footer button {
         display: inline-grid;
         place-items: center;
         min-height: 44px;
@@ -228,7 +575,9 @@
     }
 
     .navigation { min-width: 44px; font-size: 28px; line-height: 1; }
-    .navigation:hover, footer a:hover, footer button:hover { background: #ffffff14; }
+    .missing button { background: var(--hover); }
+    .navigation:hover, .missing button:hover, footer a:hover, footer button:hover { background: var(--surface-selected); }
+    button[aria-disabled="true"] { opacity: .5; cursor: default; }
     .status { margin-inline-start: auto; }
     .status:empty { display: none; }
 

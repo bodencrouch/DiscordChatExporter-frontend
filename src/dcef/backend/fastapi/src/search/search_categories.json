@@ -1,5 +1,14 @@
 [
 	{
+		"key": "command",
+		"description": "command name",
+		"description2": "exact name, optionally quoted",
+		"type": "string",
+		"multiple": true,
+		"mapTo": "command_names",
+		"autocompleteApi": "commands"
+	},
+	{
 		"key": "from",
 		"description": "user",
 		"description2": "exact string match",

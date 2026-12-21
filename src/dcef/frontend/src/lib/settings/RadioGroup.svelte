@@ -7,13 +7,13 @@
 {#if description}
     <p class="description">{description}</p>
 {/if}
-<div class="radios">
+<div class="radios" role="group" aria-label={title}>
     <slot />
 </div>
 
 <style>
     .title {
-        color:#a9bac1;
+        color:var(--muted);
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: .02em;
@@ -21,7 +21,7 @@
         line-height: 16px;
     }
     .description {
-        color: #b5bac1;
+        color: var(--muted);
         font-size: 14px;
         line-height: 20px;
         font-weight: 400;

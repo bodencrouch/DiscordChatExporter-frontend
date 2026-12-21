@@ -1,5 +1,6 @@
 <script lang="ts">
     import { onDestroy, tick } from 'svelte';
+    import { archive } from '../../js/stores/archive.svelte';
     import { checkUrl } from '../../js/helpers';
     import { currentUserId, setCurrentUser } from '../../js/stores/settingsStore.svelte';
 	import AutocompleteUser from './AutocompleteUser.svelte';
@@ -31,7 +32,12 @@
 
     function close() {
         showModal = false;
-        trigger?.focus({preventScroll: true});
+        if (archive.reopenInbox) {
+            archive.reopenInbox = false;
+            archive.panel = 'inbox';
+        } else {
+            trigger?.focus({preventScroll: true});
+        }
     }
 
     async function updateUsers(open: boolean, search: string, server: string | null, userId: string) {
@@ -59,7 +65,7 @@
             users = [...options, ...json.map((user: {key: string, description: string, icon: unknown, id: string}) => ({
                 name1: user.key,
                 name2: user.description,
-                photo: checkUrl(user.icon),
+                photo: checkUrl(user.icon, true),
                 id: user.id
             }))];
             status = users.length ? '' : 'No matching archived authors';
@@ -140,7 +146,7 @@
         height: 400px;
         max-height: 95svh;
 
-        color: #f2f3f5;
+        color: var(--text);
 
         position: relative;
         display: flex;
@@ -148,7 +154,7 @@
     }
 
     #userselect-inner {
-        background-color: #2b2d31;
+        background-color: var(--surface-raised);
         width: 100%;
         height: calc(100% - 20px);
         overflow-y: auto;
@@ -159,13 +165,13 @@
     }
 
     #userselect-inner::-webkit-scrollbar-track {
-        background-color: #2b2d31;
+        background-color: var(--surface-raised);
     }
     #userselect-inner::-webkit-scrollbar-corner {
-        background-color: #646464;
+        background-color: var(--scroll-thumb);
     }
     #userselect-inner::-webkit-resizer {
-        background-color: #666;
+        background-color: var(--scroll-thumb);
     }
     #userselect-inner::-webkit-scrollbar {
         width: 0px;
@@ -176,7 +182,7 @@
     }
     #userselect-inner::-webkit-scrollbar-thumb {
         height: 50px;
-        background-color: #1a1b1e;
+        background-color: var(--surface-overlay);
         border-radius: 3px;
 
         width: 5px;
@@ -190,7 +196,7 @@
     #input-wrapper {
         position: sticky;
         top: 0;
-        background-color: #2b2d31;
+        background-color: var(--surface-raised);
         padding: 12px 0;
     }
 
@@ -207,6 +213,6 @@
 
 	}
 	input::placeholder {
-		color: #909297;
+		color: var(--subtle);
 	}
 </style>

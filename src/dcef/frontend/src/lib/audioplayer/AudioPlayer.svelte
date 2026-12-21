@@ -1,406 +1,289 @@
 <script lang="ts">
-    import { fade } from 'svelte/transition';
-    import { getAudioplayerState } from './audioplayerState.svelte';
-    import Icon from '../icons/Icon.svelte';
+    import { getContext, tick } from 'svelte'
+    import type { VoicePlayback } from '../../js/attachment'
+    import Icon from '../icons/Icon.svelte'
+    import ArchiveIcon from '../ArchiveIcon.svelte'
+    import { getAudioplayerState } from './audioplayerState.svelte'
+    import { contextMenu, copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
+    import { imageMessageContext } from '../imagegallery/imagegalleryState.svelte'
+    import { linkMenuItems } from '../linkActions'
+    import { mediaMessageMenuItems, type MediaMessageSource } from '../message/messageMenuItems'
+    import { jumpToMessage } from '../message/messageRightClick'
+    import { playbackRateItems, playbackRates } from '../playbackRates'
+    import { mediaKey, seekMediaBy } from '../mediaKeyboard'
+    import { attachAudioPlaybackMenu } from './audioActions'
 
-	interface MyProps {
+    let { src, voice, source, onJump }: {
         src: string;
-    }
-    let { src }: MyProps = $props();
-
-    const audioplayerState = getAudioplayerState();
-
-    let audio: HTMLAudioElement;
-    let paused: boolean = $state(true);
-    let duration: number = $state(0);
-    let muted: boolean = $state(false);
-
-    let currentTime: number = $state(0);
-    let bufferedTime: number = $state(0);
-    let tooltip: HTMLDivElement;
-    let tooltipX: number = $state(0);
-    let seekText: string = $state("");
-    let seekingMedia: boolean = $state(false);
-    let seekingVolume: boolean = $state(false);
-    let mediaProgress: HTMLDivElement;
-    let volumeBar: HTMLDivElement;
-    let ended: boolean = $derived(currentTime >= duration);
-
-    let mouseOverMediaBar: boolean = $state(false);
-    let showTooltip: boolean = $derived(mouseOverMediaBar || seekingMedia);
-    let showMediaHandle: boolean = $derived(mouseOverMediaBar || seekingMedia);
-
-    let mouseOverVolumeIcon: boolean = $state(false);
-    let mouseOverVolumeBar: boolean = $state(false);
-    let showVolume: boolean = $derived(mouseOverVolumeIcon || mouseOverVolumeBar || seekingVolume);
-
-
-    function calculateSeekX(event: MouseEvent, bounds: DOMRect): number {
-        let x = event.pageX - bounds.left;
-        return Math.min(Math.max(x / bounds.width, 0), 1);
-    }
-    function calculateSeekY(event: MouseEvent, bounds: DOMRect): number {
-        let y = bounds.height - (event.pageY - bounds.top);
-        return Math.min(Math.max(y / bounds.height, 0), 1);
-    }
-
-    function seekMedia(event: MouseEvent) {
-        audio.currentTime = calculateSeekX(event, mediaProgress.getBoundingClientRect()) * duration;
-    }
-
-    function seekVolume(event: MouseEvent) {
-        if (!volumeBar) return;
-        audioplayerState.setVolume(calculateSeekY(event, volumeBar.getBoundingClientRect()));
-        muted = false;
-    }
+        voice?: VoicePlayback;
+        source?: MediaMessageSource;
+        onJump?: () => void;
+    } = $props()
+    const contextSource = getContext<(() => MediaMessageSource) | undefined>(imageMessageContext)
+    const location = $derived(source ?? contextSource?.())
+    const settings = getAudioplayerState()
+    let audio = $state<HTMLAudioElement>()
+    let playButton = $state<HTMLButtonElement>()
+    let retryButton = $state<HTMLButtonElement>()
+    let options = $state<HTMLButtonElement>()
+    let currentTime = $state(0)
+    let duration = $state(0)
+    let paused = $state(true)
+    let muted = $state(false)
+    let ended = $state(false)
+    let failed = $state(false)
+    let playRejected = $state(false)
+    let speed = $state(1)
+    let volume = $derived(muted ? 0 : settings.volume)
+    let canSeek = $derived(Number.isFinite(duration) && duration > 0)
+    let atEnd = $derived(atAudioEnd(currentTime, duration, ended))
+    let displayDuration = $derived(canSeek ? duration : voice?.duration)
+    let playLabel = $derived((atEnd ? 'Replay ' : paused ? 'Play ' : 'Pause ') + (voice ? 'voice message' : 'audio'))
+    const progress = $derived(canSeek ? currentTime / duration : 0)
 
     function formatTime(seconds: number) {
-        if (!seconds && seconds !== 0) {
-            return "--:--";
+        if (!Number.isFinite(seconds)) return '–:––'
+        const minutes = Math.floor(seconds / 60)
+        const rest = String(Math.floor(seconds % 60)).padStart(2, '0')
+        if (minutes < 60) return `${minutes}:${rest}`
+        return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${rest}`
+    }
+
+    function atAudioEnd(time: number, length: number, didEnd: boolean) {
+        // A paused seek can land just before the declared duration because of encoder padding.
+        return didEnd || (Number.isFinite(length) && time > 0 && length - time <= 0.01)
+    }
+
+    async function togglePlayback() {
+        const player = audio
+        if (!player) return
+        if (!player.paused) {
+            player.pause()
+            return
         }
-
-        const display_seconds = Math.floor(seconds % 60);
-        const display_minutes = Math.floor(seconds / 60 % 60);
-        const display_hours = Math.floor(seconds / 3600);
-
-        if (display_hours > 0) {
-            return `${display_hours}:${display_minutes.toString().padStart(2, "0")}:${display_seconds.toString().padStart(2, "0")}`;
-        } else {
-            return `${display_minutes}:${display_seconds.toString().padStart(2, "0")}`;
+        playRejected = false
+        if (atAudioEnd(player.currentTime, player.duration, player.ended)) player.currentTime = 0
+        try {
+            await player.play()
+        } catch (error) {
+            if (audio === player && !(error instanceof DOMException && error.name === 'AbortError')) {
+                playRejected = true
+            }
         }
     }
 
-    function seekTooltip(event: MouseEvent) {
-        let mediaProgressBounds = mediaProgress.getBoundingClientRect();
-        let tooltipBounds = tooltip.getBoundingClientRect();
-        let tooltipWidth = tooltipBounds.width;
-        tooltipX = event.pageX - mediaProgressBounds.x - tooltipWidth / 2;
-        tooltipX = Math.min(Math.max(tooltipX, -tooltipWidth / 2), mediaProgressBounds.width - tooltipWidth / 2);
-        let seekValue = (event.pageX - mediaProgressBounds.left) * duration / mediaProgressBounds.width;
-        seekValue = Math.min(Math.max(seekValue, 0), duration);
-        seekText = formatTime(seekValue);
+    async function retryAudio() {
+        currentTime = 0
+        duration = 0
+        paused = true
+        ended = false
+        playRejected = false
+        failed = false
+        await tick()
+        playButton?.focus({preventScroll: true})
     }
 
-    function trackMouse(event: MouseEvent) {
-        if (seekingMedia) {
-            seekMedia(event)
-        }
-        if (showTooltip) {
-            seekTooltip(event)
-        }
-        if (seekingVolume) {
-            seekVolume(event);
-        }
+    async function audioFailed() {
+        const restoreFocus = playButton?.parentElement?.contains(document.activeElement)
+        failed = true
+        await tick()
+        if (restoreFocus && document.activeElement === document.body) retryButton?.focus({preventScroll: true})
     }
 
-    function handlePlayPause() {
-        if (audio.paused) {
-            audio.play();
-            muted = false;
-        } else {
-            audio.pause();
+    function setVolume(value: number) {
+        settings.setVolume(value)
+        muted = false
+    }
+
+    function toggleMute() {
+        if (settings.volume === 0) setVolume(1)
+        else muted = !muted
+    }
+
+    function audioKeyboard(event: KeyboardEvent) {
+        if (!audio || $contextMenu) return
+        const key = mediaKey(event)
+        if (key === 'j' || key === 'l') {
+            if (seekMediaBy(audio, key === 'j' ? -5 : 5)) event.preventDefault()
+            return
         }
+        if (key !== 'k' && key !== 'm') return
+        event.preventDefault()
+        if (event.repeat) return
+        if (key === 'k') void togglePlayback()
+        else toggleMute()
     }
 
-    function handleMouseUp() {
-        seekingMedia = false
-        seekingVolume = false;
+    function cycleSpeed() {
+        speed = playbackRates[(playbackRates.indexOf(speed) + 1) % playbackRates.length]
     }
 
-
-    function handlePlay() {
-        paused = false;
-    }
-    function handlePause() {
-        paused = true;
+    function speedMenu(event: MouseEvent) {
+        showMenu(event, playbackRateItems(speed, rate => { speed = rate }))
     }
 
-    function updateBuffered() {
-        if (audio.readyState > 0) {
-            bufferedTime =  audio.buffered.end(audio.buffered.length - 1)
+    function playbackItems(): MenuItem[] {
+        if (!audio || failed) return []
+        const replay = atAudioEnd(audio.currentTime, audio.duration, audio.ended)
+        return [
+            {name: replay ? 'Replay Audio' : audio.paused ? 'Play Audio' : 'Pause Audio', action: togglePlayback},
+            {name: volume ? 'Mute Audio' : 'Unmute Audio', action: toggleMute},
+            {name: 'Playback Speed', children: playbackRateItems(speed, rate => { speed = rate })}
+        ]
+    }
+
+    function showOptions(event: MouseEvent) {
+        const control = event.currentTarget
+        if (!(control instanceof HTMLButtonElement)) return
+        const items = playbackItems()
+        const card = control.closest('[data-archive-file-card]')
+        const file = card?.querySelector<HTMLAnchorElement>('a[download][data-archive-file]')
+            ?? card?.querySelector<HTMLAnchorElement>('a[data-archive-file]')
+        if (file) items.push(...linkMenuItems(file))
+        else if (src) items.push(copyItem('Copy File Link', new URL(src, window.location.href).href))
+        const target = location
+        if (target) {
+            items.push(...mediaMessageMenuItems(target, () => onJump ? onJump() : jumpToMessage(target)))
         }
-        else {
-            bufferedTime = 0;
-        }
+        showMenu(event, items, control)
     }
 </script>
 
-<svelte:window
-    onmouseup={handleMouseUp}
-    onmousemove={trackMouse}
-/>
+{#snippet optionsButton()}
+    {#if src || location}
+        <button type="button" class="audio-options" data-context data-touch-context bind:this={options}
+            aria-label="Audio options" aria-haspopup="menu" aria-expanded={!!options && $contextMenu?.trigger === options}
+            title="Audio options" onclick={showOptions} oncontextmenu={showOptions}>
+            <ArchiveIcon name="more" size={18} />
+        </button>
+    {/if}
+{/snippet}
 
-<div class="audioplayer" style="--buffered-width: {bufferedTime / duration * 100}%; --playing-width: {currentTime / duration * 100}%;--volume-height: {muted ? 0 : audioplayerState.volume * 100}%;--volumehandle-height: {muted ? 0 : audioplayerState.volume * 90}%;">
-    <button
-        class="icon handlePlayPause-btn"
-        onclick={handlePlayPause}>
-        {#if ended}
-            <Icon name="player/restart" width={24} />
-        {:else if paused}
-            <Icon name="player/play" width={24} />
-        {:else}
-            <Icon name="player/pause" width={24} />
+{#if !src || failed}
+    <div class="status" class:voice>
+        <span role="status">
+            {voice ? 'Voice message unavailable' : 'Audio unavailable'}
+            {#if voice?.duration}<span class="time"> · {formatTime(voice.duration)}</span>{/if}
+        </span>
+        {#if src}
+            <button type="button" class="retry" bind:this={retryButton} onclick={retryAudio}>{voice ? 'Retry voice message' : 'Retry audio'}</button>
         {/if}
-    </button>
-    <div class="time">
-        <div class="current-time">{formatTime(currentTime)}</div>
-        <div>/</div>
-        <div class="duration">{formatTime(duration)}</div>
+        {@render optionsButton()}
     </div>
-    <div class="tooltip-wrapper">
-        <div
-            transition:fade={{duration: 100}}
-            bind:this={tooltip}
-            class="tooltip" class:hide={!showTooltip}
-            style="left: {tooltipX}px;">
-            {#if showTooltip}
-                {seekText}
-            {:else}
-                {#if duration > 3600}
-                    --:--:--
-                {:else}
-                    --:--
+{:else}
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Only the focused controls in this player receive the shortcuts.) -->
+    <div class="audioplayer" class:voice role="group" data-archive-audio data-context
+        use:attachAudioPlaybackMenu={playbackItems} aria-label={voice ? 'Voice message' : 'Audio player'} onkeydown={audioKeyboard}>
+        <button type="button" class="play" bind:this={playButton} aria-keyshortcuts="J K L M"
+            aria-label={playLabel} title={playLabel} onclick={togglePlayback}>
+            <Icon name={atEnd ? 'player/restart' : paused ? 'player/play' : 'player/pause'} width={22} />
+        </button>
+        <div class="position">
+            <div class="seek" class:with-waveform={!!voice?.samples.length}>
+                {#if voice?.samples.length}
+                    <span class="waveform" aria-hidden="true">
+                        {#each voice.samples as amplitude, index}
+                            <span class="bar" class:played={(index + 0.5) / voice.samples.length <= progress}
+                                style:height={`${3 + amplitude * 21}px`}></span>
+                        {/each}
+                    </span>
                 {/if}
+                <input type="range" data-range-context min="0" max={canSeek ? duration : 1} step="0.1" value={canSeek ? currentTime : 0}
+                    aria-label={voice ? 'Seek voice message' : 'Seek audio'} aria-valuetext={formatTime(currentTime)}
+                    disabled={!canSeek} oninput={event => { currentTime = event.currentTarget.valueAsNumber }} />
+            </div>
+            {#if voice}
+                <span class="time">{displayDuration === undefined ? '–:––' : formatTime(Math.max(0, displayDuration - currentTime))}</span>
+            {:else}
+                <span class="time">{formatTime(currentTime)} / {canSeek ? formatTime(duration) : '–:––'}</span>
             {/if}
         </div>
-    </div>
-    <div
-        class="mediaprogress-wrapper"
-        bind:this={mediaProgress}
-        value={currentTime ? currentTime : 0}
-        max={duration}
-        style=""
-        onmousedown={() => seekingMedia = true}
-        onmouseenter={() => mouseOverMediaBar = true}
-        onmouseleave={() => mouseOverMediaBar = false}
-        onclick={seekMedia}
-    >
-        <div class="inner">
-            <div class="buffer"></div>
-            <div class="progress"></div>
-            <div class="handle" class:hidden={!showMediaHandle}></div>
+        <button type="button" class="speed" data-context title="Change playback speed. Right-click to choose a speed."
+            aria-label={`Playback speed ${speed}×`}
+            onclick={cycleSpeed} oncontextmenu={speedMenu}>
+            {speed}×
+        </button>
+        <div class="volume-controls">
+            <button type="button" aria-label={volume ? 'Mute audio' : 'Unmute audio'}
+                title={volume ? 'Mute audio' : 'Unmute audio'} onclick={toggleMute}>
+                <Icon name={volume === 0 ? 'player/volumeMuted' : volume < .5 ? 'player/volumeLow' : 'player/volumeHigh'} width={20} />
+            </button>
+            {#if !voice}
+            <input class="volume" type="range" data-range-context min="0" max="1" step="0.05" value={volume}
+                aria-label="Audio volume" aria-valuetext={`${Math.round(volume * 100)}%`}
+                oninput={(event) => setVolume(event.currentTarget.valueAsNumber)} />
+            {/if}
+            {@render optionsButton()}
         </div>
     </div>
-    <button
-        class="icon"
-        onclick={() => muted = !muted}
-        onmouseenter={() => mouseOverVolumeIcon = true}
-        onmouseleave={() => mouseOverVolumeIcon = false}
-    >
-        {#if muted || audioplayerState.volume < .01}
-            <Icon name="player/volumeMuted" width={24} />
-        {:else if audioplayerState.volume < .5}
-            <Icon name="player/volumeLow" width={24} />
-        {:else}
-            <Icon name="player/volumeHigh" width={24} />
-        {/if}
-    </button>
-    <div
-        bind:this={volumeBar}
-        class="volumeprogress-wrapper"
-        class:hide={!showVolume}
-        onmousedown={() => seekingVolume = true}
-        onclick={seekVolume}
-        onmouseenter={() => mouseOverVolumeBar = true}
-        onmouseleave={() => mouseOverVolumeBar = false}
-    >
-        <div class="inner">
-            <div class="progress"></div>
-            <div class="handle"></div>
-        </div>
-    </div>
-</div>
-
-<audio
-	bind:this={audio}
-	bind:duration
-    bind:currentTime
-    muted={muted || seekingMedia}
-    bind:volume={audioplayerState.volume}
-	onplay={handlePlay}
-    onpause={handlePause}
-    ontimeupdate={updateBuffered}
-    onloadedmetadata={updateBuffered}
-	{src}
-	preload="metadata"
-></audio>
-
-
+    {#if playRejected}<div class="status" role="status">{voice ? 'Voice message could not play. Try again.' : 'Audio could not play. Try again.'}</div>{/if}
+    <audio bind:this={audio} bind:currentTime bind:duration bind:paused bind:ended bind:muted
+        bind:volume={() => settings.volume, () => {}} bind:playbackRate={() => speed, () => {}}
+        {src} preload="metadata" onerror={audioFailed}></audio>
+{/if}
 
 <style>
     .audioplayer {
-        /* colors */
-        --background-color: #0C0D0E;
-        --icon-color: #A0A0A1;
-        --icon-color-hover:white;
-        --text-color: white;
-        --seek-full-color: #5865F2;
-        --seek-buffered-color: #7F8082;
-        --seek-unbuffered-color: #47494C;
-        --seek-handle-color: #4752C4;
-
-        --volume-full-color: #5865F2;
-        --volume-empty-color: #45474A;
-        --volume-handle-color: #4752C4;
-        /* - */
-
-        border-radius: 3px;
-
         display: flex;
-        flex-direction: row;
         align-items: center;
-        background-color: var(--background-color);
-        padding: 0 5px;
-        user-select: none;
-        position: relative;
+        gap: 6px;
+        border-radius: 8px;
+        background: var(--sidebar, #232428);
+        padding: 5px 7px;
+        color: var(--text-normal, #dbdee1);
     }
 
-    .tooltip-wrapper {
-        position: relative;
-        font-size: 12px;
-        font-weight: 600;
-
-        .tooltip {
-            bottom: 15px;
-            position: absolute;
-            background-color: var(--background-color);
-            padding: 1px 7px;
-            border-radius: 5px;
-            color: var(--text-color);
-            pointer-events: none;
-            text-align: center;
-        }
-
-        .tooltip.hide {
-            display: none;
-        }
-    }
-
-    .icon {
-        color: var(--icon-color);
+    button {
+        display: grid;
+        flex: none;
+        place-items: center;
+        min-width: 30px;
+        height: 34px;
+        margin: 0;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: inherit;
         cursor: pointer;
+    }
+
+    button:hover { background: var(--hover, #383a40); }
+    button.audio-options[aria-expanded="true"] { background: var(--hover, #383a40); }
+    button.play { width: 34px; background: var(--hover, #383a40); }
+    .speed { min-width: 39px; padding: 0 3px; font-size: 12px; font-weight: 600; }
+
+    .position {
         display: grid;
-        place-items: center;
-        height: 32px;
-
-        &.handlePlayPause-btn {
-            margin-right: 15px;
-        }
-    }
-    .icon:hover {
-        color: var(--icon-color-hover);
+        flex: 1;
+        min-width: 0;
     }
 
-    .time {
-        display: flex;
-        gap: 3px;
-        margin-right: 5px;
-        font-size: 12px;
-        font-family: 'gg mono', monospace;
-        font-weight: 500;
-        color: var(--text-color);
-    }
-
-
-    .mediaprogress-wrapper {
+    input {
         width: 100%;
-        height: 32px;
-        display: flex;
-        align-items: center;
-        margin-right: 8px;
-        margin-left: 5px;
-
-        & > .inner {
-            position: relative;
-            width: 100%;
-            height: 6px;
-            background-color: var(--seek-unbuffered-color);
-            border-radius: 3px;
-
-            & > .buffer,
-            & > .progress {
-                position: absolute;
-                top: 0;
-                left: 0;
-                height: 100%;
-                border-radius: 3px;
-            }
-
-            & > .buffer {
-                width: var(--buffered-width);
-                background-color: var(--seek-buffered-color);
-            }
-
-            & > .progress {
-                width: var(--playing-width);
-                background-color: var(--seek-full-color);
-            }
-
-            & > .handle {
-                position: absolute;
-                top: -2px;
-                left: calc(var(--playing-width) - 5px);
-                width: 10px;
-                height: 10px;
-                background-color: var(--seek-handle-color);
-                border-radius: 50%;
-
-                &.hidden {
-                    display: none;
-                }
-            }
-        }
+        min-width: 0;
+        height: 20px;
+        margin: 0;
+        accent-color: #9aa6ff;
     }
 
-    .volumeprogress-wrapper {
-        position: absolute;
-        width:50px;
-        height: 100px;
-        bottom: 32px;
-        right: -8px;
-
-        display: grid;
-        place-items: center;
-
-        &.hide {
-            display: none;
-        }
-
-        & > .inner {
-            position: relative;
-            width: 6px;
-            height: 100%;
-            background-color: var(--volume-empty-color);
-            border-radius: 12px;
-
-            border: 5px solid #000000;
-            box-sizing: content-box;
-
-            & > .progress {
-                position: absolute;
-                bottom: 0;
-                left: 0;
-                width: 100%;
-                height: var(--volume-height);
-                background-color: var(--volume-full-color);
-                border-radius: 3px;
-                /* transition: height 0.1s; */
-            }
-
-            & > .handle {
-                position: absolute;
-                bottom: calc(var(--volumehandle-height));
-                left: -2px;
-                width: 10px;
-                height: 10px;
-                background-color: var(--volume-handle-color);
-                border-radius: 50%;
-                display: none;
-                /* transition: bottom 0.1s; */
-            }
-        }
-    }
-    .volumeprogress-wrapper:hover > .inner > .handle {
-        display: block;
-    }
+    .audioplayer { flex-wrap: wrap; }
+    .audioplayer:not(.voice) .position { min-width: min(85px, 40%); }
+    .volume-controls { display: flex; align-items: center; gap: 6px; flex: none; }
+    .voice.audioplayer { gap: 4px; }
+    .voice .position { min-width: min(60px, 45%); }
+    .voice button.play { border-radius: 50%; color: var(--text); }
+    .voice.status { padding: 7px 9px; }
+    .seek { display: grid; min-width: 0; align-items: center; }
+    .with-waveform { position: relative; min-height: 28px; }
+    .with-waveform input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
+    .with-waveform:focus-within { outline: 2px solid var(--focus-ring); border-radius: 3px; }
+    .waveform { display: flex; align-items: center; gap: 1px; min-width: 0; height: 26px; overflow: hidden; }
+    .bar { flex: 1; min-width: 0; border-radius: 2px; background: var(--muted); opacity: .7; }
+    .bar.played { background: var(--link); opacity: 1; }
+    .volume { width: 56px; }
+    .time, .status { font-size: 12px; }
+    .time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .status { padding: 4px 0; }
+    .retry { height: auto; min-height: 32px; margin-top: 3px; padding: 2px 8px; background: var(--hover); }
+    button:focus-visible, input:focus-visible { outline: 2px solid #9aa6ff; outline-offset: 1px; }
 </style>

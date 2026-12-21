@@ -1,63 +1,117 @@
 <script lang="ts">
-    import { archiveMessageLink, checkUrl } from "../../js/helpers";
+    import { archiveMessageLink, checkUrl, originalDiscordMessageLink, referencedArchiveMessage, referencedMessageLocation } from "../../js/helpers";
+    import { componentAssets, componentText, remainingAttachments } from '../../js/messageComponents'
+    import { attachmentKind, voicePlayback } from '../../js/attachment'
     import type { Message } from "../../js/interfaces";
-    import { getViewUserState } from "../viewuser/viewUserState.svelte";
+    import UnavailableMessageActions from './UnavailableMessageActions.svelte'
     import MessageAuthorName from "./MessageAuthorName.svelte";
     import MessageMarkdown from "./MessageMarkdown.svelte";
-    import { jumpToMessage } from "./messageRightClick";
+    import { messageKind } from "./messageEnums"
+    import { buildPoll } from './messagePollData'
+    import { loadReplyPreview } from './replyPreviews'
     import Icon from "../icons/Icon.svelte";
 
     let { message }: { message: Message } = $props();
-    const viewUserState = getViewUserState();
-    let original = $derived(message.reference?.message ?? message.referencedMessage);
-    let preview = $derived(original?.content[0]?.content ?? "");
+    const excerptId = $props.id();
+    const quoted = $derived(referencedArchiveMessage(message));
+    const referenceLocation = $derived(quoted == null ? referencedMessageLocation(message) : null);
+    const unquotedLocation = $derived(quoted === undefined ? referenceLocation : null);
+    const source = $derived(quoted?._id && quoted.channelId ? quoted : unquotedLocation);
+    let loaded = $state.raw<{ location: NonNullable<typeof unquotedLocation>; message?: Message }>();
+    const original = $derived(quoted ?? (loaded && loaded.location === unquotedLocation ? loaded.message : undefined));
 
-    async function followReply(event: MouseEvent, destination: Message) {
-        // Leave opening another tab or window to the anchor's native behavior.
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        await jumpToMessage(message);
-        await jumpToMessage(destination);
+    $effect(() => {
+        const location = unquotedLocation;
+        if (!location) return;
+        let current = true;
+        void loadReplyPreview(location).then(message => {
+            if (current) loaded = { location, message };
+        });
+        return () => { current = false; };
+    });
+    let preview = $derived(original?.content?.[0]?.content?.trim() || componentText(original?.components).trim());
+    let poll = $derived(!preview && original ? buildPoll(original) : null);
+    let media = $derived(!preview && !poll && original ? mediaLabel(original) : '');
+    let embed = $derived(original?.embeds?.find(item => item.title?.trim() || item.description?.trim()));
+    let location = $derived(original?.channelName && original.channelId !== message.channelId
+        ? (original.guildId && !/^0+$/.test(original.guildId) ? '#' : '') + original.channelName : '');
+
+    function mediaLabel(source: Message) {
+        const attachments = source.attachments ?? [];
+        const assets = [
+            ...remainingAttachments(source.components, attachments),
+            ...Array.from(componentAssets(source.components, attachments), entry => entry.asset)
+        ];
+        if (!assets.length) return '';
+        if (assets.some(asset => voicePlayback(asset, source.flags))) return 'Voice message';
+        const kinds = new Set(assets.map(attachmentKind));
+        if (kinds.size === 1) {
+            if (kinds.has('image')) return assets.length === 1 ? 'Image' : 'Images';
+            if (kinds.has('video')) return assets.length === 1 ? 'Video' : 'Videos';
+            if (kinds.has('audio')) return 'Audio attachment';
+        }
+        return assets.length === 1 ? 'Attachment' : 'Attachments';
     }
 </script>
 
-{#if original?._id && original.channelId}
-    {@const destination = original}
+{#if source}
     <div class="referenced">
         <div class="referenced-arrow" aria-hidden="true"></div>
-        {#if original.author}
+        {#if original?.author}
             {@const author = original.author}
             {@const avatar = checkUrl(author.avatar)}
-            {#if avatar}<img class="referenced-avatar" src={avatar} alt="" />{/if}
-            <MessageAuthorName {author} on:click={() => viewUserState.setUser(author)} />
+            <span class="referenced-user">
+                <MessageAuthorName {author} avatar={avatar.startsWith('/input/') || avatar.startsWith(window.location.origin + '/') ? avatar : undefined} />
+            </span>
         {/if}
-        <div class="referenced-content">
-            <div class="referenced-excerpt" inert>
-                {#if preview}
+        <a class="referenced-content jump-to-original" href={archiveMessageLink(source)} data-message-source
+            data-original-discord-link={originalDiscordMessageLink(source) ?? undefined}
+            aria-describedby={excerptId}
+            aria-label={original ? `Jump to original message${original.author ? ' from ' + (original.author.nickname || original.author.name) : ''}${location ? ' in ' + location : ''}` : undefined}>
+            {#if location}<span class="referenced-location">{location}</span>{/if}
+            <span id={excerptId} class="referenced-excerpt">
+                {#if !original}
+                    Jump to referenced message
+                {:else if preview}
                     <MessageMarkdown content={preview} emotes={original.emotes ?? []} mentions={original.mentions ?? []}
-                        roles={original.roles ?? []} channels={original.channels ?? []} />
-                {:else if original.attachments?.length}
-                    <span class="attachment-preview"><Icon name="reply/attachment" width={15} /> Attachment</span>
+                        roles={original.roles ?? []} channels={original.channels ?? []} plainPreview />
+                {:else if poll}
+                    Poll · {poll.question}
+                {:else if media}
+                    <span class="attachment-preview"><Icon name="reply/attachment" width={15} /> {media}</span>
                 {:else if original.stickers?.length}
-                    <span>Sticker</span>
+                    Sticker
                 {:else if original.forwardedMessage}
-                    <span>Forwarded message</span>
-                {:else if original.embeds?.some(embed => embed.title)}
-                    <span>{original.embeds.find(embed => embed.title)?.title}</span>
+                    Forwarded message
+                {:else if embed}
+                    {#if embed.title?.trim()}
+                        {embed.title}
+                    {:else}
+                        <MessageMarkdown content={embed.description} emotes={embed.emotes ?? []}
+                            channels={original.channels ?? []} plainPreview />
+                    {/if}
+                {:else if original.embeds?.length}
+                    Embed
                 {:else}
-                    <span>Original message</span>
+                    Original message
                 {/if}
-            </div>
-            <a class="jump-to-original" href={archiveMessageLink(destination)}
-                aria-label={original.author ? `Jump to original message from ${original.author.nickname || original.author.name}` : "Jump to original message"}
-                onclick={(event) => followReply(event, destination)}></a>
-        </div>
+            </span>
+        </a>
     </div>
-{:else if message.reference?.messageId || message.type === "Reply"}
+{:else if message.reference?.messageId || ["Reply", "ThreadStarterMessage"].includes(messageKind(message.type))}
     <div class="referenced">
         <div class="referenced-arrow" aria-hidden="true"></div>
-        <span class="referenced-avatar unavailable" aria-hidden="true"><Icon name="reply/deleted" width={12} /></span>
-        <span class="referenced-content">Original message unavailable in this export</span>
+        {#snippet unavailableLabel()}
+            <span class="referenced-avatar unavailable" aria-hidden="true"><Icon name="reply/deleted" width={12} /></span>
+            <span class="referenced-content">Original message unavailable in this export</span>
+        {/snippet}
+        {#if referenceLocation}
+            <UnavailableMessageActions guildId={referenceLocation.guildId} channelId={referenceLocation.channelId} messageId={referenceLocation._id}>
+                {@render unavailableLabel()}
+            </UnavailableMessageActions>
+        {:else}
+            {@render unavailableLabel()}
+        {/if}
     </div>
 {/if}
 
@@ -73,8 +127,8 @@
     .referenced-arrow {
         height: 14px;
         margin: 14px 0 4px 16px;
-        border-left: 2px solid #4e5058;
-        border-top: 2px solid #4e5058;
+        border-left: 2px solid var(--edge-strong);
+        border-top: 2px solid var(--edge-strong);
         border-radius: 8px 0 0 0;
         width: 35px;
         flex-shrink: 0;
@@ -88,35 +142,44 @@
     }
 
     .referenced-avatar.unavailable {
-        background-color: #1e1f22;
-        color: #909399;
+        background-color: var(--surface-overlay);
+        color: var(--subtle);
         display: grid;
         place-items: center;
     }
 
-    .referenced-content {
-        position: relative;
+    .referenced-user {
+        display: flex;
+        align-items: center;
+        max-width: 33%;
         min-width: 0;
-        color: #b5b6b8;
+    }
+
+    .referenced-user :global(.username) {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .referenced-content, .referenced-location, .referenced-excerpt {
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
     }
 
-    .referenced-excerpt {
-        max-height: 1.4em;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
+    .referenced-content { color: var(--muted); }
+    .referenced-location { max-width: 40%; color: var(--link); }
 
     .jump-to-original {
-        position: absolute;
-        inset: 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
         border-radius: 3px;
+        text-decoration: none;
     }
 
     .jump-to-original:hover {
-        background: #ffffff10;
+        background: var(--hover);
     }
 
     .jump-to-original:focus-visible {
@@ -129,9 +192,7 @@
         align-items: center;
     }
 
-    .referenced-excerpt :global(.message-emoji),
-    .referenced-excerpt :global(.twemoji) {
-        width: 13px;
-        height: 13px;
+    @media (max-width: 500px) {
+        .referenced-arrow { width: 19px; margin-left: 8px; }
     }
 </style>

@@ -1,31 +1,42 @@
 <script lang="ts">
+    import ForumPostTags from './ForumPostTags.svelte'
+    import ArchiveIcon from './ArchiveIcon.svelte'
+    import ChannelListToggle from './ChannelListToggle.svelte'
     import { channelMenu } from "./menuchannels/channelMenu"
+    import UnreadBar from './UnreadBar.svelte'
+    import UnreadDivider from './UnreadDivider.svelte'
     import HistoryBar from './HistoryBar.svelte'
+    import { archive, openChannelDetails, toggleFollowedThread } from '../js/stores/archive.svelte'
+    import { closeArchiveThread } from '../js/stores/archiveNavigation'
     import { isDateDifferent } from "../js/helpers";
     import { fetchMessages } from "../js/stores/api";
     import { getGuildState } from "../js/stores/guildState.svelte";
     import { getLayoutState } from "../js/stores/layoutState.svelte";
     import DateSeparator from "./DateSeparator.svelte";
     import InfiniteScroll3 from "./InfiniteScroll3.svelte";
+    import InboxButton from './InboxButton.svelte'
     import Pinned from "./Pinned.svelte";
     import Icon from "./icons/Icon.svelte";
     import ChannelIcon from "./menuchannels/ChannelIcon.svelte";
     import ChannelStart from "./message/ChannelStart.svelte";
     import Message from "./message/Message.svelte";
-
-    function destroyThreadView() {
-        guildState.changeThreadId(null, null)
-        guildState.pushState()
-    }
+    import { focusConversationSearch } from './search/focusConversationSearch'
+    import UnavailableMessageActions from './message/UnavailableMessageActions.svelte'
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
+    let pinButton = $state<HTMLButtonElement>()
+    function closePins() {
+        layoutState.hideThreadPinned()
+        pinButton?.focus({preventScroll: true})
+    }
 
     let apiGuildId = $derived(guildState.guildId ? guildState.guildId : "000000000000000000000000")
     let apiThreadId = $derived(guildState.threadId)
+    const following = $derived(!!apiThreadId && archive.followedThreads.includes(apiThreadId))
 
-    export async function fetchMessagesWrapper(direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit: number) {
-        return fetchMessages(apiGuildId, apiThreadId, direction, messageId, limit)
+    export async function fetchMessagesWrapper(direction: "before" | "after" | "around" | "first" | "last", messageId: string | null, limit: number, signal: AbortSignal) {
+        return fetchMessages(apiGuildId, apiThreadId, direction, messageId, limit, { signal })
     }
 </script>
 
@@ -34,57 +45,94 @@
 {/snippet}
 
 {#snippet renderMessageSnippet2(message, previousMessage)}
-    <div data-messageid={message._id}>
+    <div>
         {#if message._id === "first"}
             <div>thread start</div>
         {:else if message._id === "last"}
             <div>thread end</div>
         {:else}
+            {@const unread = archive.unread[message.channelId]?.message === message._id}
             {#if isDateDifferent(previousMessage, message)}
                 <DateSeparator messageId={message._id} />
             {/if}
-            <Message message={message} previousMessage={previousMessage} />
+            {#if unread}<UnreadDivider />{/if}
+            <Message message={message} previousMessage={previousMessage} mergeMessages={!unread} />
         {/if}
     </div>
 {/snippet}
 
 
+{#snippet emptyThread()}
+    <div class="empty">No messages available in this export.</div>
+{/snippet}
+
 <div class="thread-wrapper">
-    <div class="header-main">
+    <div class="header-main" data-keyboard-section={layoutState.mobile ? '' : undefined}>
         <div class="thread-name">
-            {#if layoutState.mobile}
-                <button aria-label="Toggle channel list" class="hamburger-icon" onclick={layoutState.toggleSidePanel}>
-                    <Icon name="other/hamburger" width={20} />
-                </button>
+            {#if layoutState.mobile && layoutState.threadshown && !layoutState.mobileSearchOpen}
+                <ChannelListToggle />
             {/if}
             {#if guildState.thread?.name}
-                <ChannelIcon channel={guildState.thread} width={20} /><button data-context oncontextmenu={e => guildState.thread && channelMenu(e, guildState.thread, true)} onclick={e => guildState.thread && channelMenu(e, guildState.thread, true)}>{guildState.thread.name}</button>
+                <ChannelIcon channel={guildState.thread} width={20} />
+                <button data-context aria-haspopup="dialog" oncontextmenu={e => guildState.thread && channelMenu(e, guildState.thread, true)}
+                    onclick={e => guildState.thread && openChannelDetails(guildState.thread, e.currentTarget)}>{guildState.thread.name}</button>
             {:else}
                 <span>Select a thread</span>
             {/if}
         </div>
+        {#if apiThreadId && guildState.thread}
+            {@const id = apiThreadId}
+            <button type="button" class="follow" aria-label="Follow Thread" aria-pressed={following}
+                title={following ? 'Unfollow Thread' : 'Follow Thread'}
+                onclick={() => toggleFollowedThread(id)}>
+                <ArchiveIcon name="bell" size={20} filled={following} />
+            </button>
+        {/if}
         <div class="pin-wrapper thread-pins">
-            <button aria-label="Pinned thread messages" class="pin-btn" class:active={layoutState.threadpinnedshown} onclick={layoutState.toggleThreadPinned}>
+            <button bind:this={pinButton} aria-expanded={layoutState.threadpinnedshown} aria-controls="thread-pinned-messages" aria-label="Pinned thread messages" class="pin-btn" class:active={layoutState.threadpinnedshown} onclick={layoutState.toggleThreadPinned}>
                 <Icon name="systemmessage/pinned" width={24} />
             </button>
             {#if layoutState.threadpinnedshown && guildState.threadId}
                 <div class="pin-messages">
-                    {#key guildState.threadMessageId}
-                        <Pinned channelId={guildState.threadId} />
+                    {#key guildState.threadId}
+                        <Pinned channelId={guildState.threadId} id="thread-pinned-messages" onClose={closePins} />
                     {/key}
                 </div>
             {/if}
         </div>
-        <button aria-label="Close thread" onclick={destroyThreadView} style="cursor:pointer; display: grid; place-items: center;">
+        <InboxButton />
+        {#if guildState.thread}
+            <button type="button" class="thread-search" aria-label="Search thread" title="Search thread"
+                onclick={() => focusConversationSearch(apiThreadId)}>
+                <Icon name="other/magnifying-glass" width={20} />
+            </button>
+        {/if}
+        <button aria-label="Close thread" onclick={() => closeArchiveThread(true)} style="cursor:pointer; display: grid; place-items: center;">
             <Icon name="modal/x" width={24} />
         </button>
     </div>
+    {#if guildState.channel?.forumTags?.length && guildState.thread?.appliedForumTagIds?.length}
+        <div class="thread-tags">
+            <ForumPostTags tags={guildState.channel.forumTags} applied={guildState.thread.appliedForumTagIds} />
+        </div>
+    {/if}
+    {#if apiThreadId && guildState.thread}<UnreadBar channelId={apiThreadId} />{/if}
     <div class="thread">
-        <!-- TODO: support change of threadMessageId without rerender -->
-        {#if apiThreadId}
+
+        {#if apiThreadId && !guildState.thread}
+            <div class="empty">
+                <p>This thread is unavailable in this archive.</p>
+                <UnavailableMessageActions guildId={guildState.guildId} channelId={apiThreadId}
+                    messageId={guildState.threadMessageId} showLabel />
+            </div>
+        {:else if apiThreadId}
             {#key apiThreadId}
-                {#key guildState.threadMessageId}
+                {#key guildState.threadMessageRevision}
                     <InfiniteScroll3
+                        guildId={guildState.guildId}
+                        conversationId={apiThreadId}
+                        emptySnippet={emptyThread}
+                        defaultTarget={guildState.channel?.type === 'GuildForum' ? 'first' : 'last'}
                         fetchMessages={fetchMessagesWrapper}
                         scrollToMessageId={guildState.threadMessageId}
                         snippetMessage={renderMessageSnippet2}
@@ -94,31 +142,27 @@
             {/key}
         {/if}
     </div>
-    {#if apiThreadId}
-        {#key apiThreadId}<HistoryBar channelId={apiThreadId} />{/key}
+    {#if apiThreadId && guildState.thread}
+        {#key apiThreadId}<HistoryBar channelId={apiThreadId} cursor={guildState.threadMessageId} />{/key}
     {/if}
 </div>
 
 <style>
-    .hamburger-icon {
-        cursor: pointer;
-        color: #b5bac1;
-        margin-right: 10px;
-        &:hover {
-            color: #dbdee1;
-        }
-    }
-
+    .follow { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 5px; color: var(--muted); cursor: pointer; }
+    .follow:hover, .follow[aria-pressed="true"] { color: var(--text); background: var(--hover); }
+    .thread-tags { flex: none; padding: 6px 14px; border-bottom: 1px solid var(--edge); }
+    .thread-search { color: var(--muted); padding: 4px; border-radius: 5px; display: grid; place-items: center; cursor: pointer; }
+    .thread-search:hover { background: var(--hover); color: var(--text); }
     .pin-wrapper {
         position: relative;
         .pin-btn {
             cursor: pointer;
-            color: #b5bac1;
+            color: var(--muted);
             &:hover {
-                color: #dbdee1;
+                color: var(--text-normal);
             }
             &.active {
-                color: white;
+                color: var(--text);
             }
         }
         .pin-messages {
@@ -126,8 +170,10 @@
             top: 30px;
             right: 0px;
 
-            width: min(400px, 85vw);
+            width: min(400px, 94vw);
             z-index: 500;
+
+            @media (max-width: 799px) { position: fixed; top: 46px; right: 3vw; }
         }
     }
 
@@ -160,12 +206,24 @@
         gap: 8px;
         font-size: 16px;
         font-weight: 600;
-        color: #F2F3F5;
+        color: var(--text);
         flex: 1; min-width: 0;
         button { cursor: pointer; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
     }
 
+    .empty {
+        display: grid;
+        place-content: center;
+        flex: 1;
+        padding: 12px;
+        color: var(--text-normal);
+        text-align: center;
+    }
+
     .thread {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
         overflow-y: auto;
         height: 100%;
     }
@@ -174,11 +232,11 @@
         background-color: var(--sidebar);
     }
     .thread::-webkit-scrollbar-corner {
-        background-color: #646464;
+        background-color: var(--scroll-thumb);
     }
 
     .thread::-webkit-resizer {
-        background-color: #666;
+        background-color: var(--scroll-thumb);
     }
     .thread::-webkit-scrollbar-track-piece {
         background-color:var(--chat);
@@ -189,7 +247,7 @@
     }
     .thread::-webkit-scrollbar-thumb {
         height: 50px;
-        background-color: #1a1b1e;
+        background-color: var(--surface-overlay);
 
         width: 5px;
         border-radius: 10px;

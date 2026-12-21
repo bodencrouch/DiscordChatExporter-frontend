@@ -1,5 +1,8 @@
 <script lang="ts">
+    import { online } from "../../js/stores/settingsStore.svelte"
     import { checkUrl, humanFileSize, isSpoilerAttachment } from "../../js/helpers";
+    import { attachmentExtension, attachmentKind, isTextAttachment, voicePlayback } from "../../js/attachment";
+    import AttachmentDownload from "./AttachmentDownload.svelte";
     import type { Asset } from "../../js/interfaces";
     import MessageAttachmentTxt from "./MessageAttachmentTxt.svelte";
     import AudioPlayer from "../audioplayer/AudioPlayer.svelte";
@@ -10,14 +13,16 @@
 
 	interface MyProps {
         attachments: Asset[];
+        flags?: number | string;
     }
-    let { attachments}: MyProps = $props();
+    let { attachments, flags }: MyProps = $props();
 
-	let imageAttachments = $derived(attachments.filter(a => a.type === 'image' || (a.type === 'unknown' && !a.filenameWithoutHash.includes('.'))));
-	let otherAttachments = $derived(attachments.filter(a => a.type !== 'image' && (a.type !== 'unknown' || a.filenameWithoutHash.includes('.'))));
+    function canPreviewImage(attachment: Asset, allowRemote: boolean) {
+        return attachmentKind(attachment) === 'image' && Boolean(checkUrl(attachment, allowRemote))
+    }
 
-	const audioExtensions = ['mp3', 'ogg', 'wav', 'm4a', 'flac'];
-
+    const imageAttachments = $derived(attachments.filter(attachment => canPreviewImage(attachment, $online)))
+    const otherAttachments = $derived(attachments.filter(attachment => !canPreviewImage(attachment, $online)))
 </script>
 
 {#if imageAttachments.length > 0}
@@ -26,49 +31,61 @@
 	</div>
 {/if}
 
-<!-- unknown because attachment name can be extensionless -->
 <div class="attachment-container">
 	{#each otherAttachments as attachment, index (`${attachment._id}:${index}`)}
-		{@const attachmentExtension: string = attachment?.filenameWithoutHash.toLowerCase().split('.').pop() ?? 'invalid-fileextension'}
+		{@const extension = attachmentExtension(attachment)}
+		{@const kind = attachmentKind(attachment)}
+		{@const voice = voicePlayback(attachment, flags)}
+		{@const isAudio = kind === 'audio'}
+		{@const url = checkUrl(attachment, $online)}
         <MediaSpoiler spoiler={isSpoilerAttachment(attachment)} label="Reveal spoiler attachment"
-            aspectRatio={attachment.type === 'video' && attachment.width && attachment.height ? attachment.width / attachment.height : undefined}>
-			{#if attachment.type == 'video'}
+            aspectRatio={kind === 'video' && attachment.width && attachment.height ? attachment.width / attachment.height : undefined}>
+			{#if voice}
+                <div class="voice-attachment" data-archive-file-card>
+                    {#key url}<AudioPlayer src={url} {voice} />{/key}
+                    <AttachmentDownload {attachment} />
+                </div>
+			{:else if kind === 'video' && url}
 				<MessageVideo attachment={attachment} />
-			{:else if ['txt'].includes(attachmentExtension)}
+			{:else if isTextAttachment(attachment) && url}
 				<MessageAttachmentTxt attachment={attachment} />
 			{:else}
-				<div class="attachment-wrapper">
-					<div class="attachment" style="width: 100%;">
-						{#if ['pdf'].includes(attachmentExtension)}
+				<div class="attachment-wrapper" data-archive-file-card>
+					<div class="attachment">
+						{#if ['pdf'].includes(extension)}
 							<Icon name="filetype/pdf" width={24} height={32} />
-						{:else if ['zip', 'rar', '7z'].includes(attachmentExtension)}
+						{:else if ['zip', 'rar', '7z'].includes(extension)}
 							<Icon name="filetype/archive" width={24} height={32} />
-						{:else if ['xls', 'xlsx', 'ods'].includes(attachmentExtension)}
+						{:else if ['xls', 'xlsx', 'ods'].includes(extension)}
 							<Icon name="filetype/spreadsheet" width={24} height={32} />
-						{:else if ['ppt', 'pptx', 'doc', 'docx'].includes(attachmentExtension)}
+						{:else if ['ppt', 'pptx', 'doc', 'docx'].includes(extension)}
 							<Icon name="filetype/document" width={24} height={32} />
-						{:else if audioExtensions.includes(attachmentExtension)}
+						{:else if isAudio}
 							<Icon name="filetype/audio" width={24} height={32} />
 						{:else}
 							<Icon name="filetype/unknown" width={24} height={32} />
 						{/if}
 
-						<div>
-							<a class="attachment-filename" href={checkUrl(attachment)} target="_blank" rel="noreferrer">{attachment.filenameWithoutHash}</a>
-							<div class="attachment-filesize">{humanFileSize(attachment.sizeBytes, 2)}</div>
+						<div class="file-details">
+							{#if url}
+								<a href={url} data-archive-file={attachment.filenameWithoutHash} target="_blank" rel="noopener noreferrer">{attachment.filenameWithoutHash}</a>
+							{:else}
+								<span>{attachment.filenameWithoutHash}</span>
+							{/if}
+							{#if !url}
+								<small>{checkUrl(attachment, true) ? 'Online mode is off' : 'File unavailable in this archive'}</small>
+							{:else if Number.isFinite(attachment.sizeBytes)}
+								<small>{humanFileSize(attachment.sizeBytes, 2)}</small>
+							{/if}
 						</div>
+						<AttachmentDownload {attachment} />
 					</div>
-					{#if audioExtensions.includes(attachmentExtension)}
-						<div style="width: 100%;padding: 0 15px 15px 15px; margin-top: -5px;">
-							<AudioPlayer
-								src="{checkUrl(attachment)}"
-							></AudioPlayer>
+					{#if isAudio && url}
+						<div class="audio-attachment">
+							{#key url}<AudioPlayer src={url} />{/key}
 						</div>
 					{/if}
 
-					<a class="download-attachment" href={checkUrl(attachment)} target="_blank" rel="noreferrer">
-						<Icon name="other/download" width={20}/>
-					</a>
 				</div>
 			{/if}
         </MediaSpoiler>
@@ -80,71 +97,49 @@
 		max-width: 550px;
 		width: 100%;
 	}
+    .voice-attachment {
+        display: flex;
+        align-items: center;
+        width: min(100%, 360px);
+        border-radius: 10px;
+        border: 1px solid var(--edge);
+        background: var(--sidebar);
+        padding-inline-end: 3px;
+    }
+    .voice-attachment :global(.audioplayer), .voice-attachment :global(.status) { flex: 1; min-width: 0; }
+
 	.attachment-container {
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
 	}
 
-	.attachment-wrapper {
-		display: block;
-		background-color: #2b2d31;
-		max-width: 400px;
-		border-radius: 10px;
-		border: 1px solid #232428;
-
-		position: relative;
-
-		.download-attachment {
-			position: absolute;
-			top: -10px;
-			right: -10px;
-			cursor: pointer;
-			background-color: #313338;
-			width: 32px;
-			height: 32px;
-			border-radius: 5px;
-			border: 1px solid #2b2d31;
-
-			color: #B5BAC1;
-
-			place-items: center;
-
-			display: none;
-		}
-
-		.download-attachment:hover {
-			background-color: #383b3f;
-			color: #dadde0;
-		}
+	.audio-attachment {
+		padding: 0 8px 8px;
 	}
-	.attachment-wrapper:hover .download-attachment {
-		display: grid;
+
+	.attachment-wrapper {
+		max-width: 400px;
+		border-radius: 8px;
+		background: var(--sidebar);
+		border: 1px solid var(--edge);
 	}
 
 	.attachment {
-		padding: 16px;
+		box-sizing: border-box;
 		display: flex;
+		align-items: center;
 		gap: 8px;
-	}
-	:global(.attachment svg) {
-		width: 24px;
-		height: 40px;
+		padding: 8px 10px;
 	}
 
-	.attachment-filename {
-		color: #00a8fc;
-		font-size: 16px;
-		font-weight: 400;
-		text-decoration: none;
+	.file-details {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
-	.attachment-filename:hover {
-		text-decoration: underline;
-	}
-
-	.attachment-filesize {
-		color: #80848e;
-		font-size: 12px;
-		font-weight: 400px;
-	}
+	.file-details span, .file-details small { display: block; }
+	.file-details a { color: var(--link); text-decoration: none; }
+	.file-details a:hover { text-decoration: underline; }
+	.file-details small { color: var(--muted); font-size: 12px; }
 </style>

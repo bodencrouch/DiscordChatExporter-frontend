@@ -1,33 +1,48 @@
 <script lang="ts">
     import { tick } from "svelte"
+    import { channelKind } from "../js/channelGroups"
     import { channelMenu } from "./menuchannels/channelMenu"
-    import { archive } from '../js/stores/archive.svelte'
+    import { archive, openChannelDetails, openSavedMessages, openThreads } from '../js/stores/archive.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
+    import { archiveHistory } from '../js/stores/archiveHistory.svelte'
+    import ChannelListToggle from './ChannelListToggle.svelte'
     import { getGuildState } from "../js/stores/guildState.svelte";
     import { getLayoutState } from "../js/stores/layoutState.svelte";
+    import InboxButton from './InboxButton.svelte'
     import Pinned from "./Pinned.svelte";
     import Icon from "./icons/Icon.svelte";
     import ChannelIcon from "./menuchannels/ChannelIcon.svelte";
     import SearchInput from "./search/SearchInput.svelte";
     import { getSearchState } from "./search/searchState.svelte";
+    import { focusConversationSearch } from './search/focusConversationSearch'
+    import MessageMarkdown from "./message/MessageMarkdown.svelte";
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
+    let pinButton = $state<HTMLButtonElement>()
+    function closePins() {
+        layoutState.hideChannelPinned()
+        pinButton?.focus({preventScroll: true})
+    }
     const searchState = getSearchState();
 
 
 
-    let showSearchBar = $derived(!searchState.searchManuallyHidden && layoutState.mobile)
+    let showSearchBar = $derived(layoutState.mobileSearchOpen)
+    const topicChannels = $derived(guildState.categories.flatMap(category => category.channels.flatMap(channel => [channel, ...channel.threads])))
 
 
-    async function showSearch() {
-        searchState.showSearch()
-        await tick()
-        document.querySelector<HTMLInputElement>('.searchinput-wrapper input')?.focus()
+    async function showSearch(event: MouseEvent) {
+        event.stopPropagation()
+        await focusConversationSearch(guildState.channelId)
     }
 
-    function hideSearch() {
-        searchState.hideSearch()
+    async function hideSearch() {
+        searchState.hideSearch(true)
+        if (layoutState.threadshown) {
+            await tick()
+            document.querySelector<HTMLButtonElement>('.thread-search')?.focus({ preventScroll: true })
+        }
     }
 </script>
 
@@ -36,38 +51,52 @@
 <div class="header-main" class:threadshown={layoutState.threadshown}>
     {#if !(layoutState.searchshown && layoutState.mobile)}
         <div class="channel-name">
-            {#if layoutState.mobile}
-                <button aria-label="Toggle channel list" class="hamburger-icon" onclick={layoutState.toggleSidePanel}>
-                    <Icon name="other/hamburger" width={20} />
-                </button>
+            {#if layoutState.mobile && !layoutState.threadshown}
+                <ChannelListToggle />
+            {/if}
+            {#if !layoutState.mobile}
+                <div class="history-controls" role="group" aria-label="Archive navigation">
+                    <button type="button" title="Go Back" aria-disabled={!archiveHistory.canGoBack}
+                        tabindex={archiveHistory.canGoBack ? 0 : -1} onclick={() => archiveHistory.go(-1)}><ArchiveIcon name="back" size={18} /></button>
+                    <button type="button" title="Go Forward" aria-disabled={!archiveHistory.canGoForward}
+                        tabindex={archiveHistory.canGoForward ? 0 : -1} onclick={() => archiveHistory.go(1)}><ArchiveIcon name="forward" size={18} /></button>
+                </div>
             {/if}
             {#if guildState.channel?.name}
                 <ChannelIcon channel={guildState.channel} width={20} />
-                <button data-context oncontextmenu={e => guildState.channel && channelMenu(e, guildState.channel)} class="name" title="Channel details and threads" onclick={() => archive.panel = 'details'}>{guildState.channel.name}</button>
+                <button data-context data-channel-heading oncontextmenu={e => guildState.channel && channelMenu(e, guildState.channel)}
+                    class="name" title="Channel details and threads" aria-haspopup="dialog"
+                    onclick={e => guildState.channel && openChannelDetails(guildState.channel, e.currentTarget)}>{guildState.channel.name}</button>
                 {#if guildState.channel.topic && !layoutState.mobile}
-                    <button class="topic" onclick={() => archive.panel = 'details'}>{guildState.channel.topic}</button>
+                    <button class="topic" aria-haspopup="dialog" onclick={e => guildState.channel && openChannelDetails(guildState.channel, e.currentTarget)}>
+                        <MessageMarkdown content={guildState.channel.topic} channels={topicChannels} plainPreview />
+                    </button>
                 {/if}
             {:else}
                 <span>Select a channel</span>
             {/if}
         </div>
         <div class="other-wrapper">
-            {#if guildState.channelId}
-                <button title="Channel details and threads" class="icon" onclick={() => archive.panel = 'details'}><ArchiveIcon name="info" /></button>
-            {/if}
             {#if !layoutState.searchshown && !layoutState.threadshown}
-                <button class="icon" title="Archived authors" aria-pressed={archive.members} onclick={() => archive.members = !archive.members}><ArchiveIcon name="members" /></button>
+                <button id="archived-authors-toggle" class="icon" title={guildState.guildId === null && guildState.channel ? 'Conversation authors' : 'Archived authors'} aria-controls={archive.members ? 'archived-authors' : undefined}
+                    aria-pressed={archive.members} onclick={() => archive.members = !archive.members}><ArchiveIcon name="members" /></button>
             {/if}
-            <button class="icon" title="Saved messages" onclick={() => archive.panel = 'saved'}><ArchiveIcon name="saved" /></button>
+            {#if guildState.channel?.threads.length && channelKind(guildState.channel.type) !== 'GuildForum'}
+                <button title="Threads" aria-label="Threads" aria-haspopup="dialog" class="icon" onclick={event => guildState.channel && openThreads(guildState.channel, event.currentTarget)}>
+                    <Icon name="channeltype/thread" width={20} />
+                </button>
+            {/if}
+            <InboxButton />
+            <button class="icon" title="Saved messages" onclick={event => openSavedMessages(event.currentTarget)}><ArchiveIcon name="saved" /></button>
             {#if guildState.channelId}
                 <div class="pin-wrapper channel-pins">
-                    <button title="Pinned messages" class="pin-btn icon" class:active={layoutState.channelpinnedshown} onclick={layoutState.toggleChannelPinned}>
+                    <button bind:this={pinButton} aria-expanded={layoutState.channelpinnedshown} aria-controls="channel-pinned-messages" title="Pinned messages" class="pin-btn icon" class:active={layoutState.channelpinnedshown} onclick={layoutState.toggleChannelPinned}>
                         <Icon name="systemmessage/pinned" width={22} />
                     </button>
                     {#if layoutState.channelpinnedshown}
                         <div class="pin-messages">
                             {#key guildState.channelId}
-                                <Pinned channelId={guildState.channelId} />
+                                <Pinned channelId={guildState.channelId} id="channel-pinned-messages" onClose={closePins} />
                             {/key}
                         </div>
                     {/if}
@@ -91,7 +120,7 @@
 {/if}
 {#if showSearchBar}
     <div class="searchbar">
-        <button aria-label="Close search" class="icon icon-back" onclick={hideSearch}>
+        <button aria-label="Close search" data-keyboard-item class="icon icon-back" onclick={hideSearch}>
             <Icon name="systemmessage/leave" width={24} />
         </button>
         <div class="searchinput">
@@ -116,7 +145,7 @@
         background-color: var(--chat);
 
         .icon-back {
-            filter: invert(1) grayscale(1);
+            color: var(--text);
         }
 
         .searchinput {
@@ -125,36 +154,32 @@
     }
 
     .icon {
-        color: #b5bac1;
+        color: var(--muted);
         cursor: pointer;
         &:hover {
-            color: #dbdee1;
+            color: var(--text-normal);
         }
         &.active {
-            color: white;
+            color: var(--text);
         }
     }
 
 
-
-    .hamburger-icon {
-        cursor: pointer;
-        color: #b5bac1;
-        margin-right: 10px;
-        &:hover {
-            color: #dbdee1;
-        }
-    }
 
     .search-wrapper {
         position: relative;
     }
     .name, .topic { cursor: pointer; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
     .name { flex-shrink: 0; max-width: 100%; }
-    .topic { border-left: 1px solid var(--edge); padding-left: 12px; color: #b0b2bb; font-weight: 400; font-size: 14px; }
+    .topic { border-left: 1px solid var(--edge); padding-left: 12px; color: var(--muted); font-weight: 400; font-size: 14px; }
     .name:hover { text-decoration: underline; }
-    .other-wrapper button { display: grid; place-items: center; padding: 3px; border-radius: 5px; }
-    .other-wrapper button:hover, button[aria-pressed=true] { background: var(--hover); color: white; }
+    .history-controls { display: flex; flex: none; align-items: center; gap: 2px; }
+    .history-controls button { display: grid; place-items: center; width: 26px; height: 28px; color: var(--muted); border-radius: 5px; }
+    .history-controls button:not([aria-disabled=true]) { cursor: pointer; }
+    .history-controls button:not([aria-disabled=true]):hover { color: var(--text); background: var(--hover); }
+    .history-controls button[aria-disabled=true] { opacity: 0.45; }
+    .other-wrapper button, .other-wrapper :global(.inbox-button) { display: grid; place-items: center; padding: 3px; border-radius: 5px; }
+    .other-wrapper button:hover, button[aria-pressed=true] { background: var(--hover); color: var(--text); }
     .other-wrapper {
         align-items: center;
         display: flex;
@@ -200,9 +225,9 @@
         gap: 8px;
         font-size: 16px;
         font-weight: 600;
-        color: #F2F3F5;
+        color: var(--text);
         flex: 1; min-width: 0; overflow: hidden; align-items: center;
-        & > :global(svg), .hamburger-icon { flex: none; }
+        & > :global(svg) { flex: none; }
         .name { flex-shrink: 1; }
     }
 </style>

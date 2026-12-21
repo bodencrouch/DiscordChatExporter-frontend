@@ -1,85 +1,72 @@
-import { fetchSearch } from "../../js/stores/api";
+import { activeSearchToken, matchingDraftFilter, removeSearchFilter, type SearchFilter } from "./searchQuery";
 import { getGuildState } from "../../js/stores/guildState.svelte";
 
 const guildState = getGuildState();
+const historyKey = 'searchHistory'
+
+function readSearchHistory(fallback: string[] = []): string[] {
+    try {
+        const value: unknown = JSON.parse(localStorage.getItem(historyKey) ?? '[]')
+        return Array.isArray(value)
+            ? [...new Set(value.filter((entry): entry is string => typeof entry === 'string' && !!entry.trim()))]
+            : []
+    } catch {
+        return fallback
+    }
+}
 
 let searchPrompt = $state("");
 let selectionStart = $state(0);
 let selectionEnd = $state(0);
 let submittedSearchPrompt = $state("");
-let searchResultsIds = $state([]);
-let gotResults = $state(false);
-let searching = $state(false);
-let error = $state("");
-let searchHistory: string[] = $state([]);
-let requestId = 0
+let searchHistory = $state(readSearchHistory());
 let searchManuallyHidden = $state(true);
+let filterLabels = $state<Record<string, string>>({});
 
-if (localStorage.searchHistory) {
-    searchHistory = JSON.parse(localStorage.searchHistory);
+function saveSearchHistory(history: string[]) {
+    searchHistory = history
+    try {
+        localStorage.setItem(historyKey, JSON.stringify(history))
+    } catch {
+        // Keep search usable when the browser denies persistent storage.
+    }
 }
+
+window.addEventListener('storage', event => {
+    if (event.storageArea === localStorage && (event.key === historyKey || event.key === null)) {
+        searchHistory = readSearchHistory()
+    }
+})
 
 export function getSearchState() {
 
     function clearSearch(push = true) {
         const hadSearch = !!submittedSearchPrompt
-        requestId++
         searchPrompt = "";
         submittedSearchPrompt = "";
-        searchResultsIds = [];
-        gotResults = false;
-        searching = false;
-        error = "";
         if (push && hadSearch) guildState.pushState();
     }
 
     /*
     set non-submitted search prompt
     */
-    function setSearchPrompt(newPrompt: string | null) {
+    function setSearchPrompt(newPrompt: string | null, push = true) {
         if (newPrompt === null) {
             newPrompt = "";
         }
         searchPrompt = newPrompt;
         if (searchPrompt === "") {
-            clearSearch()
+            clearSearch(push)
         }
         console.log("searchState - setSearchPrompt", $state.snapshot(searchPrompt));
     }
 
-    /*
-    load search results
-    uses search prompt set using setSearchPrompt
-    saves results to searchResultsIds
-    */
-    async function search(guildId: string | null) {
-        if (submittedSearchPrompt === searchPrompt) {
-            return;
-        }
-        const request = ++requestId
-        submittedSearchPrompt = searchPrompt;
-        guildState.pushState();
-        searching = true;
-        gotResults = false;
-        error = "";
-        console.log("searchState - search", $state.snapshot(submittedSearchPrompt));
-
-        try {
-            const result = await fetchSearch(guildId, submittedSearchPrompt);
-            if (request !== requestId) return
-            searchResultsIds = result
-            console.log(`searchState - search - searchResultsIds count ${searchResultsIds.length}`);
-        }
-        catch (e) {
-            if (request === requestId) error = "Failed to fetch search results";
-        }
-        finally {
-            if (request === requestId) {
-                searching = false
-                gotResults = true
-                searchManuallyHidden = false
-            }
-        }
+    function search(push = true) {
+        if (!searchPrompt) return
+        const changed = submittedSearchPrompt !== searchPrompt || searchManuallyHidden
+        searchManuallyHidden = false
+        submittedSearchPrompt = searchPrompt
+        if (push && changed) guildState.pushState()
     }
 
     function setSelection(newSelectionStart: number | null, newSelectionEnd: number | null) {
@@ -91,75 +78,51 @@ export function getSearchState() {
     }
 
     function addToSearchHistory(newSearch: string) {
-        if (searchHistory.includes(newSearch)) {
-            searchHistory = searchHistory.filter((search) => search !== newSearch);
-        }
-        searchHistory = [newSearch, ...searchHistory]
-        localStorage.searchHistory = JSON.stringify(searchHistory);
+        if (newSearch.trim()) saveSearchHistory([newSearch, ...readSearchHistory(searchHistory).filter(search => search !== newSearch)])
+    }
+
+    function removeFromSearchHistory(search: string) {
+        saveSearchHistory(readSearchHistory(searchHistory).filter(entry => entry !== search))
     }
 
     function clearSearchHistory() {
-        searchHistory = [];
-        localStorage.searchHistory = JSON.stringify(searchHistory);
+        saveSearchHistory([])
     }
 
-    function hideSearch() {
+    function hideSearch(updateUrl = false) {
         searchManuallyHidden = true;
+        if (updateUrl) void guildState.replaceState()
     }
     function showSearch() {
+        const reopen = searchManuallyHidden && !!submittedSearchPrompt;
         searchManuallyHidden = false;
+        if (reopen) void guildState.pushState()
     }
 
     return {
         get searchPrompt() {
             return searchPrompt;
         },
-        get searchResultsIds() {
-            return searchResultsIds;
-        },
         get submittedSearchPrompt() {
             return submittedSearchPrompt;
         },
         get canBeVisible() {
-            const isShown = submittedSearchPrompt !== "" || searching || error !== "" || gotResults;
-            return isShown;
-        },
-        get searching() {
-            return searching;
+            return submittedSearchPrompt !== ""
         },
         get selection() {
-            const textBefore = searchPrompt.substring(0, selectionStart);
-            const textSelected = searchPrompt.substring(selectionStart, selectionEnd);
-            const textAfter = searchPrompt.substring(selectionEnd);
-            const lastWord = textBefore.split(' ').pop() || ''
-            const lastWordIsKey = !lastWord.includes(':');
-
-            let lastKey = ''
-            if (!lastWordIsKey) {
-                lastKey = lastWord.split(':')[0]
-            }
-            else {
-                lastKey = lastWord
-            }
-
-            let lastValue = ''
-            if (lastWordIsKey) {
-                lastValue = ''
-            }
-            else {
-                lastValue = lastWord.split(':')[1]
-            }
-            return {
-                start: selectionStart,
-                end: selectionEnd,
-                textBefore: textBefore,
-                textSelected: textSelected,
-                textAfter: textAfter,
-                lastWord: lastWord,
-                lastWordIsKey: lastWordIsKey,
-                lastKey: lastKey,
-                lastValue: lastValue,
-            };
+            return activeSearchToken(searchPrompt, selectionStart, selectionEnd)
+        },
+        filterLabel(key: string, value: string) {
+            return filterLabels[key + ':' + value]
+        },
+        rememberFilterLabel(token: string, label: string) {
+            filterLabels[token] = label
+        },
+        removeFilter(filter: SearchFilter) {
+            const draft = matchingDraftFilter(searchPrompt, submittedSearchPrompt, filter)
+            if (draft) searchPrompt = removeSearchFilter(searchPrompt, draft)
+            submittedSearchPrompt = removeSearchFilter(submittedSearchPrompt, filter)
+            void guildState.pushState()
         },
         get searchHistory() {
             return searchHistory;
@@ -168,6 +131,7 @@ export function getSearchState() {
             return searchManuallyHidden;
         },
         addToSearchHistory,
+        removeFromSearchHistory,
         clearSearchHistory,
         setSearchPrompt,
         search,

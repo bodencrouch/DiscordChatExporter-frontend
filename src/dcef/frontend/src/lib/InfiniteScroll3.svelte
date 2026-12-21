@@ -1,17 +1,31 @@
+<script module lang="ts">
+    import type { ReadingPosition } from '../js/stores/archiveHistory.svelte'
+    const readingPositions = new Map<string, ReadingPosition>()
+</script>
+
 <script lang="ts">
     import { onMount, tick, type Snippet } from 'svelte'
     import type { Message } from '../js/interfaces'
+    import { rememberArchiveReadingPosition, restoredArchiveReadingPosition } from '../js/stores/archiveHistory.svelte'
+    import { archiveDayFromCursor, localDay, renderDate, snowflakeToDate } from '../js/time'
+    import { jumpToHistoryEdge, takeHistoryEdgeFocus } from './historyNavigation'
+    import { messageArrow, messageKeyboardItem } from './message/messageKeyboard'
+    import UnavailableMessageActions from './message/UnavailableMessageActions.svelte'
 
-    type Direction = 'before' | 'after' | 'around' | 'first' | 'last'
+    type Edge = 'before' | 'after'
+    type Direction = Edge | 'around' | 'first' | 'last'
     type Page = { messages: Message[], prevPage: string | null, nextPage: string | null }
     interface Props {
-        fetchMessages: (direction: Direction, cursor: string | null, limit: number) => Promise<unknown>
+        guildId: string | null
+        conversationId: string
+        defaultTarget?: 'first' | 'last'
+        fetchMessages: (direction: Direction, cursor: string | null, limit: number, signal: AbortSignal) => Promise<unknown>
         snippetMessage: Snippet<[Message, Message | null]>
         scrollToMessageId: string | null
         emptySnippet?: Snippet
         channelStartSnippet?: Snippet<[Message]>
     }
-    let { fetchMessages, snippetMessage, scrollToMessageId, emptySnippet, channelStartSnippet }: Props = $props()
+    let { guildId, conversationId, defaultTarget = 'last', fetchMessages, snippetMessage, scrollToMessageId, emptySnippet, channelStartSnippet }: Props = $props()
 
     let scrollContainer: HTMLDivElement
     let messages = $state<Message[]>([])
@@ -19,104 +33,317 @@
     let nextPage = $state<string | null>(null)
     let loading = $state(true)
     let initialized = $state(false)
+    let unavailableMessage = $state(false)
+    let unavailableNotice: HTMLDivElement | undefined = $state()
+
+    let unavailableActions = $state<ReturnType<typeof UnavailableMessageActions>>()
+    let dateGap = $state('')
+    let highlightedDateMessage = $state<string>()
     let failed = $state(false)
+    let failedEdge = $state<Edge | null>(null)
+    let retryButton: HTMLButtonElement | undefined = $state()
+    let retryActions = $state<ReturnType<typeof UnavailableMessageActions>>()
+    let awayFromLatest = $state(false)
+    let pendingPage: { edge: Edge; done: Promise<void> } | undefined
+    let historyPosition: ReadingPosition | undefined
     let mounted = false
+    const requests = new AbortController()
 
     async function request(direction: Direction, cursor: string | null, limit: number): Promise<Page> {
-        const response = await fetchMessages(direction, cursor, limit) as Page | null
+        const response = await fetchMessages(direction, cursor, limit, requests.signal) as Page | null
         if (!Array.isArray(response?.messages)) throw new Error('Invalid message response')
         return response!
     }
 
-    async function initialize() {
+    async function initialize(retrySource: Element | null = null) {
         loading = true
         failed = false
-        const target = scrollToMessageId || 'last'
+        dateGap = ''
+        highlightedDateMessage = undefined
+        const initialFocus = document.activeElement
+        const edgeFocus = takeHistoryEdgeFocus(conversationId, scrollToMessageId) ?? retrySource
+        const remembered = historyPosition ?? (scrollToMessageId ? undefined : readingPositions.get(conversationId))
+        const anchor = typeof remembered === 'object' ? remembered : undefined
+        const date = archiveDayFromCursor(scrollToMessageId)
+        const exact = scrollToMessageId !== null && !date && !['first', 'last'].includes(scrollToMessageId)
+        const explicit = date?.id ?? scrollToMessageId
+        const position = explicit && (/^\d{1,24}$/.test(explicit) || ['first', 'last'].includes(explicit))
+            ? explicit : undefined
+        const requestedMessage = exact && position ? position.padStart(24, '0') : null
+        const historyTarget = historyPosition === 'last' ? historyPosition : historyPosition?.id
+        const target = historyTarget ?? requestedMessage ?? position ?? (remembered === 'last' ? remembered : anchor?.id) ?? defaultTarget
         try {
             const direction = target === 'first' || target === 'last' ? target : 'around'
             const page = await request(direction, target, 50)
             if (!mounted) return
             messages = page.messages
+            unavailableMessage = exact && !historyPosition && !page.messages.some(message => message._id === requestedMessage)
             prevPage = page.prevPage
             nextPage = page.nextPage
+            const nextId = messages.find(message => message._id >= target)?._id
+            const id = nextId ?? messages.at(-1)?._id
+            if (date && !historyPosition) {
+                if (id && localDay(snowflakeToDate(id)) === date.day) highlightedDateMessage = id
+                else dateGap = `No messages on ${renderDate(date.date)}.` +
+                    (id ? ` Showing the ${nextId ? 'next' : 'previous'} archived messages.` : '')
+            }
             initialized = true
             await tick()
             if (!mounted || !scrollContainer) return
+            const focusFromRetry = !!retrySource && focusStayedWithSource(retrySource)
+            if (unavailableMessage && unavailableNotice &&
+                (focusFromRetry || canFocusLinkedDestination(initialFocus)) && isVisibleDestination(unavailableNotice)) {
+                unavailableNotice.focus({preventScroll: true})
+            }
             if (target === 'last') {
                 scrollContainer.scrollTop = scrollContainer.scrollHeight
             } else if (target !== 'first') {
-                const id = messages.find(message => message._id >= target)?._id ?? messages.at(-1)?._id
-                if (id) scrollContainer.querySelector(`[data-messageid="${CSS.escape(id)}"]`)?.scrollIntoView({block: 'center'})
+                const row = id ? scrollContainer.querySelector<HTMLElement>(`:scope > [data-messageid="${CSS.escape(id)}"]`) : null
+                if (row) {
+                    const top = row.getBoundingClientRect().top - scrollContainer.getBoundingClientRect().top
+                    const offset = anchor && anchor.id === id ? anchor.offset : (scrollContainer.clientHeight - row.offsetHeight) / 2
+                    scrollContainer.scrollTop += top - offset
+                    if (((date && !historyPosition) || id === requestedMessage) &&
+                        (focusFromRetry || canFocusLinkedDestination(initialFocus, !!date))) focusMessageRow(row)
+                }
+            }
+            if (edgeFocus && (target === 'first' || target === 'last')) {
+                const edgeMessage = target === 'first' ? messages[0] : messages.at(-1)
+                const row = edgeMessage && scrollContainer.querySelector<HTMLElement>(`:scope > [data-messageid="${CSS.escape(edgeMessage._id)}"]`)
+                if (row && focusStayedWithSource(edgeFocus)) focusMessageRow(row, true)
             }
         } catch (error) {
-            if (mounted) failed = true
-            console.error(error)
+            if (mounted) {
+                failed = true
+                console.error(error)
+                if (requestedMessage) {
+                    await tick()
+                    if (mounted && retryButton && isVisibleDestination(retryButton) &&
+                        (retrySource ? focusStayedWithSource(retrySource) : canFocusLinkedDestination(initialFocus))) {
+                        retryButton.focus({preventScroll: true})
+                    }
+                }
+            }
         } finally {
-            if (mounted) loading = false
+            if (mounted) {
+                loading = false
+                rememberPosition()
+            }
         }
     }
 
-    async function loadAtEdge() {
-        if (loading || !initialized || !scrollContainer) return
+    function focusStayedWithSource(source: Element | null) {
+        const active = document.activeElement
+        const sourceHidden = !source?.getClientRects().length || source.closest('[inert]')
+        return active === source || (active === document.body && sourceHidden)
+    }
+
+    function canFocusLinkedDestination(initialFocus: Element | null, fromDate = false) {
+        const focusInMessage = initialFocus?.closest('.message[data-id]')
+        const focusInDate = fromDate && initialFocus?.closest('[data-history-date]')
+        const focusInUnread = !fromDate && initialFocus?.closest('[data-unread-jump]')
+        return focusStayedWithSource(initialFocus) && (initialFocus === document.body || !!(focusInMessage || focusInDate || focusInUnread))
+    }
+
+    function isVisibleDestination(element: HTMLElement) {
+        // A restored thread URL can also carry a parent-message cursor.
+        return !element.closest('main.threadshown > .channel, [inert]')
+    }
+
+    function focusMessageRow(row: HTMLElement, ensureVisible = false) {
+        if (!isVisibleDestination(row)) return
+        row.querySelector<HTMLElement>(messageKeyboardItem)?.focus({preventScroll: true})
+        if (ensureVisible) row.scrollIntoView({block: 'nearest'})
+    }
+
+    function rememberPosition() {
+        if (!initialized || !scrollContainer?.clientHeight || !messages.length) return
+        const { scrollTop, scrollHeight, clientHeight, children } = scrollContainer
+        awayFromLatest = scrollHeight - scrollTop - clientHeight > 160
+        if (!nextPage && scrollHeight - scrollTop - clientHeight <= 2) {
+            saveReadingPosition('last')
+            return
+        }
+
+        const top = scrollContainer.getBoundingClientRect().top
+        // The rows are in vertical order. Locate the first visible row without
+        // measuring every message on each scroll event.
+        let start = children.length - messages.length
+        let end = children.length
+        while (start < end) {
+            const middle = (start + end) >>> 1
+            if (children[middle].getBoundingClientRect().bottom <= top) start = middle + 1
+            else end = middle
+        }
+        const row = children[start] as HTMLElement | undefined
+        const id = row?.dataset.messageid
+        if (id) saveReadingPosition({ id, offset: row.getBoundingClientRect().top - top })
+    }
+
+    function saveReadingPosition(position: ReadingPosition) {
+        readingPositions.set(conversationId, position)
+        if (!unavailableMessage) rememberArchiveReadingPosition(guildId, conversationId, position)
+    }
+
+    function onScroll() {
+        if (!mounted || !scrollContainer || loading || !initialized) return
+        rememberPosition()
+        if (failed) return
         const { scrollTop, scrollHeight, clientHeight } = scrollContainer
-        const older = prevPage && scrollTop <= 2
-        const cursor = older ? prevPage : (scrollHeight - scrollTop - clientHeight <= 2 ? nextPage : null)
-        if (!cursor) return
+        if (prevPage && scrollTop <= 2) void loadPage('before')
+        else if (nextPage && scrollHeight - scrollTop - clientHeight <= 2) void loadPage('after')
+    }
+
+    function loadPage(edge: Edge) {
+        if (pendingPage) return pendingPage.edge === edge ? pendingPage.done : undefined
+        const cursor = edge === 'before' ? prevPage : nextPage
+        if (!cursor || loading || !initialized) return
+
+        const done = appendPage(edge, cursor).finally(() => pendingPage = undefined)
+        pendingPage = { edge, done }
+        return done
+    }
+
+    async function appendPage(edge: Edge, cursor: string) {
         loading = true
         failed = false
+        failedEdge = null
         try {
-            const page = await request(older ? 'before' : 'after', cursor, 25)
+            const page = await request(edge, cursor, 25)
             if (!mounted) return
             const seen = new Set(messages.map(message => message._id))
             const added = page.messages.filter(message => !seen.has(message._id))
-            if (older) {
-                messages = [...added, ...messages]
-                prevPage = page.prevPage === cursor ? null : page.prevPage
+            if (edge === 'before') {
                 const offset = scrollContainer.scrollTop
                 const height = scrollContainer.scrollHeight
+                messages = [...added, ...messages]
+                prevPage = page.prevPage === cursor ? null : page.prevPage
                 await tick()
                 if (mounted) scrollContainer.scrollTop = offset + scrollContainer.scrollHeight - height
             } else {
                 messages = [...messages, ...added]
                 nextPage = page.nextPage === cursor ? null : page.nextPage
+                await tick()
             }
         } catch (error) {
-            if (mounted) failed = true
-            console.error(error)
+            if (mounted) {
+                failed = true
+                failedEdge = edge
+                console.error(error)
+            }
         } finally {
-            if (mounted) loading = false
+            if (mounted) {
+                loading = false
+                rememberPosition()
+            }
+        }
+    }
+
+    function adjacentMessage(row: Element, edge: Edge) {
+        const adjacent = edge === 'before' ? row.previousElementSibling : row.nextElementSibling
+        return adjacent?.querySelector<HTMLElement>(messageKeyboardItem)
+    }
+
+    async function moveMessage(event: KeyboardEvent) {
+        const target = event.target
+        if (!event.defaultPrevented && !event.isComposing && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&
+            (event.key === 'Home' || event.key === 'End') && target instanceof HTMLElement && target.matches(messageKeyboardItem) &&
+            target.closest('[data-messageid]')?.parentElement === scrollContainer) {
+            event.preventDefault()
+            await jumpToHistoryEdge(conversationId, event.key === 'Home' ? 'first' : 'last')
+            return
+        }
+        const arrow = messageArrow(event, scrollContainer)
+        if (!arrow) return
+        const { row, step } = arrow
+        const edge = step < 0 ? 'before' : 'after'
+
+        const adjacent = adjacentMessage(row, edge)
+        if (adjacent) {
+            event.preventDefault()
+            adjacent.focus()
+        } else if (edge === 'before' ? prevPage : nextPage) {
+            event.preventDefault()
+            await loadPage(edge)
+            if (mounted && document.activeElement === arrow.target) adjacentMessage(row, edge)?.focus()
         }
     }
 
     onMount(() => {
         mounted = true
+        historyPosition = restoredArchiveReadingPosition(guildId, conversationId)
+        const resize = new ResizeObserver(() => {
+            if (!loading) rememberPosition()
+        })
+        if (scrollContainer) resize.observe(scrollContainer)
         initialize()
-        return () => { mounted = false }
+        return () => {
+            mounted = false
+            resize.disconnect()
+            requests.abort()
+        }
     })
 </script>
 
+{#if unavailableMessage}
+    <div class="unavailable-message unavailable-with-actions" role="group" aria-label="Unavailable message"
+        oncontextmenu={event => unavailableActions?.open(event)}>
+        <div role="status" tabindex="-1" data-context bind:this={unavailableNotice}>
+            {messages.length
+                ? 'This message is unavailable in this archive. Showing nearby messages.'
+                : 'This message is unavailable in this archive.'}
+        </div>
+        <UnavailableMessageActions bind:this={unavailableActions} {guildId} channelId={conversationId} messageId={scrollToMessageId} />
+    </div>
+{/if}
+{#if dateGap}<div class="unavailable-message" role="status">{dateGap}</div>{/if}
 {#if initialized && !loading && !failed && messages.length === 0 && emptySnippet}
     {@render emptySnippet()}
 {:else}
     <div class="wrapper">
-        <div class="scroll-container" onscroll={loadAtEdge} bind:this={scrollContainer} aria-busy={loading}>
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="scroll-container" onkeydown={moveMessage} onscroll={onScroll} bind:this={scrollContainer} aria-busy={loading}>
             {#if !prevPage && channelStartSnippet && messages.length}
                 {@render channelStartSnippet(messages[0])}
             {/if}
             {#each messages as message, i (message._id)}
-                <div class="message" class:target={message._id === scrollToMessageId} data-messageid={message._id}>
+                <div class="message" class:target={message._id === scrollToMessageId || message._id === highlightedDateMessage} data-messageid={message._id}>
                     {@render snippetMessage(message, messages[i - 1] ?? null)}
                 </div>
             {/each}
         </div>
+        {#if initialized && !failed && messages.length && (nextPage || awayFromLatest)}
+            <button type="button" class="jump-latest" onclick={() => jumpToHistoryEdge(conversationId, 'last')}>
+                Jump to latest messages <span aria-hidden="true">↓</span>
+            </button>
+        {/if}
         {#if failed}
-            <button class="retry" onclick={() => initialized ? loadAtEdge() : initialize()}>Could not load messages. Retry</button>
+            <div class="retry-controls">
+                <button type="button" class="retry" bind:this={retryButton}
+                    data-context={!failedEdge && !!scrollToMessageId ? '' : undefined}
+                    oncontextmenu={event => retryActions?.open(event)}
+                    onclick={event => failedEdge ? loadPage(failedEdge) : initialize(event.currentTarget)}>Could not load messages. Retry</button>
+                {#if !failedEdge}
+                    <UnavailableMessageActions bind:this={retryActions} {guildId} channelId={conversationId} messageId={scrollToMessageId} />
+                {/if}
+            </div>
         {/if}
     </div>
 {/if}
 
 <style>
+    .unavailable-message {
+        flex: none;
+        padding: 8px 12px;
+        background: #35373d;
+        color: #e1e2e7;
+        font-size: 13px;
+    }
+    .unavailable-with-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .wrapper {
+        position: relative;
+        min-height: 0;
+        flex: 1;
         height: 100%;
         display: flex;
         flex-direction: column;
@@ -125,8 +352,26 @@
         min-height: 22px;
     }
     .target { background: #5865f225; box-shadow: inset 2px 0 #8893ff; }
-    .retry { cursor: pointer; align-self: center; padding: 8px; border-radius: 6px; background: var(--hover); }
+    .retry-controls { display: flex; align-self: center; align-items: center; gap: 8px; }
+    .retry { cursor: pointer; padding: 8px; border-radius: 6px; background: var(--hover); }
+    .jump-latest {
+        position: absolute;
+        inset: auto 18px 6px 12px;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 12px;
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        background: var(--surface-overlay);
+        color: var(--text-normal);
+        box-shadow: 0 2px 8px #0003;
+        cursor: pointer;
+    }
+    .jump-latest:hover { color: var(--text); background: var(--hover); }
     .scroll-container {
+        container: messages / inline-size;
         overflow-anchor: none;
         padding-bottom: 20px;
         flex: 1;
@@ -134,14 +379,14 @@
     }
 
     .scroll-container::-webkit-scrollbar-track {
-        background-color: #2b2d31;
+        background-color: var(--surface-raised);
     }
     .scroll-container::-webkit-scrollbar-corner {
-        background-color: #646464;
+        background-color: var(--scroll-thumb);
     }
 
     .scroll-container::-webkit-resizer {
-        background-color: #666;
+        background-color: var(--scroll-thumb);
     }
     .scroll-container::-webkit-scrollbar-track-piece {
         background-color:var(--chat);
@@ -152,7 +397,7 @@
     }
     .scroll-container::-webkit-scrollbar-thumb {
         height: 50px;
-        background-color: #1a1b1e;
+        background-color: var(--surface-overlay);
 
         width: 5px;
         border-radius: 10px;

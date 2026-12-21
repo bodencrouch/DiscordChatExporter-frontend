@@ -15,17 +15,24 @@
 
     async function reveal(event: MouseEvent) {
         event.stopPropagation()
+        const trigger = event.currentTarget
         revealed = true
         onReveal?.()
         await tick()
-        container?.focus()
+        if (!container?.isConnected || (document.activeElement !== trigger && document.activeElement !== document.body)) return
+        const control = Array.from(container.querySelectorAll<HTMLElement>(
+            'button:not(:disabled), a[href], input:not(:disabled), video[controls], audio[controls]'
+        )).find(element => element.getClientRects().length && !element.closest('[inert]'))
+        const focusTarget = control ?? container
+        focusTarget.focus({preventScroll: true})
     }
 </script>
 
 {#if spoiler}
     <div class="spoiler" bind:this={container} tabindex="-1">
         {#if $hideSpoilers && !revealed && !initiallyRevealed}
-            <button type="button" aria-label={label} style:aspect-ratio={aspectRatio} onclick={reveal}>Spoiler</button>
+            <button type="button" data-reveal-spoiler data-context aria-label={label}
+                style:aspect-ratio={aspectRatio} onclick={reveal}>Spoiler</button>
         {:else}
             {@render children()}
         {/if}

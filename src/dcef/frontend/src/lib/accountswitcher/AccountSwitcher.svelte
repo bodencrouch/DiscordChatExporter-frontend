@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { archive } from "../../js/stores/archive.svelte";
     import { getGuildState } from "../../js/stores/guildState.svelte";
     import { getLayoutState } from "../../js/stores/layoutState.svelte";
     import { currentUserName1, currentUserName2, currentUserPhoto } from "../../js/stores/settingsStore.svelte";
@@ -6,7 +7,6 @@
     import AutocompleteUser from "./AutocompleteUser.svelte";
     import UserSelectionModal from "./UserSelectionModal.svelte";
 
-    let showUserSelectionModal = false;
     let modal: UserSelectionModal;
 
     const guildState = getGuildState()
@@ -17,14 +17,14 @@
     <div style="flex: 1; min-width: 0;">
         <AutocompleteUser photo={$currentUserPhoto} name1={$currentUserName1} name2={$currentUserName2} on:click={event => {
             if (event.currentTarget instanceof HTMLElement) modal.restoreFocus(event.currentTarget);
-            showUserSelectionModal = true;
+            archive.choosingUser = true;
         }}/>
     </div>
     <button title="User Settings" id="settings" on:click={layoutState.showSettings}>
         <Icon name="other/settings" width={20} />
     </button>
 </div>
-<UserSelectionModal bind:this={modal} bind:showModal={showUserSelectionModal} guildId={guildState.guildId}/>
+<UserSelectionModal bind:this={modal} bind:showModal={archive.choosingUser} guildId={guildState.guildId}/>
 
 <style>
     #settings {
@@ -46,7 +46,7 @@
         bottom: 0;
         display: flex;
         align-items: center;
-        background: #242429; border: 1px solid var(--edge); border-radius: 10px; margin: 6px; flex: none;
+        background: var(--surface-raised); border: 1px solid var(--edge); border-radius: 10px; margin: 6px; flex: none;
         height: 52px;
         padding: 5px 0 5px 5px;
     }

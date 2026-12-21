@@ -1,100 +1,222 @@
-import { archiveMessageLink, checkUrl, originalDiscordMessageLink } from '../../js/helpers'
-import type { Author, Message, ReactionUser } from '../../js/interfaces'
+import { archiveMessageLink, checkUrl, originalDiscordMessageLink, referencedArchiveMessage, referencedMessageLocation, type MessageLocation } from '../../js/helpers'
+import { componentText } from '../../js/messageComponents'
+import type { Author, ForwardedMessage, Message, ReactionUser } from '../../js/interfaces'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { setCurrentUser } from '../../js/stores/settingsStore.svelte'
-import { archive, toggleBookmark } from '../../js/stores/archive.svelte'
-import { getGuildState, isThread } from '../../js/stores/guildState.svelte'
+import { archive, markUnread } from '../../js/stores/archive.svelte'
+import { localEmoji, openReactionPicker, quickReactions, reactionKey, toggleLocalReaction } from '../../js/stores/localReactions.svelte'
+import { getGuildState } from '../../js/stores/guildState.svelte'
+import { openArchiveDestination } from '../../js/stores/archiveNavigation'
 import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
+import { contextImageMenuItems } from '../imagegallery/imageActions'
+import { contextLink, copyLinkMenuItem, downloadFileItem, linkMenuItems, messageLinkMenuItems, openInNewTabItem, showMessageLinkMenu } from '../linkActions'
+import { videoMenuItems } from '../videoActions'
+import { audioMenuItems } from '../audioplayer/audioActions'
+import { textPreviewMenuItem } from '../textAttachmentActions'
+import { textSelectionMenuItem } from '../selectionActions'
+import { spoilerTextMenuItem } from './spoilerTextActions'
+import { archivedCommandName, commandSearchFilter } from './commandText'
+import { messageKind } from './messageEnums'
+import { buildPoll } from './messagePollData'
+import { pollMenuItems } from './pollActions'
+import { bookmarkMenuItem, pinMenuItem } from './messageMenuItems'
+
+export const concealedSpoilerButton = 'button[data-reveal-spoiler]:enabled'
 
 export async function searchArchive(prompt: string) {
     const guild = getGuildState()
     const search = getSearchState()
     archive.members = false
+    if (archive.panel === 'inbox' || archive.panel === 'threads' || archive.panel === 'saved') archive.panel = ''
     const layout = getLayoutState()
     layout.hideChannelPinned()
     layout.hideThreadPinned()
     layout.hideSidePanel()
     await guild.changeThreadId(null, null)
     search.setSearchPrompt(prompt)
-    search.showSearch()
-    await search.search(guild.guildId)
+    search.search()
 }
 
-export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser) {
-    const reactions = e.currentTarget instanceof Element ? e.currentTarget.closest('dialog[data-reactions-dialog]') : null
-    const dismissReactions = () => { if (reactions instanceof HTMLDialogElement) reactions.close() }
-    const items: MenuItem[] = [
-        {name: 'Profile', icon: 'members', action: () => { dismissReactions(); getViewUserState().setUser(author) }},
-        copyItem('Copy Username', author.name)
-    ]
+export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser, control?: HTMLElement) {
+    const trigger = control ?? (e.currentTarget instanceof HTMLElement ? e.currentTarget : undefined)
+    const dialog = trigger?.closest<HTMLDialogElement>('dialog[data-reactions-dialog], dialog[data-archive-profile]')
+    const inProfile = dialog?.hasAttribute('data-archive-profile')
+    const items: MenuItem[] = [copyItem('Copy Username', author.name)]
+    if (!inProfile) items.unshift({
+        name: 'Profile', icon: 'members', action: () => { dialog?.close(); getViewUserState().setUser(author) }
+    })
     if (/^\d+$/.test(author._id)) {
         const id = BigInt(author._id).toString()
-        items.push({name: 'Search Messages', icon: 'search', action: () => { dismissReactions(); return searchArchive('from_id:' + id) }})
-        if (reactions) items.push({name: 'Search Reactions', icon: 'search', action: () => {
-            dismissReactions()
+        items.push({name: 'Search Messages', icon: 'search', action: () => {
+            dialog?.close()
+            return searchArchive('from_id:' + id)
+        }})
+        items.push({name: 'Search Mentions', icon: 'search', action: () => {
+            dialog?.close()
+            return searchArchive('mentions_id:' + id)
+        }})
+        if (dialog?.hasAttribute('data-reactions-dialog')) items.push({name: 'Search Reactions', icon: 'search', action: () => {
+            dialog.close()
             return searchArchive('reaction_from_id:' + id)
         }})
         items.push(
-            {name: 'View Archive as User', divider: true, action: () =>
-                setCurrentUser(author._id, author.nickname || author.name, author.name, checkUrl(author.avatar))},
-            copyItem('Copy User ID', id, true)
+            {name: 'View Archive as User', divider: true, action: () => {
+                if (inProfile) dialog?.close()
+                setCurrentUser(author._id, author.nickname || author.name, author.name, checkUrl(author.avatar, true))
+            }},
+            copyItem('Copy User ID', id, true),
+            copyItem('Copy User Mention', `<@${id}>`)
         )
     }
-    showMenu(e, items)
+    showMenu(e, items, trigger)
 }
 
-export async function jumpToMessage(message: Message) {
-    const guild = getGuildState()
-    const layout = getLayoutState()
-    layout.hideChannelPinned()
-    layout.hideThreadPinned()
-    layout.hideSidePanel()
-    if (layout.mobile) getSearchState().hideSearch()
-    await guild.changeGuildId(message.guildId)
-    if (isThread(message.channelId)) {
-        const parent = guild.categories.flatMap(c => c.channels).find(c => c.threads.some(t => t._id === message.channelId))
-        if (parent && guild.channelId !== parent._id) await guild.changeChannelId(parent._id, 'last')
-    } else {
-        await guild.changeThreadId(null, null)
-    }
-    await guild.comboSetGuildChannelMessage(message.guildId, message.channelId, message._id)
-    await guild.pushState()
+export async function jumpToMessage(message: MessageLocation) {
+    if (archive.panel === 'saved') archive.panel = ''
+    return openArchiveDestination({guild: message.guildId, channel: message.channelId, id: message._id}, true)
+}
+
+function forwardedCopyText(forward: ForwardedMessage | null | undefined) {
+    return [forward?.content, componentText(forward?.components)].filter(Boolean).join('\n')
 }
 
 export function messageCopyText(message: Message) {
-    return message.content[0]?.content || message.forwardedMessage?.content || ''
+    return [message.content?.[0]?.content, componentText(message.components)].filter(Boolean).join('\n')
+        || forwardedCopyText(message.forwardedMessage)
 }
 
-export function onMessageRightClick(e: MouseEvent, message: Message) {
+function sourceLinkItems(message: Message, forwarded: boolean): MenuItem[] {
+    const kind = messageKind(message.type)
+    if (!forwarded && kind !== 'Reply' && kind !== 'ThreadStarterMessage' && kind !== 'ChannelPinnedMessage') return []
+
+    const original = referencedArchiveMessage(message)
+    const location = original?._id && original.channelId ? original : referencedMessageLocation(message)
+    const discordLink = location && originalDiscordMessageLink(location)
+    if (!location || !discordLink) return []
+
+    const discordItem = copyLinkMenuItem(forwarded ? 'Copy Forwarded Source Discord Link' : 'Copy Referenced Discord Link', discordLink)
+    const href = archiveMessageLink(location)
+    const localItem = copyLinkMenuItem(forwarded ? 'Copy Forwarded Source Link' : 'Copy Referenced Message Link', href)
+    if (original === null) return [localItem, discordItem]
+    return [
+        localItem,
+        discordItem,
+        openInNewTabItem(forwarded ? 'Open Forwarded Source in New Tab' : 'Open Referenced Message in New Tab', href)
+    ]
+}
+
+function commandMenuItems(message: Message): MenuItem[] {
+    const name = archivedCommandName(message.interaction)
+    if (!name) return []
+    return [
+        copyItem('Copy Command', '/' + name),
+        {name: 'Search for Command', icon: 'search', action: async () => {
+            const guild = /^0+$/.test(message.guildId) ? null : message.guildId
+            if (getGuildState().guildId !== guild) {
+                await openArchiveDestination({guild, channel: message.channelId})
+            }
+            return searchArchive(commandSearchFilter(name))
+        }}
+    ]
+}
+
+type MessageMenuOptions = {
+    opener?: HTMLElement
+    jump?: () => unknown
+    unreadAction?: MenuItem
+    selectionRow?: Element | null
+    selectionScope?: Element
+}
+
+export function onMessageRightClick(e: MouseEvent, message: Message, options: MessageMenuOptions = {}) {
     const target = e.target instanceof Element ? e.target : null
+    const anchor = contextLink(target)
+    if (showMessageLinkMenu(e, anchor)) return
     const row = target?.closest('.message[data-id]')
-    const selection = window.getSelection()
     const items: MenuItem[] = []
-    if (selection && !selection.isCollapsed && row?.contains(selection.anchorNode) && row.contains(selection.focusNode)) {
-        items.push(copyItem('Copy Selection', selection.toString()))
+    if (target?.closest('[data-archive-command]')) items.push(...commandMenuItems(message))
+    const opener = options.opener ?? (e.currentTarget instanceof HTMLElement ? e.currentTarget : null)
+    const selectedSpoiler = target?.closest<HTMLButtonElement>(concealedSpoilerButton)
+    const spoilers = Array.from(row?.querySelectorAll<HTMLButtonElement>(concealedSpoilerButton) ?? [])
+        .filter(button => button.closest('.message[data-id]') === row)
+    if (selectedSpoiler) {
+        items.push({name: 'Reveal Spoiler', action: () => selectedSpoiler.click()})
+    } else if (spoilers.length === 1) {
+        items.push({name: 'Reveal Spoiler', action: () => spoilers[0].click()})
     }
-    const anchor = target?.closest<HTMLAnchorElement>('a[href]')
-    if (anchor && /^https?:$/.test(anchor.protocol)) {
-        items.push(copyItem('Copy Link', anchor.href), {name: 'Open Link', icon: 'link', action: () => window.open(anchor.href, '_blank', 'noopener,noreferrer')})
+    if (spoilers.length > 1) {
+        items.push({name: 'Reveal All Spoilers', action: () => spoilers.forEach(button => button.click())})
     }
-    if (target instanceof HTMLImageElement && !target.closest('.message-reaction') && /^https?:/.test(target.src)) {
-        const src = target.src
-        items.push(copyItem('Copy Image Link', src), {name: 'Open Image', icon: 'link', action: () => window.open(src, '_blank', 'noopener,noreferrer')})
+    const selectionRow = options.selectionRow ?? row ?? null
+    const selectionScope = options.selectionScope ?? selectionRow?.closest('.scroll-container') ?? selectionRow
+    const selectedText = textSelectionMenuItem(e, selectionRow, selectionScope)
+    if (selectedText) items.push(selectedText)
+    const spoilerText = spoilerTextMenuItem(target)
+    if (spoilerText) items.push(spoilerText)
+    const timestamp = anchor?.matches('a.timestamp')
+    const time = target?.closest<HTMLElement>('[data-discord-timestamp]') ??
+        (timestamp ? anchor?.querySelector<HTMLTimeElement>('time[data-discord-timestamp]') : null)
+    if (time?.dataset.discordTimestamp) {
+        const formatted = time.title || anchor?.title
+        if (formatted) items.push(copyItem('Copy Formatted Timestamp', formatted))
+        items.push(copyItem('Copy Discord Timestamp', time.dataset.discordTimestamp))
     }
-    const text = target?.closest('[data-forwarded]')
-        ? message.forwardedMessage?.content
+    if (anchor && !timestamp && !anchor.hasAttribute('data-message-destination')) items.push(...linkMenuItems(anchor))
+    items.push(...videoMenuItems(target), ...audioMenuItems(target))
+    const textPreview = textPreviewMenuItem(target)
+    if (textPreview) items.push(textPreview)
+    const emoji = target?.closest<HTMLElement>('[data-archive-emoji]')
+    if (emoji?.dataset.archiveEmoji) {
+        items.push(copyItem('Copy Emoji', emoji.dataset.archiveEmoji))
+        if (emoji.dataset.archiveEmojiId) items.push(copyItem('Copy Emoji ID', BigInt(emoji.dataset.archiveEmojiId).toString()))
+    }
+    const sticker = target?.closest<HTMLElement>('[data-archive-sticker]')
+    if (sticker) {
+        const {stickerId, stickerName, stickerFile, stickerFilename} = sticker.dataset
+        if (stickerName) items.push(copyItem('Copy Sticker Name', stickerName))
+        if (stickerId && /^\d{1,24}$/.test(stickerId) && !/^0+$/.test(stickerId)) {
+            items.push(copyItem('Copy Sticker ID', BigInt(stickerId).toString()))
+        }
+        if (stickerFile?.startsWith('/input/')) {
+            const href = new URL(stickerFile, window.location.origin).href
+            items.push(copyLinkMenuItem('Copy Sticker File Link', href),
+                downloadFileItem('Download Sticker File', href, stickerFilename || 'sticker.json'))
+        }
+    }
+    items.push(...contextImageMenuItems(target))
+    const code = target?.closest('.message-code')?.querySelector('code')?.textContent
+    if (code !== null && code !== undefined) items.push(copyItem('Copy Code', code))
+    const forward = target?.closest('[data-forwarded]')
+    if (target?.closest('[data-archive-poll]')) {
+        const pollMessage = forward ? message.forwardedMessage : message
+        const poll = pollMessage && buildPoll(pollMessage)
+        if (poll) items.push(...pollMenuItems(poll, target, pollMessage?.emotes ?? []))
+    }
+    const text = forward
+        ? forwardedCopyText(message.forwardedMessage)
         : messageCopyText(message)
     if (text) items.push(copyItem('Copy Text', text, true))
-    const reaction = target?.closest<HTMLElement>('.message-reaction') ?? row?.querySelector<HTMLElement>('.message-reaction')
-    if (reaction) items.push({name: 'View Reactions', action: () => reaction.click()})
-    const saved = archive.bookmarks.some(item => item.id === message._id)
-    items.push({name: saved ? 'Remove Bookmark' : 'Save Message', icon: 'saved', action: () => toggleBookmark(message)})
-    if (row?.classList.contains('jumpable')) items.push({name: 'Jump to Message', action: () => jumpToMessage(message)})
-    items.push(copyItem('Copy Message Link', archiveMessageLink(message), true))
-    const original = originalDiscordMessageLink(message)
-    if (original) items.push(copyItem('Copy Original Discord Link', original))
+    const viewReactions = row?.querySelector<HTMLButtonElement>('.message-view-reactions')
+    items.push({name: 'Add Reaction', action: () => openReactionPicker(message, opener)})
+    const selectedReactions = new Set(localEmoji(message._id).map(reactionKey))
+    items.push({name: 'Quick Reactions', children: quickReactions(message.guildId).map(emoji => ({
+        name: (selectedReactions.has(reactionKey(emoji)) ? 'Remove' : 'Add') + ` :${emoji.name}:`,
+        action: () => toggleLocalReaction(message, emoji)
+    }))})
+    if (viewReactions) items.push({name: 'View Reactions', action: () => viewReactions.click()})
+    items.push(pinMenuItem(message))
+    items.push(bookmarkMenuItem(message))
+    items.push(options.unreadAction ?? {name: 'Mark Unread', action: () => markUnread(message)})
+    if (options.jump || timestamp || row?.classList.contains('jumpable') || archive.panel === 'saved') {
+        items.push({name: 'Jump to Message', action: options.jump ?? (() => jumpToMessage(message))})
+    }
+    items.push(...messageLinkMenuItems(message, true))
+    if (!anchor?.hasAttribute('data-message-source')) {
+        items.push(...sourceLinkItems(message, !!(forward || message.forwardedMessage || message.reference?.type === 'Forward')))
+    }
     items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
-    showMenu(e, items)
+    const trigger = target?.closest<HTMLElement>('a[href], time[data-context], [data-archive-image-control], [data-copy-code], [data-archive-text-preview], video[data-context], .text-spoiler[tabindex], button, input')
+    showMenu(e, items, trigger ?? anchor ?? sticker ?? options.opener)
 }

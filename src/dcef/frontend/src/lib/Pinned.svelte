@@ -1,182 +1,182 @@
 <script lang="ts">
-    import { isDateDifferent } from "../js/helpers";
-    import { fetchPinnedMessages } from "../js/stores/api";
-    import { getGuildState } from "../js/stores/guildState.svelte";
-    import DateSeparator from "./DateSeparator.svelte";
-    import InfiniteScroll3 from "./InfiniteScroll3.svelte";
-    import Icon from "./icons/Icon.svelte";
-    import Message from "./message/Message.svelte";
+    import { onMount, tick, untrack } from 'svelte'
+    import type { Message as ArchivedMessage } from '../js/interfaces'
+    import { fetchArchivePins } from '../js/stores/api'
+    import { messageIsPinned, pinOverrides } from '../js/stores/pins.svelte'
+    import { getGuildState } from '../js/stores/guildState.svelte'
+    import ArchiveIcon from './ArchiveIcon.svelte'
+    import Icon from './icons/Icon.svelte'
+    import Message from './message/Message.svelte'
+    import { messageArrow, messageKeyboardItem } from './message/messageKeyboard'
 
-    const guildState = getGuildState()
-    let apiGuildId = $derived(guildState.guildId ? guildState.guildId : "000000000000000000000000")
+    let { channelId, id, onClose }: { channelId: string; id: string; onClose: () => void } = $props()
+    const guild = getGuildState()
+    let closeButton: HTMLButtonElement
+    let list: HTMLDivElement
+    let messages = $state<ArchivedMessage[]>([])
+    let older = $state<string | null>(null)
+    let loading = $state(true)
+    let failed = $state(false)
+    let activeRequest: AbortController | undefined
+    let retryOptions: {before?: string; through?: string} = {}
+    let loadedThrough: string | undefined
+    const overridesKey = $derived(JSON.stringify(pinOverrides(channelId) ?? {}))
 
-	interface MyProps {
-        channelId: string;
-    }
-    let { channelId }: MyProps = $props();
-
-    async function fetchMessagesWrapper(direction: "before" | "after" | "around" | "first" | "last", messageId: string | null = null, limit: number) {
-        return fetchPinnedMessages(apiGuildId, channelId, direction, messageId, limit)
-    }
-</script>
-
-
-{#snippet renderMessageSnippet(index, message, previousMessage)}
-    <div class="pinned-message-wrapper" data-messageid={message._id}>
-        <Message message={message} previousMessage={previousMessage} showJump={true} mergeMessages={false} />
-    </div>
-{/snippet}
-
-{#snippet renderMessageSnippet2(message, previousMessage)}
-    <div data-messageid={message._id}>
-        {#if message._id === "first"}
-            <!-- <ChannelStart channelName={message.channelName} isThread={false} messageAuthor={message.author} /> -->
-            <div>pinned start</div>
-        {:else if message._id === "last"}
-            <div>channel end</div>
-        {:else}
-            {#if isDateDifferent(previousMessage, message)}
-                <DateSeparator messageId={message._id} />
-            {/if}
-            <Message {message} {previousMessage} showJump={true} mergeMessages={false} />
-        {/if}
-    </div>
-{/snippet}
-
-{#snippet emptySnippet()}
-    <div class="channel-wrapper">
-        <div class="no-pins-wrapper">
-            <Icon name="placeholder/no-pins" width={94} height={120} />
-            <div class="no-pins-msg">This channel doesn't have any pinned messages... yet.</div>
-        </div>
-    </div>
-{/snippet}
-
-{#if !channelId}
-    <div class="channel-wrapper">
-        <div class="pinned-header">
-            <div class="header-txt">Pinned Messages</div>
-        </div>
-        <div class="no-pins-wrapper">
-            <Icon name="placeholder/no-pins" width={94} height={120} />
-            <div class="no-pins-msg">This channel doesn't have any pinned messages... yet.</div>
-        </div>
-    </div>
-{:else}
-    <div class="channel-wrapper">
-        <div class="pinned-header">
-            <div class="header-txt">Pinned Messages</div>
-        </div>
-        <div class="channel" >
-            <!-- <InfiniteScroll
-            debugname="pinned"
-            ids={messageIds}
-            guildId={guildState.guildId}
-            selectedMessageId={messageIds[0]}
-            renderMessageSnippet={renderMessageSnippet}
-            bottomAligned={false} /> -->
-            <InfiniteScroll3
-                fetchMessages={fetchMessagesWrapper}
-                scrollToMessageId={"last"}
-                snippetMessage={renderMessageSnippet2}
-                emptySnippet={emptySnippet}
-            />
-        </div>
-    </div>
-{/if}
-
-
-<style>
-
-    .no-pins-wrapper {
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        background-color: var(--sidebar);
-        color: #b5bac1;
-        font-size: 16px;
-        padding: 16px;
-        height: 100%;
-
-        .no-pins-msg {
-            max-width: 200px;
-            margin-top: 20px;
-            color: #dbdee1;
-            font-size: 16px;
-            font-weight: 500;
-        }
+    function focusedPin() {
+        const active = document.activeElement
+        return list?.contains(active) ? active?.closest<HTMLElement>('[data-messageid]')?.dataset.messageid : undefined
     }
 
-    .no-pins-footer {
-        height: 106px;
-        background-color: #1e1f22;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        padding: 16px;
-        border-bottom-left-radius: 4px;
-        border-bottom-right-radius: 4px;
-
-        .footer-title {
-            color: #2dc770;
-            font-size: 14px;
-            font-weight: 700;
-        }
-
-        .footer-subtitle {
-            font-size: 14px;
-            color: #8f9195;
-            font-weight: 500;
-            text-align: center;
-        }
+    function nearestPin(id: string) {
+        return (messages.find(message => message._id < id) ?? messages.at(-1))?._id
     }
 
-    .channel-wrapper {
-        /* max-height: calc(100vh - 120px); */
-        /* height: min-content; */
-        /* height: calc(100vh - 120px);
-         */
-         display: flex;
-         flex-direction: column;
-         height: 100%;
-
-         border: 1px solid #25262a;
-         border-radius: 4px;
-        .pinned-header {
-            width: 100%;
-            height: 52px;
-            background-color: #1e1f22;
-
-            display: flex;
-            align-items: center;
-
-            border-top-left-radius: 4px;
-            border-top-right-radius: 4px;
-
-            .header-txt {
-                font-size: 16px;
-                font-weight: 500;
-                color: #f2f3f5;
-                padding: 16px;
+    async function load(options: typeof retryOptions = {}) {
+        activeRequest?.abort()
+        const request = new AbortController()
+        activeRequest = request
+        retryOptions = options
+        loading = true
+        failed = false
+        if (!options.before) {
+            const focusedId = focusedPin()
+            messages = messages.filter(messageIsPinned)
+            if (focusedId && !messages.some(message => message._id === focusedId)) {
+                void focusPin(nearestPin(focusedId), request)
             }
         }
-        .channel {
-            background-color: var(--sidebar);
-            height: calc(100vh - 120px);
+        try {
+            const server = guild.guildId
+            const overrides = pinOverrides(channelId)
+            const initialFocus = document.activeElement
+            const existing = options.before ? messages : []
+            const seen = new Set(existing.map(message => message._id))
+            const added: ArchivedMessage[] = []
+            let cursor = options.before
+            let next: string | null
+            do {
+                const page = await fetchArchivePins(server, channelId, overrides, cursor, request.signal)
+                if (!Array.isArray(page.messages)) throw new Error('Invalid pinned messages response')
+                if (request.signal.aborted) return
+                for (const message of page.messages.slice().reverse()) {
+                    if (message.channelId !== channelId || !messageIsPinned(message) || seen.has(message._id)) continue
+                    seen.add(message._id)
+                    added.push(message)
+                }
+                next = page.prevPage && (!cursor || page.prevPage < cursor) ? page.prevPage : null
+                cursor = next ?? undefined
+            } while (next && options.through && next > options.through)
 
-            border-bottom-left-radius: 4px;
-            border-bottom-right-radius: 4px;
+            const focused = document.activeElement
+            const focusedId = focusedPin()
+            messages = [...existing, ...added]
+            loadedThrough = messages.at(-1)?._id
+            older = next
+            if (options.before && added.length && (focused === initialFocus || focused === document.body)) {
+                await focusPin(added[0]._id, request)
+            } else if (focusedId && !seen.has(focusedId)) {
+                await focusPin(nearestPin(focusedId), request)
+            }
+        } catch {
+            if (!request.signal.aborted) failed = true
+        } finally {
+            if (!request.signal.aborted) loading = false
         }
     }
 
-
-    .pinned-message-wrapper {
-        border: 1px solid #1e1f22;
-        border-radius: 4px;
-        margin: 3px 8px 3px 8px;
-        padding-bottom: 17px;
-        background-color: var(--chat);
+    async function focusPin(id: string | undefined, request: AbortController) {
+        const previous = document.activeElement
+        await tick()
+        if (request.signal.aborted || (document.activeElement !== document.body && document.activeElement !== previous)) return
+        const row = id && list?.querySelector<HTMLElement>(`[data-messageid="${CSS.escape(id)}"] ${messageKeyboardItem}`)
+        if (row) row.focus()
+        else closeButton?.focus({preventScroll: true})
     }
+
+    function keyboard(event: KeyboardEvent) {
+        if (event.defaultPrevented) return
+        if (event.key === 'Escape' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'p')) {
+            event.preventDefault()
+            event.stopPropagation()
+            onClose()
+            return
+        }
+        const arrow = messageArrow(event, list)
+        if (!arrow) return
+        const adjacent = arrow.step < 0 ? arrow.row.previousElementSibling : arrow.row.nextElementSibling
+        const target = adjacent?.querySelector<HTMLElement>(messageKeyboardItem)
+        if (target) {
+            event.preventDefault()
+            target.focus()
+        } else if (arrow.step > 0 && older && !loading) {
+            event.preventDefault()
+            void load({before: older})
+        }
+    }
+
+    onMount(() => {
+        closeButton.focus({preventScroll: true})
+    })
+
+    $effect(() => {
+        overridesKey
+        untrack(() => {
+            void load({through: loadedThrough})
+        })
+        return () => activeRequest?.abort()
+    })
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<section {id} aria-label="Pinned messages" onkeydown={keyboard}>
+    <header>
+        <h2>Pinned messages</h2>
+        <button type="button" bind:this={closeButton} class="close" aria-label="Close pinned messages" onclick={onClose}>
+            <ArchiveIcon name="close" size={18} />
+        </button>
+    </header>
+    <div class="pins" bind:this={list} aria-busy={loading}>
+        {#each messages as message (message._id)}
+            <article class="pin" data-messageid={message._id}>
+                <Message {message} previousMessage={null} showJump={true} mergeMessages={false} />
+            </article>
+        {/each}
+        {#if failed}
+            <button type="button" class="load" onclick={() => load(retryOptions)}>Could not load pins. Retry</button>
+        {:else if loading}
+            <p class="state" role="status">Loading pins…</p>
+        {:else if older}
+            <button type="button" class="load" onclick={() => load({before: older!})}>Load older pins</button>
+        {:else if !messages.length}
+            <div class="empty">
+                <Icon name="placeholder/no-pins" width={76} height={96} />
+                <p>No pinned messages in this export.</p>
+            </div>
+        {/if}
+    </div>
+</section>
+
+<style>
+    section {
+        display: flex;
+        flex-direction: column;
+        max-height: min(600px, calc(100dvh - 62px));
+        overflow: hidden;
+        background: var(--sidebar);
+        border: 1px solid var(--edge);
+        border-radius: 10px;
+        box-shadow: 0 10px 32px #0008;
+        color: var(--text);
+    }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--edge); }
+    h2 { margin: 0; font-size: 15px; }
+    .close { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 6px; cursor: pointer; }
+    .close:hover, .load:hover { background: var(--hover); }
+    .pins { overflow: auto; min-height: 0; padding: 8px; }
+    .pin { min-width: 0; border: 1px solid var(--edge); border-radius: 7px; background: var(--chat); padding: 8px 0 12px; }
+    .pin + .pin { margin-top: 7px; }
+    .pin :global(.message.jumpable) { margin-top: 0; }
+    .load { display: block; margin: 6px auto 0; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+    .empty, .state { text-align: center; padding: 14px; color: var(--muted); font-size: 14px; }
+    p { margin: 0; }
 </style>

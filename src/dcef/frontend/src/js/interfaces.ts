@@ -6,6 +6,8 @@ export interface Guild {
 }
 
 export interface ConversationDestination {
+	categoryId?: string;
+	parentId?: string;
 	guild: string | null;
 	channel?: string;
 	name: string;
@@ -16,10 +18,17 @@ export interface ConversationDestination {
 export interface Category {
 	_id: string;
 	name: string;
+	position?: number | null;
+	msg_count?: number;
 	channels: (Channel & { threads: Channel[] })[]
 }
 
 export interface Asset {
+	id?: string;
+	fileName?: string;
+	durationSecs?: number;
+	waveform?: string;
+	spoiler?: boolean;
 	_id: string;
 	originalPath: string;
 	localPath: string;
@@ -36,9 +45,22 @@ export interface Asset {
 	colorPalette: null | [number, number, number][];
 }
 
+export interface ForumTag {
+	id: string;
+	name: string;
+	emoji?: string;
+}
+
 export interface Channel {
 	_id: string;
-	type: "GuildTextChat" | "DirectTextChat" | "GuildVoiceChat" | "DirectGroupTextChat" | "GuildCategory" | "GuildNews" | "GuildNewsThread" | "GuildPublicThread" | "GuildPrivateThread" | "GuildStageVoice" | "GuildDirectory" | "GuildForum";
+	type: string | number;
+	position?: number | null;
+	categoryPosition?: number | null;
+	lastMessageId?: string | null;
+	forumTags?: ForumTag[];
+	appliedForumTagIds?: string[];
+	forumLayout?: 'list' | 'gallery';
+	forumSort?: 'activity' | 'newest';
 	categoryId: string;
 	category: string;
 	name: string;
@@ -47,11 +69,15 @@ export interface Channel {
 	msg_count: number;
 }
 
+export type ChannelMention = Pick<Channel, '_id' | 'type' | 'name' | 'guildId'>
+
 export interface Role {
 	_id: string;
 	name: string;
 	color: null | string;
 	position: number;
+	hoist?: boolean;
+	isHoisted?: boolean;
 }
 
 export interface Author {
@@ -59,7 +85,7 @@ export interface Author {
 	nickname: string;
 	color: string;
 	isBot: boolean;
-	avatar: Asset;
+	avatar: Asset | null;
 	roles?: Role[];
 	_id: string;
 }
@@ -75,7 +101,7 @@ export interface Emoji {
 	_id: string;
 	name: string;
 	isAnimated: boolean;
-	image: Asset;
+	image: Asset | null;
 	source: "default" | "custom";
 	guildId: string | null;
 }
@@ -91,10 +117,14 @@ export interface ReactionUser {
 export interface Reaction {
 	emoji: Emoji;
 	count: number;
+	local?: boolean;
 	users?: ReactionUser[] | null;
 }
 
 export interface Mention {
+	avatar?: Asset | null;
+	color?: string | null;
+	roles?: Role[];
 	name: string;
 	discriminator: string;
 	nickname: string;
@@ -156,6 +186,7 @@ export interface PollResultsAnswerCount {
 
 export interface Poll {
 	allow_multiselect?: boolean;
+	expiry?: string | null;
 	question?: {
 		text?: string;
 	};
@@ -168,6 +199,9 @@ export interface Poll {
 }
 
 export interface ForwardedMessage {
+	components?: unknown[] | null;
+	componentText?: string;
+	flags?: number | string;
 	poll?: Poll | null;
 	timestamp?: string | null;
 	timestampEdited?: string | null;
@@ -176,6 +210,8 @@ export interface ForwardedMessage {
 	embeds?: Embed[];
 	stickers?: Sticker[];
 	emotes?: Emoji[];
+	roles?: Role[];
+	channels?: ChannelMention[];
 }
 
 export interface MessageContent {
@@ -185,19 +221,21 @@ export interface MessageContent {
 
 
 export interface Message {
+	flags?: number | string;
 	_id: string;
-	type: "Default" | "RecipientAdd" | "RecipientRemove" | "Call" | "ChannelNameChange" | "ChannelIconChange" | "ChannelPinnedMessage" | "GuildMemberJoin" | "ThreadCreated" | "Reply" | "24" | "46";
+	type: string | number;
 	timestamp: string;
 	timestampEdited: string | null;
 	callEndedTimestamp: string | null;
 	isPinned: boolean;
+	isDeleted?: boolean;
 	content: MessageContent[];
 	author: Author;
 	stickers: Sticker[] | null;
 	reactions?: Reaction[] | null;
 	emotes?: Emoji[] | null;
 	roles?: Role[];
-	channels?: Channel[];
+	channels?: ChannelMention[];
 	mentions: Mention[] | null;
 	attachments: Asset[] | null;
 	embeds: Embed[] | null;
@@ -215,7 +253,8 @@ export interface Message {
 		user?: (Partial<Author> & { id?: string }) | null;
 	} | null;
 	poll?: Poll | null;
-	components?: any[] | null;
+	components?: unknown[] | null;
+	componentText?: string;
 	inlineEmojis?: any[] | null;
 	guildId: string;
 	channelId: string;
