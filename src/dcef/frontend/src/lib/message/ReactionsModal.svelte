@@ -9,6 +9,7 @@
     import { getViewUserState } from '../viewuser/viewUserState.svelte';
     import ReactionEmoji from './ReactionEmoji.svelte';
     import { onUserRightClick } from './messageRightClick';
+    import { reactionDetails } from './reactionDetails';
 
     let { reactions }: { reactions: Reaction[] } = $props();
     const id = $props.id();
@@ -18,7 +19,8 @@
     let usersPanel = $state<HTMLDivElement>();
     let shown = $state(false);
     let active = $derived(reactions[selectedIndex]);
-    let users = $derived(Array.from(new Map((active?.users ?? []).map(user => [user._id, user])).values()));
+    let details = $derived(reactionDetails(active));
+    let users = $derived(details.users);
     let clickStartedOutside = false;
 
     function focusSelectedTab() {
@@ -123,8 +125,11 @@
                                 </li>
                             {/each}
                         </ul>
-                    {:else}
+                    {:else if details.unavailable}
                         <p class="empty">No reacting users are available in this export.</p>
+                    {/if}
+                    {#if users.length && details.unavailable}
+                        <p class="empty">{details.unavailable.toLocaleString()} more {details.unavailable === 1 ? 'reacting user is' : 'reacting users are'} unavailable in this export.</p>
                     {/if}
                 </div>
             </div>
