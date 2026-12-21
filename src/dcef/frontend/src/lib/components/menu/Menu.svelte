@@ -5,7 +5,8 @@
 
     let { menu }: { menu: {items: MenuItem[]; x: number; y: number; trigger: HTMLElement | null} } = $props()
     const trigger = untrack(() => menu.trigger)
-    const compact = window.matchMedia('(hover: none), (max-width: 490px)').matches
+    const compactLayout = window.matchMedia('(hover: none), (max-width: 490px)')
+    let compact = $state(compactLayout.matches)
     const edgeMargin = 6
     const branchGap = 4
     type RowPointer = { x: number; y: number; index: number }
@@ -312,20 +313,47 @@
         })
     }
 
-    onMount(() => {
-        if (!root) return
+    function positionRoot() {
+        if (!root || compact) return
         const {width, height} = root.getBoundingClientRect()
         const x = menu.x + width + edgeMargin > innerWidth ? menu.x - width : menu.x
         const y = menu.y + height + edgeMargin > innerHeight ? menu.y - height : menu.y
         root.style.left = Math.max(edgeMargin, Math.min(x, innerWidth - width - edgeMargin)) + 'px'
         root.style.top = Math.max(edgeMargin, Math.min(y, innerHeight - height - edgeMargin)) + 'px'
+    }
+
+    async function resizeMenu() {
+        const changedLayout = compact !== compactLayout.matches
+        const childFocused = !!submenu?.contains(document.activeElement)
+        if (changedLayout) {
+            if (branch >= 0) activeChild = compact ? Math.max(0, activeChild - 1) : activeChild + 1
+            compact = compactLayout.matches
+        }
+        await tick()
+        if (!root?.isConnected || $contextMenu !== menu) return
+        positionRoot()
+
+        if (branch >= 0 && (childFocused || compact)) {
+            if (!compact) root.querySelectorAll('[role=menuitem]')[branch]?.scrollIntoView({block: 'nearest'})
+            positionBranch()
+            if (branch >= 0) move(activeChild, true)
+        } else {
+            move(active)
+            positionBranch()
+        }
+    }
+
+    onMount(() => {
+        if (!root) return
+        positionRoot()
         move(0, false, false)
         const controller = new AbortController()
         const options = { capture: true, signal: controller.signal }
         window.addEventListener('keydown', keyboard, options)
-        for (const type of ['pointerdown', 'wheel', 'touchmove', 'resize', 'popstate']) {
+        for (const type of ['pointerdown', 'wheel', 'touchmove', 'popstate']) {
             window.addEventListener(type, outside, options)
         }
+        window.addEventListener('resize', resizeMenu, options)
         // Let the touch handler discard a duplicate native context event before closing the menu.
         window.addEventListener('contextmenu', outside, { signal: controller.signal })
         window.addEventListener('blur', () => close(), {signal: controller.signal})
