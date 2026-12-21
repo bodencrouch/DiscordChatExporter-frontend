@@ -215,6 +215,14 @@ input {
     color-scheme: light;
 }
 
+:root[data-reduced-motion] *,
+:root[data-reduced-motion] *::before,
+:root[data-reduced-motion] *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+}
+
 :root[data-message-display="compact"] {
     --message-heading-spacing: calc(var(--chat-group-spacing) * 0.4);
 }

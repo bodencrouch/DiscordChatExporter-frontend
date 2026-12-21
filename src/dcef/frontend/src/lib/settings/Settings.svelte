@@ -1,5 +1,5 @@
 <script>
-    import { nameRenderer, startingDayOfTheWeek, developerMode, online, gifs, channelScrollPosition, hideSpoilers, font, timestampFormat, dateFormat, timeFormat, locale, theme, messageDisplay, chatFontSize, messageGroupSpacing } from '../../js/stores/settingsStore.svelte';
+    import { nameRenderer, startingDayOfTheWeek, developerMode, online, gifs, channelScrollPosition, hideSpoilers, font, timestampFormat, dateFormat, timeFormat, locale, theme, messageDisplay, chatFontSize, messageGroupSpacing, motionPreference } from '../../js/stores/settingsStore.svelte';
     import { dateFormats, timeFormats, formatMoment, browserLocales } from '../../js/time';
     import RadioButton from './RadioButton.svelte';
     import RadioGroup from './RadioGroup.svelte';
@@ -270,6 +270,14 @@
                     </button>
                     <div class="title">Accessibility</div>
                 </div>
+
+                <RadioGroup title="Reduced motion" description="Reduce interface transitions and autoplay for Lottie stickers and embedded GIF videos.">
+                    <RadioButton title="Sync with device" name="motionPreference" value="system" bind:group={$motionPreference} />
+                    <RadioButton title="Reduce motion" name="motionPreference" value="reduce" bind:group={$motionPreference} />
+                    <RadioButton title="Allow motion" name="motionPreference" value="allow" bind:group={$motionPreference} />
+                </RadioGroup>
+
+                <hr>
 
                 <RadioGroup
                     title={"Discord font"}

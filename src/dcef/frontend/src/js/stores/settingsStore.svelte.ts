@@ -1,4 +1,4 @@
-import { derived, writable } from "svelte/store";
+import { derived, readable, writable } from "svelte/store";
 
 export const nameRenderer = writable("nickname");
 export const startingDayOfTheWeek = writable(0);
@@ -33,6 +33,17 @@ export const font = writable("ggsans");
 export const messageDisplay = writable<"cozy" | "compact">("cozy");
 export const chatFontSize = writable(16);
 export const messageGroupSpacing = writable(17);
+export const motionPreference = writable<'system' | 'reduce' | 'allow'>('system');
+
+const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+const deviceReducedMotion = readable(motionQuery.matches, set => {
+    const update = () => set(motionQuery.matches);
+    update();
+    motionQuery.addEventListener('change', update);
+    return () => motionQuery.removeEventListener('change', update);
+});
+export const reducedMotion = derived([motionPreference, deviceReducedMotion], ([preference, device]) =>
+    preference === 'reduce' || (preference === 'system' && device));
 
 function withLocalStorage(store, localstorageKey: string, type = "string", normalize?: (value: string) => unknown) {
     const restoredValue = localStorage.getItem(localstorageKey);
@@ -71,6 +82,7 @@ withLocalStorage(channelScrollPosition, "channelScrollPosition", "string");
 withLocalStorage(hideSpoilers, "hideSpoilers", "bool");
 withLocalStorage(font, "font", "string");
 withLocalStorage(messageDisplay, "messageDisplay", "string", value => value === "compact" ? value : "cozy");
+withLocalStorage(motionPreference, "motionPreference", "string", value => value === 'allow' || value === 'reduce' ? value : 'system');
 withLocalStorage(chatFontSize, "chatFontSize", "int", value => {
     const size = Number(value);
     return Number.isInteger(size) && size >= 12 && size <= 24 ? size : 16;

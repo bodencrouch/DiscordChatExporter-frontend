@@ -2,7 +2,7 @@
     import { archiveHref, checkUrl, isSpoilerAttachment } from "../../js/helpers";
     import type { Asset, ChannelMention, Embed, Mention, Role } from "../../js/interfaces";
     import { tick } from 'svelte';
-    import { gifs, online } from '../../js/stores/settingsStore.svelte';
+    import { gifs, online, reducedMotion } from '../../js/stores/settingsStore.svelte';
     import MediaSpoiler from "./MediaSpoiler.svelte";
     import MessageMarkdown from "./MessageMarkdown.svelte";
     import { renderTimestamp } from "../../js/time";
@@ -134,7 +134,11 @@
     label="Reveal spoiler embed">
 <div class="main-wrapper">
     {#if provider?.name === 'Tenor' && video}
-        <video class="videogif" src={checkUrl(video, $online)} autoplay loop muted playsinline aria-label={title} onerror={() => gifFailed = true}></video>
+        {#if $reducedMotion}
+            <MessageVideo attachment={video} />
+        {:else}
+            <video class="videogif" src={checkUrl(video, $online)} autoplay loop muted playsinline aria-label={title} onerror={() => gifFailed = true}></video>
+        {/if}
     {:else if video && !hasThumbnail && !title && !embed.description && !embed.fields?.length}
         <MessageVideo attachment={video} />
     {:else}
