@@ -39,8 +39,9 @@
 {/if}
 
 {#snippet moreButton()}
-    <button type="button" bind:this={more} class="more" data-touch-context title="Message actions" aria-label="Message actions"
-        aria-haspopup="menu" aria-expanded={expanded} onclick={event => onMessageRightClick(event, message)}>
+    <button type="button" bind:this={more} class="more" data-context data-touch-context title="Message actions" aria-label="Message actions"
+        aria-haspopup="menu" aria-expanded={expanded}
+        onclick={event => onMessageRightClick(event, message)} oncontextmenu={event => onMessageRightClick(event, message)}>
         <ArchiveIcon name="more" size={20} />
     </button>
 {/snippet}
@@ -48,7 +49,8 @@
 <style>
     .actions { display: flex; position: absolute; top: -15px; right: 14px; z-index: 2; border: 1px solid var(--edge); border-radius: 8px; background: var(--chat); box-shadow: 0 2px 5px #0003; opacity: 0; pointer-events: none; }
     :global(.message[data-id]:hover) > .actions,
-    :global(.message[data-id]:focus-within) > .actions,
+    :global(.message[data-id]:focus-visible) > .actions,
+    :global(.message[data-id]:has(:focus-visible)) > .actions,
     .actions.expanded { opacity: 1; pointer-events: auto; }
     button { width: 32px; height: 32px; display: grid; place-items: center; color: var(--text-normal); cursor: pointer; border-radius: 6px; }
     button:hover { background: var(--hover); color: var(--text); }
