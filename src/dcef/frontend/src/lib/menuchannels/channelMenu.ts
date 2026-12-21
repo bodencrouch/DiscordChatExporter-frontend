@@ -30,11 +30,31 @@ export async function closeDirectMessage(channel: Channel, opener: HTMLElement) 
     else document.querySelector<HTMLButtonElement>('[data-find-conversation]')?.focus({preventScroll: true})
 }
 
+async function markConversationRead(ids: string[], opener?: HTMLElement) {
+    const parents: HTMLElement[] = []
+    let group = opener?.closest('[data-sidebar-children]')
+    while (group) {
+        const labelId = group.getAttribute('aria-labelledby')
+        const label = labelId && document.getElementById(labelId)
+        if (label) parents.push(label)
+        group = group.parentElement?.closest('[data-sidebar-children]')
+    }
+    markRead(...ids)
+    await tick()
+    // A collapsed category can remove a row as soon as its last unread marker clears.
+    if (opener && !opener.isConnected && document.activeElement === document.body) {
+        parents.find(parent => parent.isConnected)?.focus({preventScroll: true})
+    }
+}
+
 export function channelMenu(e: MouseEvent, channel: Channel, thread = false, options: {
     afterRemove?: () => void
     afterUnfollow?: () => void
     order?: MenuItem[]
     matchingMessageId?: string
+    firstMessageId?: string
+    latestMessageId?: string
+    jumpToMessage?: (id: string) => unknown
 } = {}) {
     const kind = thread ? 'Thread' : 'Channel'
     if (!/^\d+$/.test(channel._id) || /^0+$/.test(channel._id)) {
@@ -66,9 +86,28 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
         items.unshift({name: following ? 'Unfollow Thread' : 'Follow Thread', action: () => {
             if (toggleFollowedThread(channel._id) && following) options.afterUnfollow?.()
         }})
+        const jump = options.jumpToMessage
+        if (jump) {
+            const targets = [
+                ['Jump to Matching Message', options.matchingMessageId],
+                ['Jump to First Archived Message', options.firstMessageId],
+                ['Jump to Latest Archived Message', options.latestMessageId]
+            ] as const
+            const seen = new Set<string>()
+            const actions: MenuItem[] = []
+            for (const [name, id] of targets) {
+                if (!id || !/^(?!0+$)\d{17,24}$/.test(id)) continue
+                const cursor = id.padStart(24, '0')
+                if (seen.has(cursor)) continue
+                seen.add(cursor)
+                actions.push({name, action: () => jump(cursor)})
+            }
+            items.unshift(...actions)
+        }
     }
-    if (archive.unread[channel._id]) {
-        items.unshift({name: 'Mark as Read', action: () => markRead(channel._id)})
+    const conversations = [channel._id, ...(parent?.threads.map(child => child._id) ?? [])]
+    if (conversations.some(conversation => archive.unread[conversation])) {
+        items.unshift({name: 'Mark as Read', action: () => markConversationRead(conversations, opener)})
     }
     if (!thread && /^0+$/.test(channel.guildId) && opener && !isDirectMessageClosed(channel._id)) {
         items.push({name: 'Close DM', action: () => closeDirectMessage(channel, opener)})
