@@ -134,7 +134,7 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
         const source = referencedArchiveMessage(message) ?? referencedMessageLocation(message)
         const link = source && originalDiscordMessageLink(source)
         if (link) items.push(copyItem('Copy Forwarded Source Discord Link', link))
-    } else if (!forward && (kind === 'Reply' || kind === 'ThreadStarterMessage') && !referencedArchiveMessage(message)) {
+    } else if (!forward && (kind === 'Reply' || kind === 'ThreadStarterMessage' || kind === 'ChannelPinnedMessage') && !referencedArchiveMessage(message)) {
         const reference = referencedMessageLocation(message)
         const source = reference && originalDiscordMessageLink(reference)
         if (source) items.push(copyItem('Copy Referenced Discord Link', source))

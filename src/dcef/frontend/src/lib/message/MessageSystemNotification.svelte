@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { archiveLink, referencedArchiveMessage } from '../../js/helpers'
+    import { archiveLink, archiveMessageLink, originalDiscordChannelLink, originalDiscordMessageLink, referencedArchiveMessage, referencedMessageLocation } from '../../js/helpers'
     import { embedSpoilerForText } from '../../js/markdownLinks'
     import type { Guild, Message } from '../../js/interfaces'
     import { openArchiveDestination } from '../../js/stores/archiveNavigation'
@@ -42,7 +42,12 @@
         findThread(reference?.messageId ?? '') ??
         findThread(message._id)
     )
-    let pinnedMessage = $derived(referencedArchiveMessage(message))
+    let pinnedLocation = $derived.by(() => {
+        if (kind !== 'ChannelPinnedMessage') return null
+        const source = referencedArchiveMessage(message)
+        if (source?._id && source.channelId) return source
+        return source === undefined ? referencedMessageLocation(message) : null
+    })
 
     function formatDuration(started: string, ended: string | null) {
         if (!ended) return ''
@@ -81,13 +86,16 @@
                 {content.charAt(0).toLowerCase() + content.slice(1)}
             {:else if kind === 'ChannelPinnedMessage'}
                 pinned
-                {#if pinnedMessage?._id && pinnedMessage.channelId}
-                    <a href={archiveLink(pinnedMessage.guildId, pinnedMessage.channelId, pinnedMessage._id)}>a message</a>
+                {#if pinnedLocation}
+                    <a href={archiveMessageLink(pinnedLocation)}
+                        data-original-discord-link={originalDiscordMessageLink(pinnedLocation) ?? undefined}
+                        aria-label="Jump to pinned message">a message</a>
                 {:else}a message{/if}.
                 <button type="button" onclick={showPins}>View pinned messages</button>
             {:else if kind === 'ThreadCreated' && archivedThread}
                 started a thread:
-                <a href={archiveLink(message.guildId, archivedThread._id)}>{archivedThread.name}</a>
+                <a href={archiveLink(archivedThread.guildId, archivedThread._id)}
+                    data-original-discord-link={originalDiscordChannelLink(archivedThread.guildId, archivedThread._id) ?? undefined}>{archivedThread.name}</a>
             {:else}
                 {event.text}
                 {#if event.boostTier} {guildName} reached <strong>Level {event.boostTier}!</strong>{/if}
