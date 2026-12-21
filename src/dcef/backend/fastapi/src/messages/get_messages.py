@@ -11,7 +11,8 @@ from ..common.helpers import pad_id
 from ..common.cursor_pagination import cursor_pagination
 from ..common.enrich_messages import enrich_messages_with_referenced, filter_mentioned_users
 from ..common.media_query import media_kind_conditions
-from ..common.component_query import component_file_conditions, component_link_conditions
+from ..common.component_query import component_file_conditions
+from ..common.link_query import link_conditions
 from ..common.pin_query import pin_condition
 
 
@@ -130,11 +131,7 @@ def get_shared_messages(
 	if kind == "files":
 		matches = [{f"{prefix}attachments.0": {"$exists": True}} for prefix in prefixes] + component_file_conditions()
 	elif kind == "links":
-		pattern = {"$regex": r"https?://", "$options": "i"}
-		matches = [
-			*[{field: pattern} for field in ("content.content", "forwardedMessage.content", "embeds.url", "forwardedMessage.embeds.url")],
-			*component_link_conditions(pattern),
-		]
+		matches = link_conditions()
 	else:
 		matches = media_kind_conditions(("image", "video"))
 	query = {
