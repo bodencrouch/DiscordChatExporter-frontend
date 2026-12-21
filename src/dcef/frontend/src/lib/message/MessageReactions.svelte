@@ -7,19 +7,22 @@
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import ReactionEmoji from './ReactionEmoji.svelte';
     import ReactionsModal from './ReactionsModal.svelte';
-    import { reactionDetails } from './reactionDetails'
+    import { reactionDetails, reactionEntries, type ReactionEntry } from './reactionDetails'
 
     let { message }: { message: Message } = $props();
     const descriptionPrefix = $props.id()
-    const reactions = $derived(visibleReactions(message))
+    const entries = $derived(reactionEntries(visibleReactions(message)))
     $effect(() => recordReactionLocation(message))
     let modal = $state<ReactionsModal>();
+    let viewerOpen = $state(false)
+    let viewButton = $state<HTMLButtonElement>()
     let addButton = $state<HTMLButtonElement>()
     const supportsPopover = typeof HTMLElement.prototype.showPopover === 'function'
-    let preview = $state<{ reaction: Reaction; trigger: HTMLButtonElement }>()
+    let preview = $state<{ key: string; trigger: HTMLButtonElement }>()
     let previewTip = $state<HTMLDivElement>()
     let previewTimer: ReturnType<typeof setTimeout> | undefined
-    const previewDetails = $derived(reactionDetails(preview?.reaction))
+    const previewReaction = $derived(entries.find(entry => entry.key === preview?.key)?.reaction)
+    const previewDetails = $derived(reactionDetails(previewReaction))
     const previewPeople = $derived.by(() => {
         const names = previewDetails.users.slice(0, 3).map(user => user.nickname || user.name)
         const more = previewDetails.users.length - names.length
@@ -32,10 +35,10 @@
         preview = undefined
     }
 
-    function showPreview(reaction: Reaction, trigger: HTMLButtonElement, delay: number) {
+    function showPreview(key: string, trigger: HTMLButtonElement, delay: number) {
         if (!supportsPopover) return
         hidePreview()
-        previewTimer = setTimeout(() => { if (trigger.isConnected) preview = { reaction, trigger } }, delay)
+        previewTimer = setTimeout(() => { if (trigger.isConnected) preview = { key, trigger } }, delay)
     }
 
     $effect(() => {
@@ -70,22 +73,25 @@
         }
     }
 
-    function reactionMenu(event: MouseEvent, reaction: Reaction, index: number) {
+    function reactionMenu(event: MouseEvent, { key, reaction }: ReactionEntry) {
         hidePreview()
         const trigger = event.currentTarget
         if (!(trigger instanceof HTMLButtonElement)) return
         showMenu(event, [
-            {name: 'View Reactions', action: () => modal?.viewReactions(index, trigger)},
+            {name: 'View Reactions', action: () => modal?.viewReactions(key, trigger)},
             {name: reaction.local ? 'Remove Local Reaction' : 'Add Local Reaction',
                 action: () => toggle(reaction, trigger)},
         ], trigger)
     }
 </script>
 
-{#if reactions.length}
-    <ReactionsModal {reactions} bind:this={modal} />
+{#if entries.length || viewerOpen}
+    <ReactionsModal {entries} bind:shown={viewerOpen} bind:this={modal} restoreFallback={() => viewButton} />
+{/if}
+{#if entries.length}
     <div class="message-reactions">
-        {#each reactions as reaction, index}
+        {#each entries as entry, index (entry.key)}
+            {@const { key, reaction } = entry}
             {@const userReacted = reaction.users?.some(user => user._id === $currentUserId) ?? false}
             {@const count = `${reaction.count.toLocaleString()} ${reaction.count === 1 ? 'reaction' : 'reactions'}`}
             {@const { users, unavailable } = reactionDetails(reaction)}
@@ -94,12 +100,12 @@
                 aria-pressed={!!reaction.local} aria-label={`React with ${reaction.emoji.name}`}
                 aria-describedby={descriptionId}
                 title={supportsPopover ? undefined : `:${reaction.emoji.name}: · ${count}`}
-                onpointerenter={event => { if (event.pointerType !== 'touch') showPreview(reaction, event.currentTarget, 400) }}
+                onpointerenter={event => { if (event.pointerType !== 'touch') showPreview(key, event.currentTarget, 400) }}
                 onpointerleave={hidePreview}
-                onfocus={event => { if (event.currentTarget.matches(':focus-visible')) showPreview(reaction, event.currentTarget, 200) }}
+                onfocus={event => { if (event.currentTarget.matches(':focus-visible')) showPreview(key, event.currentTarget, 200) }}
                 onblur={hidePreview}
                 onkeydown={event => { if (event.key === 'Escape' && preview) { event.preventDefault(); hidePreview() } }}
-                data-context oncontextmenu={event => reactionMenu(event, reaction, index)}
+                data-context oncontextmenu={event => reactionMenu(event, entry)}
                 onclick={event => toggle(reaction, event.currentTarget)}>
                 <ReactionEmoji emoji={reaction.emoji} />
                 <span class="message-reaction-count">{reaction.count.toLocaleString()}</span>
@@ -114,20 +120,20 @@
             <ArchiveIcon name="reaction" size={16} />
         </button>
         <button type="button" class="reaction-action message-view-reactions" aria-label="View reactions" title="View reactions"
-            aria-haspopup="dialog" onclick={event => modal?.viewReactions(0, event.currentTarget)}>
+            bind:this={viewButton} aria-haspopup="dialog" onclick={event => modal?.viewReactions(entries[0]?.key, event.currentTarget)}>
             <ArchiveIcon name="members" size={16} />
         </button>
     </div>
 {/if}
 
-{#if preview}
+{#if previewReaction}
     <div class="reaction-preview" popover="manual" bind:this={previewTip} aria-hidden="true">
-        <span class="preview-heading"><ReactionEmoji emoji={preview.reaction.emoji} /> :{preview.reaction.emoji.name}:</span>
+        <span class="preview-heading"><ReactionEmoji emoji={previewReaction.emoji} /> :{previewReaction.emoji.name}:</span>
         {#if previewPeople}<span>{previewPeople} reacted</span>{/if}
         {#if previewDetails.unavailable}
             <span>{previewDetails.unavailable.toLocaleString()} {previewDetails.unavailable === 1 ? 'reacting user' : 'reacting users'} unavailable</span>
         {/if}
-        {#if preview.reaction.local}<span>Includes your local reaction</span>{/if}
+        {#if previewReaction.local}<span>Includes your local reaction</span>{/if}
     </div>
 {/if}
 

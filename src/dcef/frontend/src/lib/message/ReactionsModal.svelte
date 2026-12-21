@@ -2,23 +2,29 @@
     import { online } from "../../js/stores/settingsStore.svelte"
     import { tick } from 'svelte';
     import { checkUrl } from '../../js/helpers';
-    import type { Reaction, ReactionUser } from '../../js/interfaces';
+    import type { ReactionUser } from '../../js/interfaces';
     import { archive } from '../../js/stores/archive.svelte';
     import { contextMenu } from '../../js/stores/menuStore';
     import Menu from '../components/menu/Menu.svelte';
     import { getViewUserState } from '../viewuser/viewUserState.svelte';
     import ReactionEmoji from './ReactionEmoji.svelte';
     import { onUserRightClick } from './messageRightClick';
-    import { reactionDetails } from './reactionDetails';
+    import { reactionDetails, type ReactionEntry } from './reactionDetails';
 
-    let { reactions }: { reactions: Reaction[] } = $props();
+    let { entries, shown = $bindable(false), restoreFallback }: {
+        entries: ReactionEntry[]; shown?: boolean; restoreFallback: () => HTMLElement | undefined
+    } = $props();
     const id = $props.id();
     let dialog = $state<HTMLDialogElement>();
     let opener: HTMLButtonElement | null = null;
-    let selectedIndex = $state(0);
+    let messageRow: HTMLElement | null = null;
+    let selected = $state({ key: '', index: 0 });
     let usersPanel = $state<HTMLDivElement>();
-    let shown = $state(false);
-    let active = $derived(reactions[selectedIndex]);
+    let selectedIndex = $derived.by(() => {
+        const index = entries.findIndex(entry => entry.key === selected.key);
+        return index < 0 ? Math.min(selected.index, entries.length - 1) : index;
+    });
+    let active = $derived(entries[selectedIndex]?.reaction);
     let details = $derived(reactionDetails(active));
     let users = $derived(details.users);
     let clickStartedOutside = false;
@@ -29,28 +35,58 @@
         tab?.scrollIntoView({ block: 'nearest' });
     }
 
-    export async function viewReactions(index: number, trigger: HTMLButtonElement) {
-        selectedIndex = index;
+    export async function viewReactions(key: string | undefined, trigger: HTMLButtonElement) {
+        if (!entries.length) return;
+        selectTab(Math.max(0, entries.findIndex(entry => entry.key === key)));
         opener = trigger;
+        messageRow = trigger.closest<HTMLElement>('.message[data-id]');
         shown = true;
         await tick();
         if (!dialog?.isConnected || dialog.open) return;
+        if (!entries.length) { onClose(); return; }
         dialog.showModal();
         focusSelectedTab();
     }
 
     function selectTab(index: number) {
-        if (selectedIndex !== index && usersPanel) usersPanel.scrollTop = 0;
-        selectedIndex = index;
+        const key = entries[index]?.key;
+        if (!key) return;
+        if (selected.key !== key && usersPanel) usersPanel.scrollTop = 0;
+        selected = { key, index };
     }
+
+    $effect.pre(() => {
+        if (!shown) return;
+        const index = selectedIndex;
+        const entry = entries[index];
+        if (!dialog?.open) return;
+        if (!entry) { dialog.close(); return; }
+        if (entry.key === selected.key) {
+            if (index !== selected.index) selected = { key: entry.key, index };
+            return;
+        }
+        const focused = document.activeElement;
+        const menuTrigger = $contextMenu?.trigger;
+        const restoreTab = dialog.contains(focused) && !!focused?.closest('[role=tab], .reaction-user');
+        const closeUserMenu = !!usersPanel?.contains(menuTrigger ?? null);
+        if (closeUserMenu) contextMenu.set(null);
+        selectTab(index);
+        if (restoreTab || closeUserMenu) {
+            void tick().then(() => {
+                if (!dialog?.open || selected.key !== entry.key) return;
+                const activeControl = document.activeElement;
+                if (activeControl === focused || activeControl === document.body || activeControl === dialog) focusSelectedTab();
+            });
+        }
+    });
 
     async function keys(event: KeyboardEvent) {
         if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
         const index = {
-            ArrowUp: (selectedIndex - 1 + reactions.length) % reactions.length,
-            ArrowDown: (selectedIndex + 1) % reactions.length,
+            ArrowUp: (selectedIndex - 1 + entries.length) % entries.length,
+            ArrowDown: (selectedIndex + 1) % entries.length,
             Home: 0,
-            End: reactions.length - 1,
+            End: entries.length - 1,
         }[event.key];
         if (index === undefined) return;
         event.preventDefault();
@@ -63,8 +99,11 @@
     function onClose() {
         shown = false;
         if ($contextMenu?.trigger?.closest('dialog') === dialog) contextMenu.set(null);
-        if (opener?.isConnected) opener.focus({ preventScroll: true });
+        const target = opener?.isConnected ? opener : restoreFallback();
+        if (target?.isConnected) target.focus({ preventScroll: true });
+        else messageRow?.focus({ preventScroll: true });
         opener = null;
+        messageRow = null;
         clickStartedOutside = false;
     }
 
@@ -86,7 +125,7 @@
             </header>
             <div class="reaction-body">
                 <div class="reaction-tabs" role="tablist" aria-label="Reaction emoji" aria-orientation="vertical">
-                    {#each reactions as reaction, index}
+                    {#each entries as { key, reaction }, index (key)}
                         <button type="button" role="tab" id={`${id}-tab-${index}`} aria-controls={`${id}-users`}
                             aria-label={`${reaction.emoji.name}, ${reaction.count} ${reaction.count === 1 ? 'reaction' : 'reactions'}`}
                             aria-selected={index === selectedIndex} tabindex={index === selectedIndex ? 0 : -1}
