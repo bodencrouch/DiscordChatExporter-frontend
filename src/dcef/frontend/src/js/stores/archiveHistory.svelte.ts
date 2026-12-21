@@ -2,6 +2,8 @@ type ArchiveCursor = { group: string; position: number }
 export type ReadingPosition = { id: string; offset: number } | 'last'
 
 const storagePrefix = 'dcef.historyEnd.'
+const readingStorageKey = 'dcef.historyReadingPositions.v1'
+const maxReadingPositions = 400
 let nextGroup = 0
 
 function readCursor(state: unknown): ArchiveCursor | undefined {
@@ -30,11 +32,46 @@ function rememberEnd(group: string, position: number) {
     catch { /* Keep track of this document's entries in memory. */ }
 }
 
-let cursor = $state.raw(readCursor(history.state) ?? freshCursor())
+const documentCursor = readCursor(history.state)
+let cursor = $state.raw(documentCursor ?? freshCursor())
 let end = $state(readEnd(cursor))
 let traversing = false
 let readingRestore: symbol | undefined
-const readingPositions = new Map<string, ReadingPosition>()
+let initialReadingRestore = false
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+const readingPositions = readPositions()
+
+function readPositions() {
+    const positions = new Map<string, ReadingPosition>()
+    try {
+        const stored: unknown = JSON.parse(sessionStorage.getItem(readingStorageKey) ?? '[]')
+        if (!Array.isArray(stored)) return positions
+        for (const entry of stored.slice(-maxReadingPositions)) {
+            if (!Array.isArray(entry) || typeof entry[0] !== 'string') continue
+            const value = entry[1]
+            if (value === 'last' || (typeof value?.id === 'string' && /^\d{1,24}$/.test(value.id) &&
+                Number.isFinite(value.offset))) {
+                positions.set(entry[0], value)
+            }
+        }
+    } catch { /* Restoring reading positions is optional when storage is unavailable. */ }
+    return positions
+}
+
+function savePositions() {
+    if (saveTimer === undefined) return
+    clearTimeout(saveTimer)
+    saveTimer = undefined
+    try { sessionStorage.setItem(readingStorageKey, JSON.stringify([...readingPositions])) }
+    catch { /* Keep the in-memory positions when storage is unavailable. */ }
+}
+
+function schedulePositionSave() {
+    if (saveTimer === undefined) saveTimer = setTimeout(savePositions, 200)
+}
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) savePositions() })
+window.addEventListener('pagehide', savePositions)
 
 function readingKey(guild: string | null, channel: string) {
     return `${cursor.group}:${cursor.position}:${guild ?? ''}:${channel}`
@@ -45,14 +82,19 @@ export function rememberArchiveReadingPosition(guild: string | null, channel: st
     const key = readingKey(guild, channel)
     readingPositions.delete(key)
     readingPositions.set(key, position)
-    if (readingPositions.size > 400) {
+    if (readingPositions.size > maxReadingPositions) {
         const oldest = readingPositions.keys().next().value
         if (oldest !== undefined) readingPositions.delete(oldest)
     }
+    schedulePositionSave()
 }
 
 export function restoredArchiveReadingPosition(guild: string | null, channel: string) {
-    return readingRestore ? readingPositions.get(readingKey(guild, channel)) : undefined
+    return readingRestore || initialReadingRestore ? readingPositions.get(readingKey(guild, channel)) : undefined
+}
+
+export function restoreReadingPositionOnInitialMount() {
+    initialReadingRestore = !!documentCursor && (load?.type === 'reload' || load?.type === 'back_forward')
 }
 
 export function beginArchiveReadingRestore() {
@@ -62,6 +104,7 @@ export function beginArchiveReadingRestore() {
 
 export function cancelArchiveReadingRestore() {
     readingRestore = undefined
+    initialReadingRestore = false
 }
 
 function forgetForwardEntries() {
@@ -97,6 +140,7 @@ export function pushArchiveHistory(route: object, url: string) {
             const [group, position] = key.split(':', 2)
             if (group === next.group && Number(position) >= next.position) readingPositions.delete(key)
         }
+        schedulePositionSave()
     }
     cursor = next
     end = next.position

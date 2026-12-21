@@ -222,11 +222,84 @@ def controls(page, width):
     page.reload()
 
 
+def verify_reading_position(page):
+    def message_id(index):
+        return str(1300000000000000000 + index * 2000000000000).zfill(24)
+
+    def permalink(channel, index):
+        return BASE + '/?' + urlencode(dict(guild=SERVER, channel=channel, channelmessage=message_id(index)))
+
+    def timeline(route):
+        channel = parse_qs(urlparse(route.request.url).query)['channel_id'][0]
+        messages = []
+        for index in range(60):
+            body = f'Archive message {index}. ' + 'A long line of archived text. ' * 10
+            if channel == CHANNEL and index == 24:
+                body += f' [Open the thread]({permalink(THREAD, 8)})'
+            message = dict(_id=message_id(index), type='Default', guildId=SERVER, channelId=channel,
+                           timestamp='2025-01-02T03:00:05Z',
+                           author=dict(_id=USER, name='Robin'), content=[dict(content=body)])
+            messages.append(message)
+        route.fulfill(json=dict(messages=messages, prevPage=None, nextPage=None))
+
+    def row(panel, index):
+        return f'main > .{panel} .scroll-container > [data-messageid="{message_id(index)}"]'
+
+    def scroll_to(panel, index):
+        selector = row(panel, index)
+        expect(page.locator(f'main > .{panel} .scroll-container')).to_have_attribute('aria-busy', 'false')
+        page.locator(selector).evaluate('''(row) => {
+            const list = row.parentElement
+            list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top + 7
+        }''')
+        # Let the scroll handler capture the new anchor before navigating.
+        page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+        verify_position(panel, index)
+
+    def verify_position(panel, index):
+        page.wait_for_function('''selector => {
+            const row = document.querySelector(selector)
+            if (!row || row.parentElement.getAttribute('aria-busy') !== 'false') return false
+            const offset = row.getBoundingClientRect().top - row.parentElement.getBoundingClientRect().top
+            return Math.abs(offset + 7) <= 2
+        }''', arg=row(panel, index))
+
+    page.route('**/api/guild/messages?*', timeline)
+    try:
+        page.goto(permalink(CHANNEL, 8))
+        expect(page.locator(row('channel', 8) + '.target')).to_be_visible()
+        scroll_to('channel', 23)
+        page.locator(row('channel', 24)).get_by_role('link', name='Open the thread').click()
+        expect(page.locator(row('thread', 8) + '.target')).to_be_visible()
+        scroll_to('thread', 25)
+        thread_url = page.url
+        page.reload()
+        verify_position('thread', 25)
+        expect(page).to_have_url(thread_url)
+
+        fresh_tab = page.context.new_page()
+        try:
+            fresh_tab.route('**/api/**', api)
+            fresh_tab.route('**/api/guild/messages?*', timeline)
+            fresh_tab.goto(thread_url)
+            expect(fresh_tab.locator(row('thread', 8) + '.target')).to_be_in_viewport()
+        finally:
+            fresh_tab.close()
+        page.bring_to_front()
+        page.go_back()
+        verify_position('channel', 23)
+        page.go_forward()
+        verify_position('thread', 25)
+    finally:
+        page.unroute('**/api/guild/messages?*', timeline)
+
+
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=os.getenv('CHROME_BIN'))
     for width in [1280, 390]:
-        page = browser.new_page(viewport=dict(width=width, height=780), has_touch=width < 800)
-        page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+        context = browser.new_context(viewport=dict(width=width, height=780), has_touch=width < 800)
+        page = context.new_page()
+        context.grant_permissions(['clipboard-read', 'clipboard-write'])
         page.set_default_timeout(6000)
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -294,7 +367,8 @@ with sync_playwright() as playwright:
         page.locator('.post').click()
         expect(page).to_have_url(re.compile('thread=' + POST))
         expect(page.locator('.thread-wrapper .message[data-id]').first).to_be_visible()
+        verify_reading_position(page)
         assert not errors, errors
         print(width, 'passed')
-        page.close()
+        context.close()
     browser.close()
