@@ -138,6 +138,9 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     if (showMessageLinkMenu(e, anchor)) return
     const row = target?.closest('.message[data-id]')
     const items: MenuItem[] = []
+    const archivedLink = target?.closest<HTMLElement>('[data-archived-discord-url]')
+    const archivedUrl = archivedLink?.dataset.archivedDiscordUrl
+    if (archivedUrl) items.push(copyLinkMenuItem('Copy Original Link', archivedUrl))
     if (target?.closest('[data-archive-command]')) items.push(...commandMenuItems(message))
     const opener = options.opener ?? (e.currentTarget instanceof HTMLElement ? e.currentTarget : null)
     const selectedSpoiler = target?.closest<HTMLButtonElement>(concealedSpoilerButton)
@@ -220,5 +223,5 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     }
     items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
     const trigger = target?.closest<HTMLElement>('a[href], time[data-context], [data-archive-image-control], [data-copy-code], [data-archive-text-preview], video[data-context], .text-spoiler[tabindex], button, input')
-    showMenu(e, items, trigger ?? anchor ?? sticker ?? options.opener)
+    showMenu(e, items, trigger ?? anchor ?? archivedLink ?? sticker ?? options.opener)
 }
