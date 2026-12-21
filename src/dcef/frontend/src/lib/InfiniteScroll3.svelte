@@ -9,9 +9,7 @@
     import { archiveDayFromCursor, localDay, renderDate, snowflakeToDate } from '../js/time'
     import { jumpToHistoryEdge, takeHistoryEdgeFocus } from './historyNavigation'
     import { messageArrow, messageKeyboardItem } from './message/messageKeyboard'
-    import { showMenu } from '../js/stores/menuStore'
-    import { copyMessageLinkMenuItems } from './linkActions'
-    import ArchiveIcon from './ArchiveIcon.svelte'
+    import UnavailableMessageActions from './message/UnavailableMessageActions.svelte'
 
     type Edge = 'before' | 'after'
     type Direction = Edge | 'around' | 'first' | 'last'
@@ -37,13 +35,7 @@
     let unavailableMessage = $state(false)
     let unavailableNotice: HTMLDivElement | undefined = $state()
 
-    function unavailableActions(event: MouseEvent) {
-        if (!scrollToMessageId || !/^\d{1,24}$/.test(scrollToMessageId)) return
-        const control = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-context]') : null
-        showMenu(event, copyMessageLinkMenuItems({
-            guildId, channelId: conversationId, _id: scrollToMessageId.padStart(24, '0')
-        }), control ?? unavailableNotice)
-    }
+    let unavailableActions = $state<ReturnType<typeof UnavailableMessageActions>>()
     let dateGap = $state('')
     let highlightedDateMessage = $state<string>()
     let failed = $state(false)
@@ -278,14 +270,14 @@
 </script>
 
 {#if unavailableMessage}
-    <div class="unavailable-message unavailable-with-actions" role="group" aria-label="Unavailable message" oncontextmenu={unavailableActions}>
+    <div class="unavailable-message unavailable-with-actions" role="group" aria-label="Unavailable message"
+        oncontextmenu={event => unavailableActions?.open(event)}>
         <div role="status" tabindex="-1" data-context bind:this={unavailableNotice}>
             {messages.length
                 ? 'This message is unavailable in this archive. Showing nearby messages.'
                 : 'This message is unavailable in this archive.'}
         </div>
-        <button type="button" data-context data-touch-context aria-haspopup="menu" aria-label="Unavailable message actions"
-            title="Unavailable message actions" onclick={unavailableActions}><ArchiveIcon name="more" size={18} /></button>
+        <UnavailableMessageActions bind:this={unavailableActions} {guildId} channelId={conversationId} messageId={scrollToMessageId} />
     </div>
 {/if}
 {#if dateGap}<div class="unavailable-message" role="status">{dateGap}</div>{/if}
@@ -324,9 +316,6 @@
         font-size: 13px;
     }
     .unavailable-with-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .unavailable-with-actions button { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 6px; cursor: pointer; }
-    .unavailable-with-actions button:hover { background: var(--hover); }
-    @media (pointer: coarse) { .unavailable-with-actions button { width: 44px; height: 44px; } }
     .wrapper {
         position: relative;
         min-height: 0;

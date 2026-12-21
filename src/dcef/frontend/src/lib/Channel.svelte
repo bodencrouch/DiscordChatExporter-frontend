@@ -12,6 +12,7 @@
     import InfiniteScroll3 from "./InfiniteScroll3.svelte";
     import ChannelStart from "./message/ChannelStart.svelte";
     import Message from "./message/Message.svelte";
+    import UnavailableMessageActions from './message/UnavailableMessageActions.svelte'
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
@@ -62,6 +63,8 @@
             <div class="empty">
                 <h2>{guildState.guildId && !guildState.guild ? 'Server unavailable' : 'Channel unavailable'}</h2>
                 <p>This conversation is unavailable in this archive.</p>
+                <UnavailableMessageActions guildId={guildState.guildId} channelId={apiChannelId}
+                    messageId={guildState.channelMessageId} showLabel />
                 <button onclick={() => archive.panel = 'switch'}>Browse channels and servers</button>
             </div>
         {:else if guildState.channel?.type === 'GuildForum'}

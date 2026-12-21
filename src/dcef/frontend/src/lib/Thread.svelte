@@ -21,6 +21,7 @@
     import ChannelStart from "./message/ChannelStart.svelte";
     import Message from "./message/Message.svelte";
     import { focusConversationSearch } from './search/focusConversationSearch'
+    import UnavailableMessageActions from './message/UnavailableMessageActions.svelte'
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
@@ -119,7 +120,11 @@
     <div class="thread">
 
         {#if apiThreadId && !guildState.thread}
-            <div class="empty">This thread is unavailable in this archive.</div>
+            <div class="empty">
+                <p>This thread is unavailable in this archive.</p>
+                <UnavailableMessageActions guildId={guildState.guildId} channelId={apiThreadId}
+                    messageId={guildState.threadMessageId} showLabel />
+            </div>
         {:else if apiThreadId}
             {#key apiThreadId}
                 {#key guildState.threadMessageRevision}
