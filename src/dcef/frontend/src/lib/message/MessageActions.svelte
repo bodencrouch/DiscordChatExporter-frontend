@@ -23,19 +23,21 @@
         {#if showMore}{@render moreButton()}{/if}
     </div>
 {:else}
-    <div class="actions" class:expanded role="group" aria-label="Message quick actions">
-        <button type="button" title="Add Reaction" aria-haspopup="dialog" onclick={event => openReactionPicker(message, event.currentTarget)}>
-            <ArchiveIcon name="reaction" size={17} />
-        </button>
-        <button type="button" title={saved ? 'Remove bookmark' : 'Save message'} aria-pressed={saved} onclick={() => toggleBookmark(message)}>
-            <ArchiveIcon name="saved" size={17} filled={saved} />
-        </button>
-        {#if text}
-        <button type="button" title="Copy message text" onclick={() => copy(text)}><ArchiveIcon name="copy" size={17} /></button>
-        {/if}
-        <button type="button" title="Copy message link" onclick={() => copyLink('Copy Message Link', archiveMessageLink(message))}><ArchiveIcon name="link" size={17} /></button>
-        <button type="button" title="Mark unread" onclick={() => markUnread(message)}><ArchiveIcon name="unread" size={17} /></button>
-        {@render moreButton()}
+    <div class="actions-slot">
+        <div class="actions" class:expanded role="group" aria-label="Message quick actions">
+            <button type="button" title="Add Reaction" aria-haspopup="dialog" onclick={event => openReactionPicker(message, event.currentTarget)}>
+                <ArchiveIcon name="reaction" size={17} />
+            </button>
+            <button type="button" title={saved ? 'Remove bookmark' : 'Save message'} aria-pressed={saved} onclick={() => toggleBookmark(message)}>
+                <ArchiveIcon name="saved" size={17} filled={saved} />
+            </button>
+            {#if text}
+                <button type="button" title="Copy message text" onclick={() => copy(text)}><ArchiveIcon name="copy" size={17} /></button>
+            {/if}
+            <button type="button" title="Copy message link" onclick={() => copyLink('Copy Message Link', archiveMessageLink(message))}><ArchiveIcon name="link" size={17} /></button>
+            <button type="button" title="Mark unread" onclick={() => markUnread(message)}><ArchiveIcon name="unread" size={17} /></button>
+            {@render moreButton()}
+        </div>
     </div>
 {/if}
 
@@ -48,10 +50,11 @@
 {/snippet}
 
 <style>
-    .actions { display: flex; position: absolute; top: -15px; right: 14px; z-index: 2; border: 1px solid var(--edge); border-radius: 8px; background: var(--chat); box-shadow: 0 2px 5px #0003; opacity: 0; pointer-events: none; }
-    :global(.message[data-id]:hover) > .actions,
-    :global(.message[data-id]:focus-visible) > .actions,
-    :global(.message[data-id]:has(:focus-visible)) > .actions,
+    .actions-slot { position: absolute; inset: -15px 14px 0 auto; z-index: 2; pointer-events: none; }
+    .actions { display: flex; position: sticky; top: 0; border: 1px solid var(--edge); border-radius: 8px; background: var(--chat); box-shadow: 0 2px 5px #0003; opacity: 0; pointer-events: none; }
+    :global(.message[data-id]:hover) > .actions-slot > .actions,
+    :global(.message[data-id]:focus-visible) > .actions-slot > .actions,
+    :global(.message[data-id]:has(:focus-visible)) > .actions-slot > .actions,
     .actions.expanded { opacity: 1; pointer-events: auto; }
     button { width: 32px; height: 32px; display: grid; place-items: center; color: var(--text-normal); cursor: pointer; border-radius: 6px; }
     button:hover { background: var(--hover); color: var(--text); }
@@ -62,15 +65,16 @@
     .jump-actions button:hover, .jump-actions .more[aria-expanded=true] { background: var(--surface-selected); }
     .jump-btn { width: auto; padding-inline: 9px; font-size: 13px; font-weight: 600; }
     @container messages (max-width: 420px) {
-        .actions { top: 0; right: 5px; }
+        .actions-slot { top: 0; right: 5px; }
         .actions button:not(.more) { display: none; }
-        :global(.message[data-id]):has(> .actions) { padding-right: 40px; }
+        :global(.message[data-id]):has(> .actions-slot) { padding-right: 40px; }
     }
     @media (hover:none) {
-        .actions { opacity: 1; pointer-events: auto; top: 0; right: 5px; }
+        .actions-slot { top: 0; right: 5px; }
+        .actions { opacity: 1; pointer-events: auto; }
         .actions { background: transparent; box-shadow: none; border: none; }
         .actions button:not(.more) { display: none; }
-        :global(.message[data-id]):has(> .actions) { padding-right: 40px; }
+        :global(.message[data-id]):has(> .actions-slot) { padding-right: 40px; }
         .jump-actions button { min-width: 40px; height: 40px; }
     }
 </style>
