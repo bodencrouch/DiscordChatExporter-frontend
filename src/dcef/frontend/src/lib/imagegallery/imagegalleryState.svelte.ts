@@ -54,10 +54,18 @@ function appendEntries(entries: GalleryEntry[]) {
 
 function closeGallery() {
     isGalleryShown = false;
-    if (opener?.isConnected) opener.focus({ preventScroll: true });
+    const trigger = opener;
     opener = null;
     sources = undefined;
     pagination = undefined;
+    if (!trigger?.isConnected) return;
+    trigger.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+        // A touch release can return native focus to the underlying dialog.
+        const active = document.activeElement;
+        if (isGalleryShown || !trigger.isConnected || active === trigger) return;
+        if (active === document.body || active === trigger.closest('dialog[open]')) trigger.focus({ preventScroll: true });
+    });
 }
 
 export function getImagegalleryState() {
