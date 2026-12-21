@@ -18,6 +18,8 @@
     let dialog = $state<HTMLDialogElement>();
     let closeButton = $state<HTMLButtonElement>();
     let image = $state<HTMLImageElement>();
+    let imageViewport = $state<HTMLDivElement>();
+    let zoomButton = $state<HTMLButtonElement>();
     let thumbnails = $state<HTMLDivElement>();
     let loadedUrl = $state('');
     let previewWidth = $state(0);
@@ -44,6 +46,9 @@
     let olderStatus = $state('');
     const hasOlder = $derived(gallery.pagination?.hasOlder() ?? false);
     let swipe: { x: number; y: number; pointerId: number } | null = null;
+    let pan: { x: number; y: number; left: number; top: number; pointerId: number } | null = null;
+    let dragging = $state(false);
+    let suppressPreviewClick = false;
     let startedOnBackdrop = false;
 
     $effect(() => {
@@ -76,6 +81,9 @@
         loadedUrl = '';
         fullSize = false;
         swipe = null;
+        pan = null;
+        dragging = false;
+        suppressPreviewClick = false;
         startedOnBackdrop = false;
         gallery.closeGallery();
     }
@@ -87,6 +95,8 @@
         olderStatus = '';
         retryingUrl = '';
         fullSize = false;
+        pan = null;
+        dragging = false;
         gallery.selectAsset(index);
         if (focusThumbnail) void tick().then(() => {
             if (gallery.isGalleryShown && gallery.shownAssetIndex === index) {
@@ -155,19 +165,69 @@
 
     function pointerDown(event: PointerEvent) {
         startedOnBackdrop = event.target === dialog;
+        if (!event.isPrimary) return;
+        suppressPreviewClick = false;
         const target = event.target;
+        if (zoomed && event.pointerType !== 'touch' && event.button === 0 && image && target === image && imageViewport) {
+            pan = { x: event.clientX, y: event.clientY, left: imageViewport.scrollLeft,
+                top: imageViewport.scrollTop, pointerId: event.pointerId };
+            image.setPointerCapture(event.pointerId);
+            return;
+        }
         if (zoomed || event.pointerType !== 'touch' || !(target instanceof Element) ||
             !target.closest('.imgbox') || target.closest('button, a')) return;
         swipe = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
     }
 
+    function pointerMove(event: PointerEvent) {
+        if (!pan || pan.pointerId !== event.pointerId || !imageViewport) return;
+        const dx = event.clientX - pan.x;
+        const dy = event.clientY - pan.y;
+        if (!dragging && Math.hypot(dx, dy) < 5) return;
+        dragging = true;
+        suppressPreviewClick = true;
+        imageViewport.scrollLeft = pan.left - dx;
+        imageViewport.scrollTop = pan.top - dy;
+    }
+
+    function stopPan(event: PointerEvent) {
+        if (pan?.pointerId !== event.pointerId) return;
+        pan = null;
+        dragging = false;
+    }
+
     function pointerUp(event: PointerEvent) {
+        stopPan(event);
         if (!swipe || swipe.pointerId !== event.pointerId) return;
         const { x, y } = swipe;
         swipe = null;
         const dx = event.clientX - x;
         const dy = event.clientY - y;
-        if (Math.abs(dx) >= 55 && Math.abs(dx) > Math.abs(dy) * 1.4) navigate(dx < 0 ? 1 : -1);
+        if (Math.abs(dx) >= 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            suppressPreviewClick = true;
+            navigate(dx < 0 ? 1 : -1);
+        }
+    }
+
+    async function clickPreview(event: MouseEvent) {
+        if (!image || event.target !== image || !imageViewport || !canZoom || suppressPreviewClick) return;
+        if (zoomed) {
+            fullSize = false;
+            await tick();
+            zoomButton?.focus({preventScroll: true});
+            return;
+        }
+        const zoomedImage = image;
+        const fit = image.getBoundingClientRect();
+        const pointX = (event.clientX - fit.left) / fit.width;
+        const pointY = (event.clientY - fit.top) / fit.height;
+        fullSize = true;
+        await tick();
+        if (image !== zoomedImage || !zoomed || !imageViewport) return;
+        const enlarged = image.getBoundingClientRect();
+        imageViewport.scrollBy({ left: enlarged.left + pointX * enlarged.width - event.clientX,
+            top: enlarged.top + pointY * enlarged.height - event.clientY });
+        imageViewport.focus({preventScroll: true});
     }
 
     async function copyLink() {
@@ -246,9 +306,11 @@
 
 <dialog class="gallery-wrapper" aria-label="Image gallery" data-context-host bind:this={dialog} onclose={onClose}
     oncontextmenu={showImageActions} onkeydown={handleKeys}
-    onpointerdown={pointerDown} onpointerup={pointerUp} onpointercancel={() => swipe = null}
+    onpointerdown={pointerDown} onpointermove={pointerMove} onpointerup={pointerUp}
+    onpointercancel={event => { stopPan(event); swipe = null; }}
+    onlostpointercapture={stopPan}
     onmousedown={(event) => { startedOnBackdrop = event.target === dialog; }}
-    onclick={(event) => { if (startedOnBackdrop && event.target === dialog) dialog?.close(); }}>
+    onclick={(event) => { if (startedOnBackdrop && event.target === dialog) dialog?.close(); else void clickPreview(event); }}>
     {#if gallery.isGalleryShown && asset}
         <section class="gallery-panel" class:has-thumbnails={gallery.assetsCount > 1}>
             <header>
@@ -269,9 +331,9 @@
                         aria-disabled={hasOlder && gallery.shownAssetIndex === 0} onclick={() => navigate(-1)}>‹</button>
                 {/if}
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex (The full-size image needs a keyboard-scrollable region.) -->
-                <div class="imgbox" class:zoomed data-context role={zoomed ? 'region' : undefined}
+                <div class="imgbox" class:zoomed class:zoomable={canZoom} class:dragging data-context role={zoomed ? 'region' : undefined}
                     aria-label={zoomed ? 'Full size image' : undefined} tabindex={zoomed ? 0 : undefined}
-                    bind:clientWidth={viewportWidth} bind:clientHeight={viewportHeight}>
+                    bind:this={imageViewport} bind:clientWidth={viewportWidth} bind:clientHeight={viewportHeight}>
                     {#key gallery.shownAssetIndex}
                         <MediaSpoiler spoiler={isSpoilerAttachment(asset)} initiallyRevealed={gallery.isRevealed}
                             onReveal={gallery.revealAsset} label="Reveal spoiler image"
@@ -326,7 +388,8 @@
             <footer>
                 {#if !concealed && url}
                     {#if canZoom}
-                        <button type="button" onclick={() => fullSize = !fullSize}>{zoomed ? 'Fit to window' : 'View full size'}</button>
+                        <button type="button" bind:this={zoomButton} data-context data-touch-context data-touch-suppress-click
+                            onclick={() => fullSize = !fullSize}>{zoomed ? 'Fit to window' : 'View full size'}</button>
                     {/if}
                     {#if failedUrl !== url}
                         <a href={url} target="_blank" rel="noopener noreferrer">Open original</a>
@@ -463,6 +526,9 @@
     .imgbox.zoomed :global(.spoiler) { width: auto; height: auto; max-width: none; }
 
     .zoomed img { max-width: none; max-height: none; }
+    .zoomable:not(.zoomed) img { cursor: zoom-in; }
+    .zoomed img { cursor: grab; user-select: none; }
+    .dragging img { cursor: grabbing; }
 
     .thumbnails {
         display: flex;
