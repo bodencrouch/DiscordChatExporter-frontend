@@ -73,6 +73,10 @@ export function conversationSearchTerms(text: string) {
         .join(' ')
 }
 
+export function isConversationScopedSearch(text: string) {
+    return searchTokens(text).some(({ raw }) => /^in_id:[0-9]{1,24}$/i.test(raw))
+}
+
 export function searchHighlightPattern(text: string, filterKeys: ReadonlySet<string>) {
     const terms = searchTokens(text).flatMap(({raw}) => {
         const filter = splitFilter(raw)

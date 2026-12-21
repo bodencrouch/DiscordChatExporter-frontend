@@ -4,6 +4,7 @@
     import Icon from "../icons/Icon.svelte";
     import SearchAutoComplete from "./SearchAutoComplete.svelte";
     import { getSearchState } from "./searchState.svelte";
+    import { isConversationScopedSearch } from './searchQuery'
 
     const searchState = getSearchState();
     const guildState = getGuildState();
@@ -60,7 +61,7 @@
             if (domInput) {
                 domInput.blur();
             }
-            if (!layoutState.mobile) await guildState.changeThreadId(null, null)
+            if (!layoutState.mobile && !isConversationScopedSearch(searchTerm)) guildState.changeThreadId(null, null)
             searchState.setSearchPrompt(searchTerm);
             searchState.search();
             searchState.addToSearchHistory(searchTerm)

@@ -1,4 +1,5 @@
 import { getSearchState } from "../../lib/search/searchState.svelte";
+import { isConversationScopedSearch } from '../../lib/search/searchQuery'
 
 const searchState = getSearchState();
 
@@ -12,7 +13,8 @@ let windowWidth = $state(window.innerWidth);
 let windowHeight = $state(window.innerHeight);
 let mobile = $derived(windowWidth < 800);
 let mobileSearchOpen = $derived(mobile && !searchState.searchManuallyHidden);
-let searchshown = $derived(!searchState.searchManuallyHidden && searchState.canBeVisible && (!threadshown || mobile));
+let searchshown = $derived(!searchState.searchManuallyHidden && searchState.canBeVisible &&
+    (!threadshown || mobile || isConversationScopedSearch(searchState.submittedSearchPrompt)));
 
 let channelpinnedshown = $state(false);
 let threadpinnedshown = $state(false);

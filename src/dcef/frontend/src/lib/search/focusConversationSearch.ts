@@ -16,6 +16,7 @@ export async function focusConversationSearch(channelId: string | null) {
         }
         search.setSearchPrompt(prompt, false)
     }
+    layout.hideChannelPinned()
     layout.hideThreadPinned()
     layout.hideSidePanel()
     if (layout.mobile) search.showSearch()

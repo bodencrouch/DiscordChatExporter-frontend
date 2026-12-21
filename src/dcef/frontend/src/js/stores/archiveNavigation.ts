@@ -3,6 +3,7 @@ import { archive } from './archive.svelte'
 import { getGuildState } from './guildState.svelte'
 import { getLayoutState } from './layoutState.svelte'
 import { getSearchState } from '../../lib/search/searchState.svelte'
+import { isConversationScopedSearch } from '../../lib/search/searchQuery'
 import { directMessagesId } from '../channelGroups'
 
 export type ArchiveDestination = { guild: string | null; channel?: string; id?: string }
@@ -97,6 +98,10 @@ export async function openArchiveDestination(item: ArchiveDestination, preserveD
     const parentId = parent?._id ?? item.channel
     const thread = parentId !== item.channel
     const cursor = item.id ?? archive.unread[item.channel]?.message ?? null
+    if (thread && preserveDesktopSearch) {
+        const search = getSearchState()
+        if (isConversationScopedSearch(search.submittedSearchPrompt)) search.hideSearch()
+    }
     layout.hideChannelPinned()
     layout.hideThreadPinned()
     if (!thread) guild.changeThreadId(null, null)

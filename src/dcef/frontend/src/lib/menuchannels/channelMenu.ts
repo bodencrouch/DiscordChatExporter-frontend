@@ -4,7 +4,7 @@ import type { Channel } from '../../js/interfaces'
 import { archive, markRead, openChannelDetails, openSharedItems, openThreads, toggleFavorite, toggleFollowedThread } from '../../js/stores/archive.svelte'
 import { findChannel } from '../../js/stores/guildState.svelte'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
-import { searchArchive } from '../message/messageRightClick'
+import { focusConversationSearch } from '../search/focusConversationSearch'
 import { openInNewTabItem } from '../linkActions'
 
 export function channelMenu(e: MouseEvent, channel: Channel, thread = false, options: {
@@ -28,7 +28,10 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
         {name: 'View ' + kind + ' Details', icon: 'info', action: () => openChannelDetails(channel, opener)},
         ...(parent?.threads.length && opener ? [{name: 'Browse Threads', icon: 'search' as const, action: () => openThreads(parent, opener)}] : []),
         {name: 'Shared Media', icon: 'media', action: () => openSharedItems(channel)},
-        {name: 'Search in ' + kind, icon: 'search', action: () => searchArchive('in_id:' + id)},
+        {name: 'Search in ' + kind, icon: 'search', action: () => {
+            if (opener?.closest('dialog')) archive.panel = ''
+            return focusConversationSearch(channel._id)
+        }},
         muteMenuItem(channel.guildId, kind, channel._id),
         {name: favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: 'saved', action: () => {
             if (toggleFavorite(channel._id) && favorite) options.afterRemove?.()
