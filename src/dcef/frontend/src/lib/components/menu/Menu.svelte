@@ -79,10 +79,24 @@
     }
 
     function positionBranch() {
-        if (compact || !submenu) return
-        const anchor = root?.querySelectorAll<HTMLButtonElement>('[role=menuitem]')[branch]
+        if (compact || !root || !submenu) return
+        const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('[role=menuitem]'))
+        const anchor = buttons[branch]
         if (!anchor) return
         const rect = anchor.getBoundingClientRect()
+        const bounds = root.getBoundingClientRect()
+        if (rect.bottom <= bounds.top || rect.top >= bounds.bottom) {
+            const restore = submenu.contains(document.activeElement)
+            void closeBranch()
+            if (restore) {
+                const visible = buttons.findIndex(button => {
+                    const row = button.getBoundingClientRect()
+                    return row.top >= bounds.top && row.bottom <= bounds.bottom
+                })
+                if (visible >= 0) move(visible, false, false)
+            }
+            return
+        }
         const {width, height} = submenu.getBoundingClientRect()
         const x = rect.right + width + 10 <= innerWidth ? rect.right + 4 : rect.left - width - 4
         submenu.style.left = Math.max(6, Math.min(x, innerWidth - width - 6)) + 'px'
@@ -179,6 +193,17 @@
         else if (e.key === 'ArrowRight' && !child && items[index]?.children?.length) void openBranch(index, true)
         else if (e.key === 'ArrowDown') move(index + 1, child)
         else if (e.key === 'ArrowUp') move(index - 1, child)
+        else if (e.key === 'PageDown' || e.key === 'PageUp') {
+            const panel = child ? submenu : root
+            const bounds = panel?.getBoundingClientRect()
+            const buttons = panel ? Array.from(panel.querySelectorAll('[role=menuitem]')) : []
+            const visible = bounds ? buttons.filter(button => {
+                const row = button.getBoundingClientRect()
+                return row.top >= bounds.top && row.bottom <= bounds.bottom
+            }).length : 0
+            const step = Math.max(1, visible - 1) * (e.key === 'PageDown' ? 1 : -1)
+            move(Math.max(0, Math.min(items.length - 1, index + step)), child)
+        }
         else if (e.key === 'Home') move(0, child)
         else if (e.key === 'End') move(items.length - 1, child)
         else if (e.key === 'Enter' || e.key === ' ') choose(items[index], index)

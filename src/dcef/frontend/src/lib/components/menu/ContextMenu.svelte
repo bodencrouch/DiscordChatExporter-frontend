@@ -76,14 +76,14 @@
         document.addEventListener('scroll', cancelHold, capture)
         window.addEventListener('blur', cancelHold, { signal })
         document.addEventListener('contextmenu', event => {
-            // Keyboard and long-press handlers dispatch their own context events.
-            if (!event.isTrusted) return
             const fromTouch = event instanceof PointerEvent && event.pointerType === 'touch'
-            if (suppressRelease && (fromTouch || !(event instanceof PointerEvent) || !event.pointerType)) {
+            if (suppressRelease && (fromTouch || (event.isTrusted && (!(event instanceof PointerEvent) || !event.pointerType)))) {
                 event.preventDefault()
                 event.stopImmediatePropagation()
                 return
             }
+            // Keyboard and long-press handlers dispatch their own non-pointer context events.
+            if (!event.isTrusted) return
             // Some browsers emit their native context event before our timer expires.
             if (held) {
                 cancelHold()
