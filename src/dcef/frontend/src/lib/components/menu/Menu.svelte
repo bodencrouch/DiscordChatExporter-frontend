@@ -292,6 +292,26 @@
         if ((!root || !path.includes(root)) && (!submenu || !path.includes(submenu))) close()
     }
 
+    function contextBehindScrim(event: MouseEvent) {
+        event.preventDefault()
+        event.stopPropagation()
+        if (event.button !== 2 || (event instanceof PointerEvent && event.pointerType === 'touch')) return
+
+        const {clientX, clientY} = event
+        const backdrop = event.currentTarget
+        const target = document.elementsFromPoint(clientX, clientY).find(element => element !== backdrop)
+        const dialog = trigger?.closest('dialog[open]')
+        close(true)
+        if (!target?.closest('[data-context]') || (dialog && !dialog.contains(target))) return
+
+        // Let the outgoing menu detach its outside-click handlers before opening the next one.
+        queueMicrotask(() => {
+            if (target.isConnected) target.dispatchEvent(new MouseEvent('contextmenu', {
+                bubbles: true, cancelable: true, composed: true, button: 2, clientX, clientY
+            }))
+        })
+    }
+
     onMount(() => {
         if (!root) return
         const {width, height} = root.getBoundingClientRect()
@@ -342,7 +362,7 @@
 {/snippet}
 
 <button class="scrim" tabindex="-1" aria-label="Dismiss actions"
-    onclick={event => { event.stopPropagation(); close(true) }}></button>
+    onclick={event => { event.stopPropagation(); close(true) }} oncontextmenu={contextBehindScrim}></button>
 <div class="context" tabindex="-1" role="menu" aria-label="Actions" bind:this={root}
     style:--sheet-offset={sheetOffset + 'px'}
     hidden={compact && branch >= 0} onscroll={positionBranch} oncontextmenu={event => event.preventDefault()}>
