@@ -298,6 +298,7 @@
     }
 
     import MenuCategories from "./lib/menuchannels/MenuCategories.svelte";
+    import ChannelSidebarResize from './lib/menuchannels/ChannelSidebarResize.svelte'
     import Guilds from "./lib/Guilds.svelte";
     import HeaderMain from "./lib/HeaderMain.svelte";
     import SearchResults from "./lib/search/SearchResults.svelte";
@@ -358,6 +359,34 @@
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
+    const sidebarWidthKey = 'dcef.channelSidebarWidth.v1'
+    const minimumSidebarWidth = 180
+    const maximumSidebarWidth = $derived(Math.min(420, Math.floor(layoutState.windowWidth *
+      (layoutState.searchshown || layoutState.threadshown ? 0.28 : 0.36))))
+    const defaultSidebarWidth = $derived(Math.max(225, Math.min(288, Math.round(layoutState.windowWidth * 0.19))))
+    let preferredSidebarWidth = $state(readSidebarWidth())
+    let previewSidebarWidth = $state<number | null>(null)
+    const sidebarWidth = $derived(Math.max(minimumSidebarWidth, Math.min(maximumSidebarWidth,
+      previewSidebarWidth ?? preferredSidebarWidth ?? defaultSidebarWidth)))
+
+    function readSidebarWidth() {
+      try {
+        const value = Number(localStorage.getItem(sidebarWidthKey))
+        return Number.isInteger(value) && value >= minimumSidebarWidth && value <= 420 ? value : null
+      } catch {
+        return null
+      }
+    }
+
+    function saveSidebarWidth(width: number | null) {
+      preferredSidebarWidth = width
+      try {
+        if (width === null) localStorage.removeItem(sidebarWidthKey)
+        else localStorage.setItem(sidebarWidthKey, String(width))
+      } catch {
+        // Retain the width for this session if browser storage is unavailable.
+      }
+    }
 
 </script>
 
@@ -386,9 +415,16 @@
     class:mobilesidepanelshown={layoutState.mobilesidepanelshown} class:mobilesidepanelhidden={!layoutState.mobilesidepanelshown}
     class:threadshown={layoutState.threadshown} class:threadhidden={!layoutState.threadshown}
     class:mobilesearchopen={layoutState.mobileSearchOpen}
+    style:--channel-sidebar-width={sidebarWidth + 'px'}
     >
       <div id="archive-server-list" data-keyboard-section class="guilds" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><Guilds /></div>
-      <div id="archive-channel-list" data-keyboard-section class="channels" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><MenuCategories /></div>
+      <div id="archive-channel-list" data-keyboard-section class="channels" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}>
+        <MenuCategories />
+        {#if !layoutState.mobile}
+          <ChannelSidebarResize width={sidebarWidth} minimum={minimumSidebarWidth} maximum={maximumSidebarWidth}
+            onPreview={width => previewSidebarWidth = width} onSave={saveSidebarWidth} />
+        {/if}
+      </div>
       <div class="header-main" data-keyboard-section={layoutState.mobile ? '' : undefined}
           inert={layoutState.mobile && layoutState.threadshown && !layoutState.mobileSearchOpen}><HeaderMain /></div>
       <div data-keyboard-section class="channel" inert={layoutState.mobile && (layoutState.threadshown || layoutState.mobilesidepanelshown || layoutState.searchshown)}>
@@ -426,6 +462,8 @@
   }
   .channels {
     grid-area: channels;
+    position: relative;
+    min-width: 0;
   }
   .header-main {
     grid-area: header-main;
@@ -476,7 +514,7 @@
     grid-template-areas:
     "guilds channels header-main"
     "guilds channels        channel";
-    grid-template-columns: 72px clamp(225px, 19vw, 288px) 1fr;
+    grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr);
     grid-template-rows: 47px 1fr;
   }
   main.desktop.searchhidden.threadhidden .search-results {
@@ -493,7 +531,7 @@
     grid-template-areas:
     "guilds channels header-main    thread"
     "guilds channels        channel thread";
-    grid-template-columns: 72px clamp(225px, 19vw, 288px) 1fr 1fr;
+    grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr) minmax(0, 1fr);
     grid-template-rows: 47px 1fr;
   }
   main.desktop.searchhidden.threadshown .search-results {
@@ -508,7 +546,7 @@
     "guilds channels header-main    header-main   "
     "guilds channels        channel search-results";
 
-    grid-template-columns: 72px clamp(225px, 19vw, 288px) minmax(0, 1fr) min(38vw, 420px);
+    grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr) min(38vw, 420px);
     grid-template-rows: 47px 1fr;
   }
   main.desktop.searchshown.threadshown .search-results,
