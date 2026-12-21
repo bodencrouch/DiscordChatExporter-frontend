@@ -49,6 +49,16 @@
             if (layoutState.mobile && !dismissSuggestions) searchState.hideSearch(true)
             return
         }
+        if (event.key === 'Enter' && autocomplete.openPastedPermalink(event)) {
+            event.preventDefault()
+            return
+        }
+        if (autocomplete.hasPastedPermalink() && (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) {
+            event.preventDefault()
+            event.stopPropagation()
+            event.currentTarget.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true}))
+            return
+        }
         if ((event.key === 'Enter' || event.key === 'Tab') && focused && autocomplete.acceptSuggestion()) {
             event.preventDefault()
             return
@@ -58,7 +68,7 @@
             return
         }
         if (event.key === 'Tab') {
-            if (!autocomplete.calendarIsOpen()) focused = false
+            if (!autocomplete.calendarIsOpen() && !autocomplete.hasPastedPermalink()) focused = false
             return
         }
         if (event.key === 'Enter') {
@@ -164,6 +174,7 @@
             onkeyup={inputOnKeyUp}
             onselect={updateSelection}
             onscroll={updateSelection}
+            oncontextmenu={event => { if (!event.clientX && !event.clientY) autocomplete.pastedPermalinkContext(event) }}
             type="text"
             aria-label="Search messages" placeholder="Search"
             value={searchPrompt}

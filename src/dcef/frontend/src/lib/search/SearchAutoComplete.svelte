@@ -14,6 +14,10 @@
     import SearchCalendar from "./SearchCalendar.svelte";
     import { getSearchState } from "./searchState.svelte";
     import { getLayoutState } from "../../js/stores/layoutState.svelte";
+    import { openArchiveDestination, resolveArchivePermalink, type ArchivePermalink } from '../../js/stores/archiveNavigation'
+    import { showMenu } from '../../js/stores/menuStore'
+    import { pastedPermalinkMenuItems } from '../linkActions'
+    import ArchiveIcon from '../ArchiveIcon.svelte'
 
     interface MyProps {
         domInput: HTMLInputElement;
@@ -27,6 +31,27 @@
     const searchState = getSearchState()
     const guildState = getGuildState();
     const layoutState = getLayoutState();
+    const pastedLink = $derived(resolveArchivePermalink(searchState.searchPrompt))
+
+    function followPastedLink(link: ArchivePermalink) {
+        blurInput()
+        searchState.clearSearch(false)
+        return openArchiveDestination(link.destination)
+    }
+
+    export function openPastedPermalink(event: KeyboardEvent) {
+        if (!pastedLink) return false
+        if (event.ctrlKey || event.metaKey) window.open(pastedLink.href, '_blank', 'noopener,noreferrer')
+        else void followPastedLink(pastedLink)
+        return true
+    }
+
+    export function hasPastedPermalink() { return !!pastedLink }
+
+    export function pastedPermalinkContext(event: MouseEvent) {
+        const link = pastedLink
+        if (link) showMenu(event, pastedPermalinkMenuItems(link, () => followPastedLink(link)))
+    }
 
     function measureMobileSuggestions(element: HTMLElement) {
         if (!layoutState.mobile) return
@@ -251,6 +276,10 @@
         highlighted = undefined
     }
     export function moveSuggestion(direction: number) {
+        if (pastedLink) {
+            list.querySelector<HTMLAnchorElement>('.permalink')?.focus()
+            return
+        }
         if (calendarIsOpen()) {
             calendar?.focusDate()
             return
@@ -300,7 +329,7 @@
         archivedCommands = null
         selectBoolean = false
         showCalendar = false
-        if (!lastWord) return
+        if (pastedLink || !lastWord) return
 
         if (isKey) {
             const term = emojiTerm
@@ -393,7 +422,25 @@
     <div>lastKey: {lastKey}</div>
     <div>lastValue: {lastValue}</div>
     <div>selectedSuggestionIndex: {selectedSuggestionIndex}</div> -->
-    {#if showCalendar}
+    {#if pastedLink}
+        {@const link = pastedLink}
+        <a class="permalink" data-context href={link.href} oncontextmenu={pastedPermalinkContext}
+            onkeydown={event => {
+                if (event.key !== 'ArrowUp') return
+                event.preventDefault()
+                focusInput()
+            }}
+            onclick={event => {
+                if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+                event.preventDefault()
+                event.stopPropagation()
+                void followPastedLink(link)
+            }}>
+            <ArchiveIcon name="link" size={18} />
+            <span>{link.destination.id ? 'Jump to message' : link.destination.channel ? 'Open conversation'
+                : link.destination.guild ? 'Open server' : 'Open Direct Messages'}</span>
+        </a>
+    {:else if showCalendar}
         {#key lastKey + ':' + lastValue}
             <SearchCalendar bind:this={calendar} value={lastValue} exit={dismissCalendar}
                 chooseDate={date => selectFullSuggestion(`${lastKey}:${date}`)} />
@@ -652,6 +699,15 @@
 
 
 <style>
+    .permalink {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 12px;
+        color: var(--text);
+        text-decoration: none;
+    }
+    .permalink:hover, .permalink:focus-visible { background: var(--hover); }
     .history-row { display: flex; align-items: center; }
     .history-search { flex: 1; min-width: 0; text-align: start; }
     .history-row > button:last-child { flex: none; }

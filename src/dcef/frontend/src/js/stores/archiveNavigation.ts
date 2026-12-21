@@ -5,8 +5,10 @@ import { getLayoutState } from './layoutState.svelte'
 import { getSearchState } from '../../lib/search/searchState.svelte'
 import { isConversationScopedSearch } from '../../lib/search/searchQuery'
 import { directMessagesId } from '../channelGroups'
+import { archiveLink, importedConversationLink } from '../helpers'
 
 export type ArchiveDestination = { guild: string | null; channel?: string; id?: string }
+export type ArchivePermalink = { destination: ArchiveDestination; href: string; originalDiscordUrl?: string }
 
 export async function closeArchiveThread(restoreFocus = false) {
     const guild = getGuildState()
@@ -60,6 +62,21 @@ export function archiveDestinationFromHref(href: string, allowSearch = false): A
         channel: (thread ?? channel)?.padStart(24, '0'),
         id: (thread ? threadMessage : channelMessage)?.padStart(24, '0')
     }
+}
+
+export function resolveArchivePermalink(value: string): ArchivePermalink | null {
+    const pasted = value.trim()
+    const source = pasted.startsWith('<') && pasted.endsWith('>') ? pasted.slice(1, -1).trim() : pasted
+    if (!source) return null
+    const imported = importedConversationLink(source)
+    const destination = source === archiveLink(null) ? {guild: null}
+        : archiveDestinationFromHref(imported ?? source, true)
+    if (!destination) return null
+    let originalDiscordUrl = imported ? source : undefined
+    if (originalDiscordUrl && !/^(?:https?|discord):\/\//i.test(originalDiscordUrl)) {
+        originalDiscordUrl = (source.startsWith('//') ? 'https:' : 'https://') + source
+    }
+    return {destination, href: archiveLink(destination.guild, destination.channel, destination.id), originalDiscordUrl}
 }
 
 export function followArchiveLink(event: MouseEvent) {

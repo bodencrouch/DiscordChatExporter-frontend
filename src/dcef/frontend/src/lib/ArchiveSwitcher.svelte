@@ -1,15 +1,15 @@
 <script lang="ts">
     import { onMount } from 'svelte'
     import { archive } from '../js/stores/archive.svelte'
-    import { archiveLink, importedConversationLink, originalDiscordChannelLink } from '../js/helpers'
+    import { archiveLink, originalDiscordChannelLink } from '../js/helpers'
     import type { ConversationDestination } from '../js/interfaces'
     import { fetchConversations } from '../js/stores/api'
-    import { archiveDestinationFromHref, openArchiveDestination, type ArchiveDestination } from '../js/stores/archiveNavigation'
+    import { openArchiveDestination, resolveArchivePermalink, type ArchiveDestination } from '../js/stores/archiveNavigation'
     import { getGuildState } from '../js/stores/guildState.svelte'
     import { unreadIndicator } from '../js/stores/mutedConversations.svelte'
     import { conversationKey, readRecentConversations } from '../js/stores/recentConversations'
     import { contextMenu, showMenu } from '../js/stores/menuStore'
-    import { copyLinkMenuItem, messageLinkMenuItems, openInNewTabItem } from './linkActions'
+    import { copyLinkMenuItem, messageLinkMenuItems, openInNewTabItem, pastedPermalinkMenuItems } from './linkActions'
     import Menu from './components/menu/Menu.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
 
@@ -33,13 +33,8 @@
     let unreadOnly = $state(false)
     let selectedKey = $state<string | null>(null)
     let request: AbortController | undefined
-    const permalink = $derived.by(() => {
-        const pasted = query.trim()
-        const text = pasted.startsWith('<') && pasted.endsWith('>') ? pasted.slice(1, -1) : pasted
-        if (!text) return null
-        if (text === archiveLink(null)) return {guild: null}
-        return archiveDestinationFromHref(importedConversationLink(text) ?? text, true)
-    })
+    const pastedLink = $derived(resolveArchivePermalink(query))
+    const permalink = $derived(pastedLink?.destination)
 
     function key(item: ConversationDestination) {
         return conversationKey(item.guild, item.channel)
@@ -180,7 +175,7 @@
         if (!item) return
         if (event.key === 'Enter' && !event.altKey && !event.shiftKey) {
             event.preventDefault()
-            if (event.ctrlKey || event.metaKey) window.open(navigationHref(item), '_blank', 'noopener,noreferrer')
+            if (event.ctrlKey || event.metaKey) window.open(pastedLink?.href ?? navigationHref(item), '_blank', 'noopener,noreferrer')
             else open(item)
         } else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
             event.preventDefault()
@@ -196,6 +191,10 @@
 
     function destinationMenu(event: MouseEvent, item: ArchiveDestination | undefined) {
         if (!item) return
+        if (pastedLink && item === permalink) {
+            showMenu(event, pastedPermalinkMenuItems(pastedLink, () => open(item)), input)
+            return
+        }
         if (item.id && item.channel) {
             showMenu(event, messageLinkMenuItems({guildId: item.guild, channelId: item.channel, _id: item.id}), input)
             return
@@ -235,9 +234,9 @@
             {/if}
         </div>
         <div id={listId} class="results" bind:this={list} role="listbox" aria-label="Archive destinations" aria-busy={loading && !permalink}>
-            {#if permalink}
-                {@const item = permalink}
-                <a class="destination" href={archiveLink(item.guild, item.channel, item.id)} role="option" tabindex="-1" data-context
+            {#if pastedLink}
+                {@const item = pastedLink.destination}
+                <a class="destination" href={pastedLink.href} role="option" tabindex="-1" data-context
                     oncontextmenu={event => destinationMenu(event, item)}
                     id={`${listId}-permalink`} aria-selected="true" onclick={event => open(item, event)}>
                     <ArchiveIcon name="link" size={20} />
