@@ -1,8 +1,7 @@
 <script lang="ts">
     import { setContext } from 'svelte'
     import type { Message } from "../../js/interfaces"
-    import { archiveMessageLink, copyTextToClipboard, originalDiscordMessageLink, referencedArchiveMessage, referencedMessageLocation } from "../../js/helpers"
-    import { notify } from '../../js/stores/archive.svelte'
+    import { archiveMessageLink, originalDiscordMessageLink, referencedArchiveMessage, referencedMessageLocation } from "../../js/helpers"
     import { channelMentionGuildContext } from '../../js/stores/guildState.svelte'
     import { embedSpoilerForText } from "../../js/markdownLinks"
     import { renderTimestamp } from "../../js/time"
@@ -15,6 +14,7 @@
     import MessagePoll from "./MessagePoll.svelte"
     import { buildPoll } from "./messagePollData"
     import { onMessageRightClick } from './messageRightClick'
+    import UnavailableMessageActions from './UnavailableMessageActions.svelte'
 
     let { message }: { message: Message } = $props()
     let forward = $derived(message.forwardedMessage)
@@ -37,9 +37,6 @@
     let source = $derived(reference !== null && location?._id && location.channelId ? archiveMessageLink(location) : null)
     let originalLink = $derived(location ? originalDiscordMessageLink(location) : null)
 
-    async function copySource(link: string) {
-        notify(await copyTextToClipboard(link) ? 'Copied to clipboard' : 'Clipboard unavailable')
-    }
 </script>
 
 <figure data-forwarded aria-label="Forwarded message">
@@ -67,9 +64,10 @@
         <footer>
             {#if source}
                 <a href={source} data-message-source data-original-discord-link={originalLink ?? undefined}>View original message</a>
-            {:else if originalLink}
-                {@const link = originalLink}
-                <button type="button" class="copy-source" onclick={() => copySource(link)}>Copy original Discord link</button>
+            {:else if originalLink && location}
+                <UnavailableMessageActions guildId={location.guildId} channelId={location.channelId} messageId={location._id}>
+                    <span class="source-unavailable">Original message unavailable in this export</span>
+                </UnavailableMessageActions>
             {/if}
             {#if forward?.timestamp}<time datetime={forward.timestamp}>{renderTimestamp(forward.timestamp)}</time>{/if}
         </footer>
@@ -97,8 +95,7 @@
     }
     figcaption { font-weight: 600; font-style: italic; }
     footer { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
-    a, .copy-source { color: var(--link); }
-    .copy-source { padding: 0; border: 0; background: none; cursor: pointer; font: inherit; }
-    .copy-source:hover { text-decoration: underline; }
+    a { color: var(--link); }
+    .source-unavailable { color: var(--muted); }
     p { margin: 0; }
 </style>

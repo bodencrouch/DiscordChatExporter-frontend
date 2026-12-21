@@ -1,6 +1,6 @@
 import { archiveMessageLink, importedConversationLink, isDiscordUrl, originalDiscordChannelLink, originalDiscordMessageLink, type MessageLocation } from '../js/helpers'
-import { copyItem, type MenuItem } from '../js/stores/menuStore'
-import { archiveDestinationFromHref, openArchiveLink } from '../js/stores/archiveNavigation'
+import { copyItem, showMenu, type MenuItem } from '../js/stores/menuStore'
+import { archiveDestinationFromHref, openArchiveLink, type ArchiveDestination } from '../js/stores/archiveNavigation'
 import { openChannelDetails } from '../js/stores/archive.svelte'
 import { findChannel, findThread } from '../js/stores/guildState.svelte'
 import { copyLink } from '../js/stores/linkClipboard'
@@ -40,6 +40,34 @@ export function messageLinkMenuItems(message: MessageLocation, divider = false):
     return [...copyMessageLinkMenuItems(message, divider), openInNewTabItem('Open Message in New Tab', archiveMessageLink(message))]
 }
 
+function originalArchiveDestinationUrl(anchor: HTMLAnchorElement, {guild, channel, id}: ArchiveDestination) {
+    if (!channel) return null
+    const source = anchor.dataset.originalDiscordLink
+    const imported = source && importedConversationLink(source)
+    const sourceLocation = imported ? archiveDestinationFromHref(imported) : null
+    if (source && sourceLocation?.guild === guild && sourceLocation.channel === channel && sourceLocation.id === id) {
+        if (/^(?:https?|discord):\/\//i.test(source)) return source
+        return source.startsWith('//') ? 'https:' + source : 'https://' + source
+    }
+    return id ? originalDiscordMessageLink({guildId: guild, channelId: channel, _id: id}) : originalDiscordChannelLink(guild, channel)
+}
+
+export function showMessageLinkMenu(event: MouseEvent, anchor: HTMLAnchorElement | null) {
+    if (!anchor || anchor.matches('.timestamp, [download], [data-archive-file], [data-message-destination]')) return false
+    const destination = archiveDestinationFromHref(anchor.href)
+    if (!destination?.channel || !destination.id) return false
+
+    const original = originalArchiveDestinationUrl(anchor, destination)
+    const items = [copyLinkMenuItem('Copy Message Link', anchor.href)]
+    if (original) items.push(copyLinkMenuItem('Copy Original Discord Link', original))
+    items.push(
+        {name: 'Open Message', icon: 'link', action: () => openArchiveLink(anchor, destination)},
+        openInNewTabItem('Open Message in New Tab', anchor.href)
+    )
+    showMenu(event, items, anchor)
+    return true
+}
+
 export function linkMenuItems(anchor: HTMLAnchorElement): MenuItem[] {
     if (!/^https?:$/.test(anchor.protocol) || isDiscordUrl(anchor.href)) return []
     const href = anchor.href
@@ -56,15 +84,7 @@ export function linkMenuItems(anchor: HTMLAnchorElement): MenuItem[] {
     const destination = archiveDestinationFromHref(href)
     const items = [destination ? copyLinkMenuItem('Copy Link', href) : copyItem('Copy Link', href)]
     if (destination?.channel) {
-        const { guild, channel, id } = destination
-        const source = anchor.dataset.originalDiscordLink
-        const sourceArchive = source ? importedConversationLink(source) : null
-        const sourceLocation = sourceArchive ? archiveDestinationFromHref(sourceArchive) : null
-        const sameSource = sourceLocation && sourceLocation.guild === guild &&
-            sourceLocation.channel === channel && sourceLocation.id === id
-        const original = sameSource && source ? (/^(?:https?|discord):\/\//i.test(source) ? source : source.startsWith('//') ? 'https:' + source : 'https://' + source)
-            : id ? originalDiscordMessageLink({ guildId: guild, channelId: channel, _id: id })
-            : originalDiscordChannelLink(guild, channel)
+        const original = originalArchiveDestinationUrl(anchor, destination)
         if (original) items.push(copyLinkMenuItem('Copy Original Link', original))
     }
     items.push({

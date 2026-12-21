@@ -11,7 +11,7 @@ import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
 import { contextImage, imageMenuItems } from '../imagegallery/imageActions'
-import { contextLink, copyLinkMenuItem, downloadFileItem, linkMenuItems, messageLinkMenuItems, openInNewTabItem } from '../linkActions'
+import { contextLink, copyLinkMenuItem, downloadFileItem, linkMenuItems, messageLinkMenuItems, openInNewTabItem, showMessageLinkMenu } from '../linkActions'
 import { videoMenuItems } from '../videoActions'
 import { audioMenuItems } from '../audioplayer/audioActions'
 import { textPreviewMenuItem } from '../textAttachmentActions'
@@ -132,6 +132,8 @@ type MessageMenuOptions = {
 
 export function onMessageRightClick(e: MouseEvent, message: Message, options: MessageMenuOptions = {}) {
     const target = e.target instanceof Element ? e.target : null
+    const anchor = contextLink(target)
+    if (showMessageLinkMenu(e, anchor)) return
     const row = target?.closest('.message[data-id]')
     const items: MenuItem[] = []
     if (target?.closest('[data-archive-command]')) items.push(...commandMenuItems(message))
@@ -153,7 +155,6 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     if (selectedText) items.push(selectedText)
     const spoilerText = spoilerTextMenuItem(target)
     if (spoilerText) items.push(spoilerText)
-    const anchor = contextLink(target)
     const timestamp = anchor?.matches('a.timestamp')
     const time = target?.closest<HTMLTimeElement>('time[data-discord-timestamp]') ??
         (timestamp ? anchor?.querySelector<HTMLTimeElement>('time[data-discord-timestamp]') : null)

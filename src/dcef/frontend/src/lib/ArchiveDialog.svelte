@@ -9,7 +9,7 @@
     import ArchiveIcon from './ArchiveIcon.svelte'
     import ChannelIcon from './menuchannels/ChannelIcon.svelte'
     import Menu from './components/menu/Menu.svelte'
-    import { linkMenuItems } from './linkActions'
+    import { linkMenuItems, showMessageLinkMenu } from './linkActions'
     import MessageMarkdown from './message/MessageMarkdown.svelte'
     import { searchArchive } from './message/messageRightClick'
 
@@ -50,7 +50,7 @@
     function linkContext(event: MouseEvent) {
         if (event.defaultPrevented || !(event.target instanceof Element)) return
         const anchor = event.target.closest<HTMLAnchorElement>('a[href]')
-        if (anchor) showMenu(event, linkMenuItems(anchor), anchor)
+        if (anchor && !showMessageLinkMenu(event, anchor)) showMenu(event, linkMenuItems(anchor), anchor)
     }
 
 </script>

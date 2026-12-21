@@ -13,7 +13,7 @@
     import { renderTimestamp } from '../js/time'
     import type { Guild, Message } from '../js/interfaces'
     import Menu from './components/menu/Menu.svelte'
-    import { contextLink, linkMenuItems, messageLinkMenuItems } from './linkActions'
+    import { contextLink, linkMenuItems, messageLinkMenuItems, showMessageLinkMenu } from './linkActions'
     import { concealedSpoilerButton, onMessageRightClick } from './message/messageRightClick'
     import { bookmarkMenuItem } from './message/messageMenuItems'
     import { textSelectionMenuItem } from './selectionActions'
@@ -161,6 +161,7 @@
         if (!opener) return
         const target = event.target instanceof Element ? event.target : null
         const anchor = contextLink(target)
+        if (showMessageLinkMenu(event, anchor)) return
         const items = anchor && !anchor.hasAttribute('data-message-destination') ? linkMenuItems(anchor) : []
         const selectedText = textSelectionMenuItem(event, opener.closest(inboxRow), list)
         if (selectedText) items.unshift(selectedText)

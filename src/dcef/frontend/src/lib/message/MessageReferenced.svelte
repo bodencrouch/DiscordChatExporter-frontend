@@ -3,8 +3,7 @@
     import { componentAssets, componentText, remainingAttachments } from '../../js/messageComponents'
     import { attachmentKind, voicePlayback } from '../../js/attachment'
     import type { Message } from "../../js/interfaces";
-    import { contextMenu, showMenu } from '../../js/stores/menuStore'
-    import { copyMessageLinkMenuItems } from '../linkActions'
+    import UnavailableMessageActions from './UnavailableMessageActions.svelte'
     import { getViewUserState } from "../viewuser/viewUserState.svelte";
     import MessageAuthorName from "./MessageAuthorName.svelte";
     import MessageMarkdown from "./MessageMarkdown.svelte";
@@ -38,13 +37,6 @@
     let embed = $derived(original?.embeds?.find(item => item.title?.trim() || item.description?.trim()));
     let location = $derived(original?.channelName && original.channelId !== message.channelId
         ? (original.guildId && !/^0+$/.test(original.guildId) ? '#' : '') + original.channelName : '');
-    let unavailableTrigger = $state<HTMLButtonElement>();
-
-    function openUnavailableActions(event: MouseEvent) {
-        if (referenceLocation && !event.defaultPrevented) {
-            showMenu(event, copyMessageLinkMenuItems(referenceLocation), unavailableTrigger);
-        }
-    }
 
     function mediaLabel(source: Message) {
         const attachments = source.attachments ?? [];
@@ -117,11 +109,9 @@
             <span class="referenced-content">Original message unavailable in this export</span>
         {/snippet}
         {#if referenceLocation}
-            <button type="button" class="unavailable-trigger" bind:this={unavailableTrigger}
-                data-context data-touch-context aria-haspopup="menu" aria-expanded={!!unavailableTrigger && $contextMenu?.trigger === unavailableTrigger}
-                onclick={openUnavailableActions} oncontextmenu={openUnavailableActions}>
+            <UnavailableMessageActions guildId={referenceLocation.guildId} channelId={referenceLocation.channelId} messageId={referenceLocation._id}>
                 {@render unavailableLabel()}
-            </button>
+            </UnavailableMessageActions>
         {:else}
             {@render unavailableLabel()}
         {/if}
@@ -197,19 +187,6 @@
 
     .jump-to-original:focus-visible {
         outline-offset: -2px;
-    }
-
-    .unavailable-trigger {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        min-width: 0;
-        border-radius: 3px;
-        cursor: pointer;
-    }
-
-    .unavailable-trigger:hover, .unavailable-trigger[aria-expanded=true] {
-        background: var(--hover);
     }
 
     .attachment-preview {
