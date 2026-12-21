@@ -167,11 +167,11 @@
         if (!opener) return
         const target = event.target instanceof Element ? event.target : null
         const anchor = contextLink(target)
-        if (showMessageLinkMenu(event, anchor)) return
+        const selectedText = textSelectionMenuItem(event, opener.closest(inboxRow), list)
+        if (showMessageLinkMenu(event, anchor, selectedText ? [selectedText] : [])) return
         const items = anchor && !anchor.hasAttribute('data-message-destination') ? linkMenuItems(anchor) : []
         const archivedLink = archivedDiscordLinkAction(target)
         if (archivedLink) items.push(archivedLink.item)
-        const selectedText = textSelectionMenuItem(event, opener.closest(inboxRow), list)
         if (selectedText) items.unshift(selectedText)
         const reveal = target?.closest<HTMLButtonElement>(concealedSpoilerButton)
         if (reveal) items.unshift({name: 'Reveal Spoiler', action: () => reveal.click()})

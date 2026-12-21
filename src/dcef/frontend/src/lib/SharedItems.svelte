@@ -237,11 +237,11 @@
     function sharedItemMenu(event: MouseEvent, message: SharedMessage, trigger: HTMLElement) {
         const target = event.target instanceof Element ? event.target : null
         const anchor = contextLink(target)
-        if (showMessageLinkMenu(event, anchor)) return
+        const selectedText = textSelectionMenuItem(event, trigger.closest('article'), list)
+        if (showMessageLinkMenu(event, anchor, selectedText ? [selectedText] : [])) return
         const items: MenuItem[] = anchor ? linkMenuItems(anchor) : []
         const archivedLink = archivedDiscordLinkAction(target)
         if (archivedLink) items.push(archivedLink.item)
-        const selectedText = textSelectionMenuItem(event, trigger.closest('article'), list)
         if (selectedText) items.unshift(selectedText)
         items.push(...videoMenuItems(target), ...audioMenuItems(target))
         const textPreview = textPreviewMenuItem(target)

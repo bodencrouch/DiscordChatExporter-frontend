@@ -135,8 +135,20 @@ type MessageMenuOptions = {
 export function onMessageRightClick(e: MouseEvent, message: Message, options: MessageMenuOptions = {}) {
     const target = e.target instanceof Element ? e.target : null
     const anchor = contextLink(target)
-    if (showMessageLinkMenu(e, anchor)) return
     const row = target?.closest('.message[data-id]')
+    const selectionRow = options.selectionRow ?? row ?? null
+    const selectionScope = options.selectionScope ?? selectionRow?.closest('.scroll-container') ?? selectionRow
+    const selection = contextSelection(e, selectionRow, selectionScope)
+    const selectionItems: MenuItem[] = []
+    if (selection?.text) {
+        selectionItems.push(copyItem('Copy Selection', selection.text))
+        const phrase = selection.text.trim()
+        if (selection.withinRow && phrase) {
+            selectionItems.push({name: 'Search for Selection', icon: 'search',
+                action: () => searchArchive(literalSearchPrompt(phrase), message)})
+        }
+    }
+    if (showMessageLinkMenu(e, anchor, selectionItems)) return
     const items: MenuItem[] = []
     const archivedLink = archivedDiscordLinkAction(target)
     if (archivedLink) items.push(archivedLink.item)
@@ -153,17 +165,7 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     if (spoilers.length > 1) {
         items.push({name: 'Reveal All Spoilers', action: () => spoilers.forEach(button => button.click())})
     }
-    const selectionRow = options.selectionRow ?? row ?? null
-    const selectionScope = options.selectionScope ?? selectionRow?.closest('.scroll-container') ?? selectionRow
-    const selection = contextSelection(e, selectionRow, selectionScope)
-    if (selection?.text) {
-        items.push(copyItem('Copy Selection', selection.text))
-        const phrase = selection.text.trim()
-        if (selection.withinRow && phrase) {
-            items.push({name: 'Search for Selection', icon: 'search',
-                action: () => searchArchive(literalSearchPrompt(phrase), message)})
-        }
-    }
+    items.push(...selectionItems)
     const spoilerText = spoilerTextMenuItem(target)
     if (spoilerText) items.push(spoilerText)
     const timestamp = anchor?.matches('a.timestamp')

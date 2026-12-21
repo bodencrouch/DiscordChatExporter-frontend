@@ -73,13 +73,13 @@ export function pastedPermalinkMenuItems(link: ArchivePermalink, open: () => unk
     return items
 }
 
-export function showMessageLinkMenu(event: MouseEvent, anchor: HTMLAnchorElement | null) {
+export function showMessageLinkMenu(event: MouseEvent, anchor: HTMLAnchorElement | null, selectionItems: MenuItem[] = []) {
     if (!anchor || anchor.matches('.timestamp, [download], [data-archive-file], [data-message-destination]')) return false
     const destination = archiveDestinationFromHref(anchor.href)
     if (!destination?.channel || !destination.id) return false
 
     const original = originalArchiveDestinationUrl(anchor, destination)
-    const items = [copyLinkMenuItem('Copy Message Link', anchor.href)]
+    const items = [...selectionItems, copyLinkMenuItem('Copy Message Link', anchor.href, selectionItems.length > 0)]
     if (original) items.push(copyLinkMenuItem('Copy Original Discord Link', original))
     items.push(
         {name: 'Open Message', icon: 'link', action: () => openArchiveLink(anchor, destination)},
