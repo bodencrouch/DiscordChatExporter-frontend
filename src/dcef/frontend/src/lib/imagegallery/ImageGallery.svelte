@@ -14,7 +14,6 @@
     import ArchiveIcon from '../ArchiveIcon.svelte'
 
     const gallery = getImagegalleryState();
-    window.globalShowSingleAsset = gallery.showSingleAsset;
 
     let dialog = $state<HTMLDialogElement>();
     let closeButton = $state<HTMLButtonElement>();

@@ -315,6 +315,30 @@ function emojiUrl(image: Asset | null | undefined, onlyOffline: boolean) {
     return checkUrl(image, onlyOffline === false) || null
 }
 
+type ArchivedEmojiNode = SimpleMarkdown.SingleASTNode & {
+    name: string; token: string; id?: string; url: string | null; index: number
+}
+
+function renderArchivedEmoji(node: ArchivedEmojiNode, interactive: boolean) {
+    const metadata = {
+        'data-archive-emoji': node.token,
+        'data-archive-emoji-id': node.id && /^\d{17,24}$/.test(node.id) && !/^0+$/.test(node.id) ? node.id : undefined,
+    }
+    const alias = `:${node.name}:`
+    if (!node.url) {
+        return SimpleMarkdown.htmlTag('span', SimpleMarkdown.sanitizeText(alias), { class: 'message-emoji', ...metadata })
+    }
+    const image = SimpleMarkdown.htmlTag('img', '', {
+        class: 'message-emoji', src: node.url, alt: node.name, title: alias, 'data-archive-image': node.name, ...metadata
+    }, false)
+    if (!interactive || node.index < 0) return image
+    return SimpleMarkdown.htmlTag('button', image, {
+        type: 'button', class: 'archive-emoji-button', 'data-context': 'emoji',
+        'data-archive-image-control': 'emoji', 'data-emoji-index': String(node.index),
+        'aria-haspopup': 'dialog', 'aria-label': `View emoji ${alias}`, ...metadata
+    })
+}
+
 const oldEmoji: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
     order: SimpleMarkdown.defaultRules.autolink.order - 0.31,
     match(source, state) {
@@ -322,24 +346,15 @@ const oldEmoji: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
         const emotes: Emoji[] = state.emotes
         return token && emotes.some(emoji => emoji.name.toLowerCase() === token[1].toLowerCase()) ? token : null
     },
-    parse(capture, _, state) {
+    parse(capture, _, state): ArchivedEmojiNode {
         const name = capture[1]
-        const emoji = state.emotes.find((item: Emoji) => item.name.toLowerCase() === name.toLowerCase())
-        return { type: 'oldEmoji', name, url: emojiUrl(emoji?.image, state.onlyOffline) }
+        const index = state.emotes.findIndex((item: Emoji) => item.name.toLowerCase() === name.toLowerCase())
+        const emoji = state.emotes[index] as Emoji | undefined
+        return { type: 'oldEmoji', name, token: capture[0], id: emoji?._id, index, url: emojiUrl(emoji?.image, state.onlyOffline) }
     },
-    html(node) {
-        const name = SimpleMarkdown.sanitizeText(node.name)
-        if (!node.url) return `<span class="message-emoji">:${name}:</span>`
-        return `<img class="message-emoji" src="${SimpleMarkdown.sanitizeText(node.url)}" alt="${name}" title=":${name}:">`
+    html(node, _, state) {
+        return renderArchivedEmoji(node as ArchivedEmojiNode, !state.inLink)
     },
-}
-
-// TODO: there HAS to be a better way to do this
-function openInGalleryTemplate(asset: Asset) {
-    if (asset == null) {
-        return "javascript:void(0)";
-    }
-    return `globalShowSingleAsset(JSON.parse(decodeURIComponent(escape(atob('${btoa(unescape(encodeURIComponent(JSON.stringify(asset))))}')))))`;
 }
 
 // new emojis
@@ -351,19 +366,14 @@ const newEmoji: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
   match: function(source, state, lookbehind) {
       return /^<(a)?:(\w{2,32}):(\d{17,24})>/.exec(source);
   },
-  parse: function(capture, recurseParse, state) {
+  parse: function(capture, recurseParse, state): ArchivedEmojiNode {
     const name = capture[2]
     const id = capture[3]
-    const paddedId = id.padStart(24, '0')
-    const asset = state.emotes.find((emoji: Emoji) => emoji._id === paddedId)?.image
-    const archivedUrl = emojiUrl(asset, state.onlyOffline)
-    return { type: 'newEmoji', name, url: archivedUrl, imageObj: archivedUrl ? asset : null };
+    const index = state.emotes.findIndex((emoji: Emoji) => emoji._id?.padStart(24, '0') === id.padStart(24, '0'))
+    return { type: 'newEmoji', name, id, token: capture[0], index, url: emojiUrl(state.emotes[index]?.image, state.onlyOffline) }
   },
-  html: function(node, recurseOutput, state) {
-    const name = SimpleMarkdown.sanitizeText(node.name)
-    if (!node.url) return `<span class="message-emoji">:${name}:</span>`
-    const action = node.imageObj ? ` onclick="${openInGalleryTemplate(node.imageObj)}" style="cursor:pointer"` : ''
-    return `<img class="message-emoji" src="${SimpleMarkdown.sanitizeText(node.url)}" title=":${name}:" alt="${name}"${action}>`
+  html: function(node, _, state) {
+    return renderArchivedEmoji(node as ArchivedEmojiNode, !state.inLink)
   },
 }
 

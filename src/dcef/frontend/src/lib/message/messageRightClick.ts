@@ -107,6 +107,11 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
     items.push(...videoMenuItems(target))
     const textPreview = textPreviewMenuItem(target)
     if (textPreview) items.push(textPreview)
+    const emoji = target?.closest<HTMLElement>('[data-archive-emoji]')
+    if (emoji?.dataset.archiveEmoji) {
+        items.push(copyItem('Copy Emoji', emoji.dataset.archiveEmoji))
+        if (emoji.dataset.archiveEmojiId) items.push(copyItem('Copy Emoji ID', BigInt(emoji.dataset.archiveEmojiId).toString()))
+    }
     const image = contextImage(target)
     if (image) {
         items.push(...imageMenuItems(image, image.dataset.archiveImage || image.alt))

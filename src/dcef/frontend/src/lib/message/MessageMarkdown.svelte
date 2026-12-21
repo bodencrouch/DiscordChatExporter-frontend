@@ -8,7 +8,8 @@
     import { onUserRightClick } from "./messageRightClick";
     import { formatDiscordTimestamp, formatTimestampTitle, timestampClock, type DiscordTimestampStyle } from "../../js/discordTimestamp";
     import { parseMarkdown } from "../../js/markdownParser";
-    import { copyTextToClipboard } from "../../js/helpers";
+    import { checkUrl, copyTextToClipboard, type MessageLocation } from "../../js/helpers";
+    import { getImagegalleryState, imageMessageContext } from '../imagegallery/imagegalleryState.svelte'
     import { archive, notify } from "../../js/stores/archive.svelte";
     import { copyItem, showMenu } from "../../js/stores/menuStore";
 
@@ -21,6 +22,8 @@
     export let plainPreview = false
 
     const profile = getViewUserState()
+    const gallery = getImagegalleryState()
+    const messageLocation = getContext<(() => MessageLocation) | undefined>(imageMessageContext)
     const highlight = getContext<Readable<RegExp | null>>(searchHighlightContext) ?? readable(null)
 
     function highlightText(root: DocumentFragment, pattern: RegExp) {
@@ -99,6 +102,13 @@
     }
 
     function handleClick(event: MouseEvent) {
+        const emoji = event.target instanceof Element
+            ? event.target.closest<HTMLButtonElement>('button[data-emoji-index]') : null
+        if (emoji) {
+            const asset = emotes[Number(emoji.dataset.emojiIndex)]?.image
+            if (asset && checkUrl(asset, $online)) gallery.showSingleAsset(asset, emoji, messageLocation?.())
+            return
+        }
         if (event.target instanceof HTMLButtonElement && event.target.hasAttribute('data-copy-code')) {
             const code = event.target.closest('.message-code')?.querySelector('code')?.textContent
             if (code !== null && code !== undefined) {
@@ -272,6 +282,11 @@
         height: auto;
         transform: translate(0px, 2px);
     }
+    :global(.archive-emoji-button) {
+        border-radius: 4px;
+        cursor: pointer;
+    }
+    :global(.archive-emoji-button:hover) { background: var(--hover); }
 
     :global(.onlyemojis .twemoji),
     :global(.onlyemojis .message-emoji),
