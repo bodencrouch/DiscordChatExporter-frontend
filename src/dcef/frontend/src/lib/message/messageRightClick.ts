@@ -4,7 +4,7 @@ import type { Author, ForwardedMessage, Message, ReactionUser } from '../../js/i
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { setCurrentUser } from '../../js/stores/settingsStore.svelte'
 import { archive, markUnread } from '../../js/stores/archive.svelte'
-import { openReactionPicker } from '../../js/stores/localReactions.svelte'
+import { localEmoji, openReactionPicker, quickReactions, reactionKey, toggleLocalReaction } from '../../js/stores/localReactions.svelte'
 import { getGuildState } from '../../js/stores/guildState.svelte'
 import { openArchiveDestination } from '../../js/stores/archiveNavigation'
 import { getLayoutState } from '../../js/stores/layoutState.svelte'
@@ -200,6 +200,11 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     if (text) items.push(copyItem('Copy Text', text, true))
     const viewReactions = row?.querySelector<HTMLButtonElement>('.message-view-reactions')
     items.push({name: 'Add Reaction', action: () => openReactionPicker(message, opener)})
+    const selectedReactions = new Set(localEmoji(message._id).map(reactionKey))
+    items.push({name: 'Quick Reactions', children: quickReactions(message.guildId).map(emoji => ({
+        name: (selectedReactions.has(reactionKey(emoji)) ? 'Remove' : 'Add') + ` :${emoji.name}:`,
+        action: () => toggleLocalReaction(message, emoji)
+    }))})
     if (viewReactions) items.push({name: 'View Reactions', action: () => viewReactions.click()})
     items.push(pinMenuItem(message))
     items.push(bookmarkMenuItem(message))

@@ -3,17 +3,12 @@
     import type { Emoji } from '../../js/interfaces'
     import { fetchArchivedEmojis } from '../../js/stores/api'
     import { twemojiToFilename } from '../../js/emojis/twemojiToFilename'
-    import { localEmoji, reactionKey, reactionPicker, toggleLocalReaction } from '../../js/stores/localReactions.svelte'
+    import { bundledReaction, localEmoji, quickReactions, reactionKey, reactionPicker, toggleLocalReaction } from '../../js/stores/localReactions.svelte'
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import ReactionEmoji from './ReactionEmoji.svelte'
 
-    const common = ['thumbsup', 'heart', 'joy', 'tada', 'eyes', 'thinking', 'fire', 'white_check_mark', 'thumbsdown']
-    const ranks = new Map(common.map((name, index) => [name, index]))
-    const bundled: Emoji[] = Object.keys(twemojiToFilename).map(alias => ({
-        _id: alias, name: alias.slice(1, -1), isAnimated: false, image: null, source: 'default', guildId: null,
-    }))
-    bundled.sort((a, b) => (ranks.get(a.name) ?? common.length) - (ranks.get(b.name) ?? common.length) ||
-        a.name.localeCompare(b.name))
+    const bundled = Object.keys(twemojiToFilename).map(alias => bundledReaction(alias.slice(1, -1)))
+        .sort((a, b) => a.name.localeCompare(b.name))
     let dialog: HTMLDialogElement
     let searchInput: HTMLInputElement
     let filter = $state('')
@@ -40,9 +35,10 @@
         }
         return [...found.values()]
     })
-    const archivedChoices = $derived(choices.filter(emoji => emoji.source === 'custom'))
-    const standardChoices = $derived(choices.filter(emoji => emoji.source !== 'custom'))
-    const quick = $derived(term ? [] : standardChoices.slice(0, 8))
+    const quick = $derived(term || !target ? [] : quickReactions(target.message.guildId, 8))
+    const quickKeys = $derived(new Set(quick.map(reactionKey)))
+    const archivedChoices = $derived(choices.filter(emoji => emoji.source === 'custom' && !quickKeys.has(reactionKey(emoji))))
+    const standardChoices = $derived(choices.filter(emoji => emoji.source !== 'custom' && !quickKeys.has(reactionKey(emoji))))
 
     $effect(() => {
         if (!target || dialog.open) return
@@ -161,7 +157,10 @@
         oninput={() => limit = 64} />
     <div class="results">
         {#if quick.length}
-            {@render emojiGrid(quick)}
+            <section aria-labelledby="frequent-emoji-heading">
+                <h3 id="frequent-emoji-heading">Frequently Used</h3>
+                {@render emojiGrid(quick)}
+            </section>
         {/if}
         {#if archivedChoices.length || loading || failed || before}
             <section aria-labelledby="archived-emoji-heading">
@@ -176,10 +175,10 @@
                 {/if}
             </section>
         {/if}
-        {#if standardChoices.length > quick.length}
+        {#if standardChoices.length}
             <section aria-labelledby="standard-emoji-heading">
                 <h3 id="standard-emoji-heading">Standard emoji</h3>
-                {@render emojiGrid(standardChoices.slice(quick.length, limit))}
+                {@render emojiGrid(standardChoices.slice(0, limit))}
                 {#if standardChoices.length > limit}
                     <button type="button" class="more" onclick={() => limit += 64}>Show more standard emoji</button>
                 {/if}

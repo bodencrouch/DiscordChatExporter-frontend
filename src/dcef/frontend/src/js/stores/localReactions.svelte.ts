@@ -2,8 +2,10 @@ import type { Emoji, Message, Reaction } from '../interfaces'
 import { dceToTwemoji } from '../emojis/dceToTwemoji'
 import { twemojiToFilename } from '../emojis/twemojiToFilename'
 import { notify } from './archive.svelte'
+import { checkUrl } from '../helpers'
 
 const key = 'dcef.localReactions.v1'
+const usageKey = 'dcef.reactionUsage.v1'
 const aliases: Record<string, string> = dceToTwemoji
 const images: Record<string, string> = twemojiToFilename
 const plainName = (name: string) => name.replace(/^:|:$/g, '')
@@ -40,6 +42,87 @@ function read(): Record<string, LocalReactions> {
 }
 
 let local = $state(read())
+type ReactionUse = {emoji: Emoji; count: number; last: number}
+const usageLimit = 96
+const commonReactionNames = ['thumbsup', 'heart', 'joy', 'tada', 'eyes', 'thinking', 'fire', 'white_check_mark', 'thumbsdown']
+
+export function bundledReaction(name: string): Emoji {
+    return {_id: `:${name}:`, name, source: 'default', image: null, isAnimated: false, guildId: null}
+}
+
+function quickEmoji(emoji: Emoji, guildId?: string): Emoji | undefined {
+    if (emoji.source === 'default') {
+        const alias = aliases[emoji.name] ?? `:${plainName(emoji.name)}:`
+        if (images[alias]) return bundledReaction(plainName(alias))
+    } else if (emoji.source === 'custom' && validId(emoji._id) && checkUrl(emoji.image)) {
+        const guild = validId(emoji.guildId) ? emoji.guildId : guildId
+        if (validId(guild)) return {...emoji, guildId: guild.padStart(24, '0')}
+    }
+}
+
+function rankUses(entries: ReactionUse[]) {
+    return entries.sort((a, b) => b.count - a.count || b.last - a.last).slice(0, usageLimit)
+}
+
+function tally(uses: Map<string, ReactionUse>, emoji: Emoji, last: number) {
+    const id = reactionKey(emoji)
+    const previous = uses.get(id)
+    uses.set(id, {emoji, count: (previous?.count ?? 0) + 1, last})
+}
+
+function readUses() {
+    try {
+        const value: unknown = JSON.parse(localStorage.getItem(usageKey) ?? 'null')
+        if (Array.isArray(value)) return rankUses(value.flatMap((entry): ReactionUse[] => {
+            if (!entry || typeof entry.emoji?.name !== 'string' || !Number.isSafeInteger(entry.count) ||
+                entry.count < 1 || !Number.isFinite(entry.last)) return []
+            const emoji = quickEmoji(entry.emoji)
+            return emoji ? [{emoji, count: entry.count, last: entry.last}] : []
+        }))
+    } catch {
+        // Existing reactions can seed frequently used emoji when there is no usable history.
+    }
+    const uses = new Map<string, ReactionUse>()
+    for (const {guild, emojis} of Object.values(local)) {
+        for (const entry of emojis) {
+            const emoji = quickEmoji(entry, guild)
+            if (emoji) tally(uses, emoji, 0)
+        }
+    }
+    return rankUses([...uses.values()])
+}
+
+let usage = $state.raw(readUses())
+
+export function quickReactions(guildId: string, limit = 3): Emoji[] {
+    const guild = guildId.padStart(24, '0')
+    const choices = new Map<string, Emoji>()
+    for (const {emoji} of usage) {
+        if (emoji.source === 'default' || emoji.guildId === guild) choices.set(reactionKey(emoji), emoji)
+        if (choices.size === limit) return [...choices.values()]
+    }
+    for (const name of commonReactionNames) {
+        const emoji = bundledReaction(name)
+        const id = reactionKey(emoji)
+        if (!choices.has(id)) choices.set(id, emoji)
+        if (choices.size === limit) break
+    }
+    return [...choices.values()]
+}
+
+function rememberReaction(emoji: Emoji, guildId: string) {
+    const choice = quickEmoji(emoji, guildId)
+    if (!choice) return
+    const uses = new Map(usage.map(entry => [reactionKey(entry.emoji), entry]))
+    tally(uses, choice, Date.now())
+    usage = rankUses([...uses.values()])
+    try {
+        localStorage.setItem(usageKey, JSON.stringify(usage))
+    } catch {
+        // Frequent selections remain available in this session.
+    }
+}
+
 type PickerTarget = {message: Message; opener: HTMLElement | null}
 export const reactionPicker = $state<{target: PickerTarget | null}>({target: null})
 
@@ -98,6 +181,7 @@ export function toggleLocalReaction(message: Message, emoji: Emoji) {
     try {
         localStorage.setItem(key, JSON.stringify(next))
         local = next
+        if (adding) rememberReaction(emoji, message.guildId)
         notify(adding ? 'Reaction added in this browser' : 'Local reaction removed')
     } catch {
         notify('Could not save the reaction in browser storage')
@@ -117,4 +201,5 @@ export function visibleReactions(message: Message): Reaction[] {
 
 window.addEventListener('storage', event => {
     if (event.storageArea === localStorage && (event.key === key || event.key === null)) local = read()
+    if (event.storageArea === localStorage && (event.key === usageKey || event.key === null)) usage = readUses()
 })

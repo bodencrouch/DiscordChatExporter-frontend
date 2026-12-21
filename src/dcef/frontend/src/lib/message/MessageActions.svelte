@@ -3,15 +3,18 @@
     import { archive, markUnread, toggleBookmark, notify } from '../../js/stores/archive.svelte'
     import { contextMenu } from '../../js/stores/menuStore'
     import { copyLink } from '../../js/stores/linkClipboard'
-    import { openReactionPicker } from '../../js/stores/localReactions.svelte'
+    import { localEmoji, openReactionPicker, quickReactions, reactionKey, toggleLocalReaction } from '../../js/stores/localReactions.svelte'
     import { archiveMessageLink, copyTextToClipboard } from '../../js/helpers'
     import { jumpToMessage, messageCopyText, onMessageRightClick } from './messageRightClick'
     import ArchiveIcon from '../ArchiveIcon.svelte'
+    import ReactionEmoji from './ReactionEmoji.svelte'
     let { message, showJump = false, showMore = true }: {message: Message; showJump?: boolean; showMore?: boolean} = $props()
     let text = $derived(messageCopyText(message))
     let saved = $derived(archive.bookmarks.some(item => item.id === message._id))
     let more = $state<HTMLButtonElement>()
     const expanded = $derived(Boolean(more && $contextMenu?.trigger === more))
+    const quick = $derived(showJump ? [] : quickReactions(message.guildId))
+    const selected = $derived(new Set(localEmoji(message._id).map(reactionKey)))
     async function copy(text: string) {
         notify(await copyTextToClipboard(text) ? 'Copied to clipboard' : 'Clipboard unavailable')
     }
@@ -25,6 +28,13 @@
 {:else}
     <div class="actions-slot">
         <div class="actions" class:expanded role="group" aria-label="Message quick actions">
+            {#each quick as emoji (reactionKey(emoji))}
+                {@const label = `React with :${emoji.name}:`}
+                <button type="button" class="quick-reaction" title={label} aria-label={label}
+                    aria-pressed={selected.has(reactionKey(emoji))} onclick={() => toggleLocalReaction(message, emoji)}>
+                    <ReactionEmoji {emoji} />
+                </button>
+            {/each}
             <button type="button" title="Add Reaction" aria-haspopup="dialog" onclick={event => openReactionPicker(message, event.currentTarget)}>
                 <ArchiveIcon name="reaction" size={17} />
             </button>
@@ -59,6 +69,8 @@
     button { width: 32px; height: 32px; display: grid; place-items: center; color: var(--text-normal); cursor: pointer; border-radius: 6px; }
     button:hover { background: var(--hover); color: var(--text); }
     button[aria-pressed=true] { color: #9ca7ff; }
+    .quick-reaction[aria-pressed=true] { background: var(--surface-selected); }
+    .quick-reaction + button:not(.quick-reaction) { margin-inline-start: 3px; }
     .more[aria-expanded=true] { background: var(--hover); color: var(--text); }
     .jump-actions { display: flex; width: fit-content; margin-inline-start: auto; margin-bottom: 3px; gap: 3px; }
     .jump-actions button { background: var(--surface-overlay); }
