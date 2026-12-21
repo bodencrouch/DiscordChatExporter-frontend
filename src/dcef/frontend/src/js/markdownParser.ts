@@ -136,24 +136,31 @@ const newChannel: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
     },
     parse(capture, _parse, state) {
         const id = capture[1].padStart(24, '0')
-        const channel = (state.channels as ChannelMention[] | undefined)?.find(entry =>
+        const snapshot = (state.channels as ChannelMention[] | undefined)?.find(entry =>
             String(entry._id).padStart(24, '0') === id)
+        const channel = snapshot?.guildId && snapshot.name ? snapshot : state.resolveChannelMention?.(id) ?? snapshot
         return {id, channel};
     },
     html(node, _output, state) {
         const channel = node.channel as ChannelMention | undefined
-        if (channel?.guildId == null || !channel.name) {
+        if (!channel?.name) {
             return SimpleMarkdown.htmlTag('span', 'Unknown channel', {class: 'message-mention'});
         }
         const kind = channelKind(channel.type)
-        const icon = isThreadChannel(channel) ? threadIcon : kind === 'GuildVoiceChat' ? voiceIcon
+        const thread = isThreadChannel(channel)
+        const icon = thread ? threadIcon : kind === 'GuildVoiceChat' ? voiceIcon
             : kind === 'GuildNews' ? newsIcon : CHANNEL_ICON
         const text = `<span class="mention-channel-icon" aria-hidden="true">${icon}</span>${SimpleMarkdown.sanitizeText(channel.name)}`
-        if (state.inLink) return SimpleMarkdown.htmlTag('span', text, {class: 'message-mention'})
-        const original = originalDiscordChannelLink(channel.guildId, node.id)
+        if (state.inLink || !/^\d{1,24}$/.test(channel.guildId ?? '')) {
+            return SimpleMarkdown.htmlTag('span', text, {class: 'message-mention'})
+        }
+        const guild = String(channel.guildId).padStart(24, '0')
+        const original = originalDiscordChannelLink(guild, node.id)
         return SimpleMarkdown.htmlTag('a', text, {
-            class: 'message-mention', href: archiveLink(channel.guildId, node.id),
+            class: 'message-mention', href: archiveLink(guild, node.id),
             'data-archive-channel-mention': node.id,
+            'data-archive-channel-name': channel.name,
+            'data-archive-channel-kind': thread ? 'Thread' : 'Channel',
             'data-original-discord-link': original ?? undefined
         })
     }

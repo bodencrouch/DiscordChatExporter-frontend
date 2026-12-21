@@ -1,3 +1,10 @@
+<script module lang="ts">
+    import { toStore } from 'svelte/store'
+    import { channelMentionGuildContext, getChannelDirectory } from '../../js/stores/guildState.svelte'
+
+    const channelDirectory = toStore(getChannelDirectory)
+</script>
+
 <script lang="ts">
     import { getContext } from 'svelte'
     import { readable, type Readable } from 'svelte/store'
@@ -24,6 +31,7 @@
     const profile = getViewUserState()
     const gallery = getImagegalleryState()
     const messageLocation = getContext<(() => MessageLocation) | undefined>(imageMessageContext)
+    const mentionGuild = getContext<(() => string | null | undefined) | undefined>(channelMentionGuildContext)
     const highlight = getContext<Readable<RegExp | null>>(searchHighlightContext) ?? readable(null)
 
     function highlightText(root: DocumentFragment, pattern: RegExp) {
@@ -172,6 +180,15 @@
         return parts.length > 0 && parts.every(part => /^(?:<a?:\w{2,32}:\d{17,24}>|:\w{2,32}:)+$/.test(part))
     }
 
+    function mentionResolver(directory: ReturnType<typeof getChannelDirectory>, guildId: string | null | undefined) {
+        if (guildId === undefined) return undefined
+        const guild = (guildId ?? '').padStart(24, '0')
+        return (id: string) => {
+            const channel = directory.channels[id] ?? directory.threads[id]
+            return channel?.guildId?.padStart(24, '0') === guild ? channel : undefined
+        }
+    }
+
     function previewText(html: string, language: string) {
         const template = document.createElement('template')
         template.innerHTML = html
@@ -182,6 +199,8 @@
     }
 
     $: bigEmojis = onlyEmoji(content ?? '')
+    $: mentionGuildId = mentionGuild ? mentionGuild() : messageLocation?.().guildId
+    $: directory = $channelDirectory
     $: processedHtml = parseMarkdown(content ?? '', {
         searchTerms: [],
         mentions,
@@ -190,6 +209,7 @@
         interactiveRoles: !plainPreview && !!roleGuildId && /^\d{17,24}$/.test(roleGuildId) && !/^0+$/.test(roleGuildId),
         interactiveTimestamps: !plainPreview && !!messageLocation,
         channels,
+        resolveChannelMention: mentionResolver(directory, mentionGuildId),
         onlyOffline: !$online,
         hideSpoilers: $hideSpoilers,
     }).html

@@ -1,7 +1,9 @@
 <script lang="ts">
+    import { setContext } from 'svelte'
     import type { Message } from "../../js/interfaces"
     import { archiveMessageLink, copyTextToClipboard, originalDiscordMessageLink, referencedArchiveMessage, referencedMessageLocation } from "../../js/helpers"
     import { notify } from '../../js/stores/archive.svelte'
+    import { channelMentionGuildContext } from '../../js/stores/guildState.svelte'
     import { embedSpoilerForText } from "../../js/markdownLinks"
     import { renderTimestamp } from "../../js/time"
     import MessageMarkdown from "./MessageMarkdown.svelte"
@@ -20,6 +22,7 @@
     let poll = $derived(forward ? buildPoll(forward) : null)
     let reference = $derived(referencedArchiveMessage(message))
     let location = $derived(reference ?? referencedMessageLocation(message))
+    setContext(channelMentionGuildContext, () => reference === null ? undefined : location?.guildId)
     const snapshotMedia = () => ({
         attachments: forward?.attachments?.filter(asset => asset?._id) ?? [],
         stickers: forward?.stickers?.filter(sticker => sticker?.source) ?? [],

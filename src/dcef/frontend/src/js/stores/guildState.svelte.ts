@@ -57,6 +57,11 @@ let threadsLookup = $derived.by(() => categories.flatMap(c => c.channels).flatMa
 	return acc
 }, {}));
 
+export const channelMentionGuildContext = Symbol('channel mention guild')
+
+export function getChannelDirectory() {
+    return { channels: channelsLookup, threads: threadsLookup }
+}
 
 export function isChannel(channelId: string) {
 	return channelsLookup[channelId] !== undefined

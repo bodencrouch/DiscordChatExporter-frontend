@@ -1,6 +1,8 @@
 import { archiveMessageLink, importedConversationLink, isDiscordUrl, originalDiscordChannelLink, originalDiscordMessageLink, type MessageLocation } from '../js/helpers'
 import { copyItem, type MenuItem } from '../js/stores/menuStore'
 import { archiveDestinationFromHref, openArchiveLink } from '../js/stores/archiveNavigation'
+import { openChannelDetails } from '../js/stores/archive.svelte'
+import { findChannel, findThread } from '../js/stores/guildState.svelte'
 import { copyLink } from '../js/stores/linkClipboard'
 
 export function contextLink(target: Element | null) {
@@ -68,7 +70,15 @@ export function linkMenuItems(anchor: HTMLAnchorElement): MenuItem[] {
         items.push(openInNewTabItem('Open Link in New Tab', href))
         if (!destination.id && destination.channel && anchor.dataset.archiveChannelMention === destination.channel &&
             !/^0+$/.test(destination.channel)) {
-            items.push(copyItem('Copy Channel ID', BigInt(destination.channel).toString()))
+            const id = BigInt(destination.channel).toString()
+            const kind = anchor.dataset.archiveChannelKind === 'Thread' ? 'Thread' : 'Channel'
+            const name = anchor.dataset.archiveChannelName
+            items.push(copyItem('Copy Channel ID', id), copyItem('Copy Channel Mention', `<#${id}>`))
+            if (name) items.push(copyItem(`Copy ${kind} Name`, name))
+            const channel = findChannel(destination.channel) ?? findThread(destination.channel)
+            if (channel?.guildId?.padStart(24, '0') === (destination.guild ?? '').padStart(24, '0')) {
+                items.push({name: `View ${kind} Details`, icon: 'info', action: () => openChannelDetails(channel, anchor)})
+            }
         }
     }
     return items
