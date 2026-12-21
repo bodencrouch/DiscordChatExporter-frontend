@@ -30,6 +30,23 @@ export async function closeDirectMessage(channel: Channel, opener: HTMLElement) 
     else document.querySelector<HTMLButtonElement>('[data-find-conversation]')?.focus({preventScroll: true})
 }
 
+async function markConversationRead(ids: string[], opener?: HTMLElement) {
+    const parents: HTMLElement[] = []
+    let group = opener?.closest('[data-sidebar-children]')
+    while (group) {
+        const labelId = group.getAttribute('aria-labelledby')
+        const label = labelId && document.getElementById(labelId)
+        if (label) parents.push(label)
+        group = group.parentElement?.closest('[data-sidebar-children]')
+    }
+    markRead(...ids)
+    await tick()
+    // A collapsed category can remove a row as soon as its last unread marker clears.
+    if (opener && !opener.isConnected && document.activeElement === document.body) {
+        parents.find(parent => parent.isConnected)?.focus({preventScroll: true})
+    }
+}
+
 export function channelMenu(e: MouseEvent, channel: Channel, thread = false, options: {
     afterRemove?: () => void
     afterUnfollow?: () => void
@@ -67,8 +84,9 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
             if (toggleFollowedThread(channel._id) && following) options.afterUnfollow?.()
         }})
     }
-    if (archive.unread[channel._id]) {
-        items.unshift({name: 'Mark as Read', action: () => markRead(channel._id)})
+    const conversations = [channel._id, ...(parent?.threads.map(child => child._id) ?? [])]
+    if (conversations.some(conversation => archive.unread[conversation])) {
+        items.unshift({name: 'Mark as Read', action: () => markConversationRead(conversations, opener)})
     }
     if (!thread && /^0+$/.test(channel.guildId) && opener && !isDirectMessageClosed(channel._id)) {
         items.push({name: 'Close DM', action: () => closeDirectMessage(channel, opener)})
