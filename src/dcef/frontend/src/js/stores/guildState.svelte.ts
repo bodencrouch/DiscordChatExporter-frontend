@@ -7,6 +7,7 @@ import { serverRail } from "./serverFolders.svelte";
 import { getLayoutState } from "./layoutState.svelte";
 import { recordConversationVisit } from "./recentConversations";
 import { directMessagesId } from "../channelGroups";
+import { archiveRouteState, pushArchiveHistory, replaceArchiveHistory, restoreArchiveHistory } from './archiveHistory.svelte'
 
 let guilds = $state(await fetchGuilds());
 const sidebarServers = $derived(orderedServers(guilds));
@@ -169,13 +170,13 @@ export function getGuildState() {
 	 */
 	async function pushState() {
 		const state = _getStateObject()
-		let previousState = window.history.state
+		const previousState = archiveRouteState()
 		if (isObjectEqual(state, previousState)) {
 			console.log("router - no changes detected")
 			return
 		}
 		const getParams = stateToParams(state)
-		window.history.pushState(state, "", `?${getParams}`)
+		pushArchiveHistory(state, `?${getParams}`)
 		rememberCurrentConversation()
 		console.log("router - pushed", state);
 	}
@@ -187,7 +188,7 @@ export function getGuildState() {
 	async function replaceState() {
 		const state = _getStateObject()
 		const getParams = stateToParams(state)
-		window.history.replaceState(state, "", `?${getParams}`)
+		replaceArchiveHistory(state, `?${getParams}`)
 		console.log("router - replaced", state);
 	}
 
@@ -447,7 +448,7 @@ const searchState = getSearchState()
  */
 const urlState = guildState.getUrlState()
 if (await restoreGuildState(urlState)) await guildState.replaceState()
-else window.history.replaceState(urlState, '')
+else replaceArchiveHistory(urlState)
 
 
 
@@ -456,6 +457,7 @@ else window.history.replaceState(urlState, '')
  * Listen for back/forward navigation events and restore the state
  */
 window.addEventListener("popstate", async (e) => {
+	restoreArchiveHistory(e.state)
 	const state: ArchiveHistoryState = e.state && addressKeys.every(key =>
 		e.state[key] === null || typeof e.state[key] === 'string') ? e.state : guildState.getUrlState()
 	console.log("router - popped", state)
