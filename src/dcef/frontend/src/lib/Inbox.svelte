@@ -40,6 +40,8 @@
     let previewRequest: AbortController | undefined
 
     const home = '000000000000000000000000'
+    const inboxRow = '[data-inbox-row]'
+    const inboxControl = '[data-inbox-jump], [data-inbox-actions], [data-inbox-remove]'
     const noProfile = $derived(!/^\d{1,24}$/.test($currentUserId) || /^0+$/.test($currentUserId))
     const inboxUnreads = $derived.by(() => {
         const servers = new Map(guild.guilds.map((server: Guild) => [server._id, server.name]))
@@ -127,6 +129,36 @@
         showMenu(event, messageLinkMenuItems({guildId: server, channelId: channel, _id: id}))
     }
 
+    function activeTab() {
+        return dialog?.querySelector<HTMLButtonElement>('.filters button[aria-pressed=true]')
+    }
+
+    function rowIndex(control: HTMLElement) {
+        const row = control.closest(inboxRow)
+        return row && list ? Array.from(list.querySelectorAll(inboxRow)).indexOf(row) : -1
+    }
+
+    function focusRow(index: number, previous?: HTMLElement) {
+        const rows = list.querySelectorAll(inboxRow)
+        const row = rows[Math.min(index, rows.length - 1)]
+        const selector = previous?.hasAttribute('data-inbox-remove') ? '[data-inbox-remove]'
+            : previous?.hasAttribute('data-inbox-actions') ? '[data-inbox-actions]' : '[data-inbox-jump]'
+        const destination = row?.querySelector<HTMLElement>(selector) ?? activeTab()
+        destination?.focus()
+    }
+
+    async function restoreRowFocus(index: number, previous: HTMLElement) {
+        await tick()
+        if (!dialog?.open || (document.activeElement !== document.body && document.activeElement !== previous)) return
+        focusRow(index, previous)
+    }
+
+    function readRow(channel: string, control: HTMLElement) {
+        const index = rowIndex(control)
+        markRead(channel)
+        void restoreRowFocus(index, control)
+    }
+
     function dismissalKey(profile: string) { return 'dcef.dismissedMentions.v1.' + profile }
 
     function readDismissed(profile: string) {
@@ -140,16 +172,17 @@
 
     async function restoreTabFocus() {
         await tick()
-        dialog?.querySelector<HTMLElement>('button[aria-pressed=true]')?.focus({preventScroll: true})
+        activeTab()?.focus({ preventScroll: true })
     }
 
-    function dismiss(id: string) {
+    function dismiss(id: string, control: HTMLElement) {
         const key = dismissalKey($currentUserId)
         const next = [...new Set([...readDismissed($currentUserId), id])]
+        const index = rowIndex(control)
         try {
             localStorage.setItem(key, JSON.stringify(next))
             dismissed = next
-            void restoreTabFocus()
+            void restoreRowFocus(index, control)
         } catch {
             notify('Could not dismiss the mention in this browser')
         }
@@ -180,6 +213,44 @@
         }
     }
 
+    async function loadMoreMentions(control: HTMLElement, index = visibleMentions.length) {
+        if (loading || !older) return
+        const pending = load($currentUserId, archive.inboxMentionScope, older)
+        const started = request
+        await pending
+        if (request !== started || failed) return
+        await restoreRowFocus(index, control)
+    }
+
+    function keyboard(event: KeyboardEvent) {
+        if (event.defaultPrevented || $contextMenu || event.isComposing || event.altKey ||
+            event.ctrlKey || event.metaKey || event.shiftKey || !(event.target instanceof HTMLElement)) return
+        const target = event.target
+        if (target.closest('.filters') && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+            event.preventDefault()
+            tab(archive.inboxTab === 'unreads' ? 'mentions' : 'unreads')
+            void restoreTabFocus()
+            return
+        }
+        const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+        if (!step) return
+        if (target === activeTab() && step > 0 && list.querySelector(inboxRow)) {
+            event.preventDefault()
+            focusRow(0)
+            return
+        }
+        if (!target.matches(inboxControl)) return
+        const index = rowIndex(target) + step
+        const count = list.querySelectorAll(inboxRow).length
+        if (index < count) {
+            event.preventDefault()
+            focusRow(index, target)
+        } else if (archive.inboxTab === 'mentions' && older) {
+            event.preventDefault()
+            void loadMoreMentions(target, index)
+        }
+    }
+
     $effect(() => {
         const profile = $currentUserId
         const scope = archive.inboxMentionScope
@@ -201,6 +272,7 @@
         const element = dialog
         if (!element) return
         element.showModal()
+        activeTab()?.focus({ preventScroll: true })
         window.addEventListener('storage', refreshDismissals)
         return () => {
             window.removeEventListener('storage', refreshDismissals)
@@ -213,7 +285,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <dialog data-context-host bind:this={dialog} aria-label="Inbox" oncancel={dismissInbox}
-    onclick={(event) => { if (event.target === dialog) void dismissInbox() }}>
+    onkeydown={keyboard} onclick={(event) => { if (event.target === dialog) void dismissInbox() }}>
     <section>
         <header>
             <h2>Inbox</h2>
@@ -252,7 +324,7 @@
                 {#each visibleUnreads as row (row.channel)}
                     {@const location = unreadLocation(row)}
                     {@const preview = unreadPreviews[messageLocationKey(location)]}
-                    <article class="unread" class:muted={row.muted}>
+                    <article data-inbox-row class="unread" class:muted={row.muted}>
                         <div class="source"><strong>{row.name}</strong><span>{row.server}{row.muted ? ' · Muted' : ''}</span></div>
                         {#if preview}
                             {@const text = preview.content?.[0]?.content || componentText(preview.components)}
@@ -272,9 +344,10 @@
                             <p class="state">This unread message is unavailable in this archive.</p>
                         {/if}
                         <div class="actions">
-                            <a data-context href={archiveLink(row.guild, row.channel, row.message)}
+                            <a data-inbox-jump data-context href={archiveLink(row.guild, row.channel, row.message)}
                                 oncontextmenu={event => messageMenu(event, row.guild, row.channel, row.message)} onclick={event => jump(event, row.guild, row.channel, row.message)}>Jump to unread</a>
-                            <button type="button" onclick={() => { markRead(row.channel); void restoreTabFocus() }}>Mark as Read</button>
+                            <button type="button" data-inbox-remove onclick={event => readRow(row.channel, event.currentTarget)}>Mark as Read</button>
+                            {@render messageActions(row.guild, row.channel, row.message)}
                         </div>
                     </article>
                 {:else}
@@ -292,7 +365,7 @@
                 <div aria-busy={loading}>
                     {#each visibleMentions as message (message._id)}
                         {@const server = message.guildId === home ? null : message.guildId}
-                        <article class="mention">
+                        <article data-inbox-row class="mention">
                             <div class="source">
                                 <strong>{message.channelName || 'Archived channel'}</strong>
                                 <span>{server ? message.guildName || 'Server' : 'Direct Messages'}</span>
@@ -309,20 +382,22 @@
                                 {/if}
                             </div>
                             <div class="actions">
-                                <a data-context href={archiveLink(server, message.channelId, message._id)}
+                                <a data-inbox-jump data-context href={archiveLink(server, message.channelId, message._id)}
                                     oncontextmenu={event => messageMenu(event, server, message.channelId, message._id)} onclick={event => jump(event, server, message.channelId, message._id)}>Jump to message</a>
-                                <button type="button" onclick={() => dismiss(message._id)}>Dismiss</button>
+                                <button type="button" data-inbox-remove onclick={event => dismiss(message._id, event.currentTarget)}>Dismiss</button>
+                                {@render messageActions(server, message.channelId, message._id)}
                             </div>
                         </article>
                     {/each}
                 </div>
                 {#if failed}
-                    <button type="button" class="control" onclick={() => load($currentUserId, archive.inboxMentionScope, older || undefined)}>Could not load mentions. Retry</button>
+                    <button type="button" class="control" onclick={event => older ? loadMoreMentions(event.currentTarget)
+                        : load($currentUserId, archive.inboxMentionScope)}>Could not load mentions. Retry</button>
                 {:else if loading}
                     <p class="state" role="status">Loading mentions…</p>
                 {:else}
                     {#if !visibleMentions.length}<p class="state">No {older ? 'visible mentions on this page' : 'archived mentions to show'}.</p>{/if}
-                    {#if older}<button type="button" class="control" onclick={() => load($currentUserId, archive.inboxMentionScope, older!)}>Load older mentions</button>{/if}
+                    {#if older}<button type="button" class="control" onclick={event => loadMoreMentions(event.currentTarget)}>Load older mentions</button>{/if}
                 {/if}
             {/if}
         </div>
@@ -331,6 +406,12 @@
         {#if $contextMenu && dialog && $contextMenu.trigger?.closest('dialog') === dialog}<Menu menu={$contextMenu} />{/if}
     {/key}
 </dialog>
+
+{#snippet messageActions(server: string | null, channel: string, id: string)}
+    <button type="button" class="row-actions" data-inbox-actions data-context data-touch-context aria-haspopup="menu"
+        aria-label="Message actions" onclick={event => messageMenu(event, server, channel, id)}
+        oncontextmenu={event => messageMenu(event, server, channel, id)}><ArchiveIcon name="more" size={18} /></button>
+{/snippet}
 
 <style>
     dialog { width: min(510px, 94vw); box-sizing: border-box; padding: 0; color: var(--text); background: var(--chat); border: 1px solid var(--edge); border-radius: 12px; }
@@ -345,6 +426,7 @@
     button, a { color: inherit; cursor: pointer; border-radius: 6px; }
     button:hover, .actions a:hover { background: var(--hover); }
     .close { padding: 5px; display: grid; place-items: center; }
+    .row-actions { display: grid; place-items: center; margin-inline-start: auto; min-width: 34px; min-height: 34px; }
     .filters button, .control { font-weight: 600; padding: 6px 9px; font-size: 13px; }
     .filters button[aria-pressed=true], .control { background: var(--hover); }
     .unread-controls button[aria-pressed=true] { background: var(--surface-selected); }
