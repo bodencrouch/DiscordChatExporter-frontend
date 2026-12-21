@@ -22,7 +22,6 @@
     function registerTouchActions(signal: AbortSignal) {
         let timer: ReturnType<typeof setTimeout> | undefined
         let held: { id: number, x: number, y: number, target: Element, tapButton: HTMLButtonElement | null } | undefined
-        let dispatching = false
         let suppressRelease = false
 
         function cancelHold() {
@@ -50,15 +49,10 @@
                 const touch = held
                 cancelHold()
                 if (!touch?.target.isConnected || $contextMenu) return
-                dispatching = true
-                try {
-                    touch.target.dispatchEvent(new MouseEvent('contextmenu', {
-                        bubbles: true, cancelable: true, clientX: touch.x, clientY: touch.y
-                    }))
-                    suppressRelease = !!$contextMenu
-                } finally {
-                    dispatching = false
-                }
+                touch.target.dispatchEvent(new MouseEvent('contextmenu', {
+                    bubbles: true, cancelable: true, clientX: touch.x, clientY: touch.y
+                }))
+                suppressRelease = !!$contextMenu
             }, 500)
         }, capture)
         document.addEventListener('pointermove', event => {
@@ -82,7 +76,8 @@
         document.addEventListener('scroll', cancelHold, capture)
         window.addEventListener('blur', cancelHold, { signal })
         document.addEventListener('contextmenu', event => {
-            if (dispatching) return
+            // Keyboard and long-press handlers dispatch their own context events.
+            if (!event.isTrusted) return
             const fromTouch = event instanceof PointerEvent && event.pointerType === 'touch'
             if (suppressRelease && (fromTouch || !(event instanceof PointerEvent) || !event.pointerType)) {
                 event.preventDefault()
