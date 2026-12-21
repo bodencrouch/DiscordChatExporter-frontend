@@ -1,4 +1,4 @@
-import { checkUrl, originalDiscordMessageLink, referencedArchiveMessage, referencedMessageLocation, type MessageLocation } from '../../js/helpers'
+import { archiveMessageLink, checkUrl, originalDiscordMessageLink, referencedArchiveMessage, referencedMessageLocation, type MessageLocation } from '../../js/helpers'
 import { componentText } from '../../js/messageComponents'
 import type { Author, ForwardedMessage, Message, ReactionUser } from '../../js/interfaces'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
@@ -12,7 +12,7 @@ import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
 import { contextImage, imageMenuItems } from '../imagegallery/imageActions'
-import { contextLink, copyLinkMenuItem, linkMenuItems, messageLinkMenuItems } from '../linkActions'
+import { contextLink, copyLinkMenuItem, linkMenuItems, messageLinkMenuItems, openInNewTabItem } from '../linkActions'
 import { videoMenuItems } from '../videoActions'
 import { audioMenuItems } from '../audioplayer/audioActions'
 import { textPreviewMenuItem } from '../textAttachmentActions'
@@ -82,6 +82,25 @@ function forwardedCopyText(forward: ForwardedMessage | null | undefined) {
 export function messageCopyText(message: Message) {
     return [message.content?.[0]?.content, componentText(message.components)].filter(Boolean).join('\n')
         || forwardedCopyText(message.forwardedMessage)
+}
+
+function sourceLinkItems(message: Message, forwarded: boolean): MenuItem[] {
+    const kind = messageKind(message.type)
+    if (!forwarded && kind !== 'Reply' && kind !== 'ThreadStarterMessage' && kind !== 'ChannelPinnedMessage') return []
+
+    const original = referencedArchiveMessage(message)
+    const location = original?._id && original.channelId ? original : referencedMessageLocation(message)
+    const discordLink = location && originalDiscordMessageLink(location)
+    if (!location || !discordLink) return []
+
+    const discordItem = copyLinkMenuItem(forwarded ? 'Copy Forwarded Source Discord Link' : 'Copy Referenced Discord Link', discordLink)
+    if (original === null) return [discordItem]
+    const href = archiveMessageLink(location)
+    return [
+        copyLinkMenuItem(forwarded ? 'Copy Forwarded Source Link' : 'Copy Referenced Message Link', href),
+        discordItem,
+        openInNewTabItem(forwarded ? 'Open Forwarded Source in New Tab' : 'Open Referenced Message in New Tab', href)
+    ]
 }
 
 export function onMessageRightClick(e: MouseEvent, message: Message) {
@@ -154,15 +173,8 @@ export function onMessageRightClick(e: MouseEvent, message: Message) {
         items.push({name: 'Jump to Message', action: () => jumpToMessage(message)})
     }
     items.push(...messageLinkMenuItems(message, true))
-    const kind = messageKind(message.type)
-    if (forward && !anchor?.hasAttribute('data-forward-source')) {
-        const source = referencedArchiveMessage(message) ?? referencedMessageLocation(message)
-        const link = source && originalDiscordMessageLink(source)
-        if (link) items.push(copyLinkMenuItem('Copy Forwarded Source Discord Link', link))
-    } else if (!forward && (kind === 'Reply' || kind === 'ThreadStarterMessage' || kind === 'ChannelPinnedMessage') && !referencedArchiveMessage(message)) {
-        const reference = referencedMessageLocation(message)
-        const source = reference && originalDiscordMessageLink(reference)
-        if (source) items.push(copyLinkMenuItem('Copy Referenced Discord Link', source))
+    if (!anchor?.hasAttribute('data-message-source')) {
+        items.push(...sourceLinkItems(message, !!(forward || message.forwardedMessage || message.reference?.type === 'Forward')))
     }
     items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
     const trigger = target?.closest<HTMLElement>('a[href], time[data-context], [data-archive-image-control], [data-copy-code], [data-archive-text-preview], video[data-context], button, input')

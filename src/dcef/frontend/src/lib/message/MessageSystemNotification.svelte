@@ -87,7 +87,7 @@
             {:else if kind === 'ChannelPinnedMessage'}
                 pinned
                 {#if pinnedLocation}
-                    <a href={archiveMessageLink(pinnedLocation)}
+                    <a href={archiveMessageLink(pinnedLocation)} data-message-source
                         data-original-discord-link={originalDiscordMessageLink(pinnedLocation) ?? undefined}
                         aria-label="Jump to pinned message">a message</a>
                 {:else}a message{/if}.

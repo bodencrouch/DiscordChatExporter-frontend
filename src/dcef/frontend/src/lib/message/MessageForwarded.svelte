@@ -66,7 +66,7 @@
     {#if source || originalLink || forward?.timestamp}
         <footer>
             {#if source}
-                <a href={source} data-forward-source data-original-discord-link={originalLink ?? undefined}>View original message</a>
+                <a href={source} data-message-source data-original-discord-link={originalLink ?? undefined}>View original message</a>
             {:else if originalLink}
                 {@const link = originalLink}
                 <button type="button" class="copy-source" onclick={() => copySource(link)}>Copy original Discord link</button>

@@ -51,7 +51,7 @@
                     on:click={() => viewUserState.setUser(author)} />
             </span>
         {/if}
-        <a class="referenced-content jump-to-original" href={archiveMessageLink(original)}
+        <a class="referenced-content jump-to-original" href={archiveMessageLink(original)} data-message-source
             data-original-discord-link={originalDiscordMessageLink(original) ?? undefined}
             aria-describedby={excerptId}
             aria-label={`Jump to original message${original.author ? ' from ' + (original.author.nickname || original.author.name) : ''}${location ? ' in ' + location : ''}`}>
@@ -87,7 +87,7 @@
     <div class="referenced">
         <div class="referenced-arrow" aria-hidden="true"></div>
         {#if unquotedLocation}
-            <a class="referenced-content jump-to-original" href={archiveMessageLink(unquotedLocation)}
+            <a class="referenced-content jump-to-original" href={archiveMessageLink(unquotedLocation)} data-message-source
                 data-original-discord-link={originalDiscordMessageLink(unquotedLocation) ?? undefined}>Jump to referenced message</a>
         {:else}
             <span class="referenced-avatar unavailable" aria-hidden="true"><Icon name="reply/deleted" width={12} /></span>
