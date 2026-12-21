@@ -1,4 +1,6 @@
 import type { Asset } from "../../js/interfaces";
+import { attachmentKind } from '../../js/attachment'
+import { checkUrl } from '../../js/helpers'
 import type { MediaMessageSource } from '../message/messageMenuItems'
 
 export const imageMessageContext = Symbol('image message location')
@@ -6,6 +8,12 @@ export type GalleryEntry = {asset: Asset; message: MediaMessageSource}
 export type GalleryPagination = {
     hasOlder: () => boolean;
     loadOlder: (signal: AbortSignal) => Promise<GalleryEntry[]>;
+}
+
+export function isGalleryAsset(asset: Asset | undefined, allowRemote = false): asset is Asset {
+    if (!asset) return false
+    const kind = attachmentKind(asset)
+    return (kind === 'image' || kind === 'video') && !!checkUrl(asset, allowRemote)
 }
 
 let isGalleryShown = $state(false);

@@ -68,6 +68,7 @@
         }
         return [...result.values()]
     })
+    const galleryAssets = $derived(video ? [video, ...images] : images)
     const remotePlayer = $derived($online && (provider?.name !== 'Tenor' || $gifs) ? provider?.player : undefined)
     const smallThumbnail = $derived(!provider && !video && !!embed.fields?.length)
     const title = $derived(embed.title || provider?.name || '')
@@ -135,12 +136,12 @@
 <div class="main-wrapper">
     {#if provider?.name === 'Tenor' && video}
         {#if $reducedMotion}
-            <MessageVideo attachment={video} />
+            <MessageVideo attachment={video} {galleryAssets} />
         {:else}
             <video class="videogif" src={checkUrl(video, $online)} autoplay loop muted playsinline aria-label={title} onerror={() => gifFailed = true}></video>
         {/if}
     {:else if video && !hasThumbnail && !title && !embed.description && !embed.fields?.length}
-        <MessageVideo attachment={video} />
+        <MessageVideo attachment={video} {galleryAssets} />
     {:else}
         <div class="embed" class:smallthumbnail={smallThumbnail} style:border-left-color={embed.color}>
             <div class="header-row">
@@ -195,7 +196,7 @@
                 {#if inlinePlayer}
                     <div class="player">
                         {#if video}
-                            <MessageVideo attachment={video} autoplay />
+                            <MessageVideo attachment={video} autoplay {galleryAssets} />
                         {:else}
                             <iframe title={`${provider?.name} player`} src={remotePlayer}
                                 class:spotify={provider?.name === 'Spotify'}
@@ -226,7 +227,7 @@
                         </div>
                     </div>
                 {:else if video}
-                    <div class="player"><MessageVideo attachment={video} /></div>
+                    <div class="player"><MessageVideo attachment={video} {galleryAssets} /></div>
                 {:else if remotePlayer}
                     <button type="button" class="preview-control" bind:this={previewButton} onclick={play}>{playLabel}</button>
                 {/if}
@@ -234,7 +235,7 @@
 
             {#if images.length}
                 <div class="image-embeds-wrapper">
-                    <MessageTiledImages {images} isAttachment={false} />
+                    <MessageTiledImages {images} isAttachment={false} {galleryAssets} />
                 </div>
             {/if}
 
