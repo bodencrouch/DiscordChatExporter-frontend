@@ -176,6 +176,28 @@
         }
     }
 
+    function visibleMenuRows(panel: HTMLElement | undefined) {
+        if (!panel) return []
+        const viewportTop = panel.getBoundingClientRect().top + panel.clientTop
+        const viewportBottom = viewportTop + panel.clientHeight
+        const handleBottom = panel.querySelector('.sheet-handle')?.getBoundingClientRect().bottom ?? viewportTop
+        const top = Math.max(viewportTop, handleBottom)
+        const fullyVisible: number[] = []
+        const partiallyVisible: number[] = []
+        panel.querySelectorAll('[role=menuitem]').forEach((button, index) => {
+            const row = button.getBoundingClientRect()
+            if (row.top >= top - 0.5 && row.bottom <= viewportBottom + 0.5) fullyVisible.push(index)
+            else if (row.bottom > top && row.top < viewportBottom) partiallyVisible.push(index)
+        })
+        return fullyVisible.length ? fullyVisible : partiallyVisible
+    }
+
+    function resumeAtVisibleRow(index: number, child: boolean, step: number, visible: number[]) {
+        if (!visible.length || visible.includes(index)) return false
+        move(step < 0 ? visible[visible.length - 1] : visible[0], child, false)
+        return true
+    }
+
     function keyboard(e: KeyboardEvent) {
         if (e.isComposing) return
         cancelHover()
@@ -186,27 +208,28 @@
         const child = branch >= 0 && (compact || !!submenu?.contains(document.activeElement))
         const items = child ? childItems : menu.items
         const index = child ? activeChild : active
+        const panel = child ? submenu : root
         if (e.key === 'Escape') {
             if (branch >= 0) void closeBranch(true)
             else close(true)
         } else if (e.key === 'ArrowLeft' && child) void closeBranch(true)
-        else if (e.key === 'ArrowRight' && !child && items[index]?.children?.length) void openBranch(index, true)
-        else if (e.key === 'ArrowDown') move(index + 1, child)
-        else if (e.key === 'ArrowUp') move(index - 1, child)
-        else if (e.key === 'PageDown' || e.key === 'PageUp') {
-            const panel = child ? submenu : root
-            const bounds = panel?.getBoundingClientRect()
-            const buttons = panel ? Array.from(panel.querySelectorAll('[role=menuitem]')) : []
-            const visible = bounds ? buttons.filter(button => {
-                const row = button.getBoundingClientRect()
-                return row.top >= bounds.top && row.bottom <= bounds.bottom
-            }).length : 0
-            const step = Math.max(1, visible - 1) * (e.key === 'PageDown' ? 1 : -1)
-            move(Math.max(0, Math.min(items.length - 1, index + step)), child)
+        else if (e.key === 'ArrowRight' && !child && items[index]?.children?.length) {
+            if (!resumeAtVisibleRow(index, child, 1, visibleMenuRows(panel))) void openBranch(index, true)
+        } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'PageDown' || e.key === 'PageUp') {
+            const visible = visibleMenuRows(panel)
+            const step = e.key.endsWith('Up') ? -1 : 1
+            if (!resumeAtVisibleRow(index, child, step, visible)) {
+                if (e.key.startsWith('Page')) {
+                    const page = index + Math.max(1, visible.length - 1) * step
+                    move(Math.max(0, Math.min(items.length - 1, page)), child)
+                } else move(index + step, child)
+            }
         }
         else if (e.key === 'Home') move(0, child)
         else if (e.key === 'End') move(items.length - 1, child)
-        else if (e.key === 'Enter' || e.key === ' ') choose(items[index], index)
+        else if (e.key === 'Enter' || e.key === ' ') {
+            if (!resumeAtVisibleRow(index, child, 1, visibleMenuRows(panel))) choose(items[index], index)
+        }
         else if (e.key.length === 1 && !/^\s$/.test(e.key)) typeahead(e.key, child)
         else if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
         if (!child && branch >= 0 && active !== branch) void closeBranch()
