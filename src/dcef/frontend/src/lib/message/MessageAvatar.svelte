@@ -14,7 +14,8 @@
 </script>
 
 {#if author}
-    <button type="button" class="avatar" data-context aria-label={'View profile for ' + name} onclick={() => profile.setUser(author)}
+    <button type="button" class="avatar" data-context aria-haspopup="dialog" aria-label={'View profile for ' + name}
+        onclick={event => profile.setUser(author, event.currentTarget)}
         oncontextmenu={event => {
             event.preventDefault()
             onUserRightClick(event, author)

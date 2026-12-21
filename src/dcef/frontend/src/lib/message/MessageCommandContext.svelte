@@ -2,13 +2,11 @@
     import { online } from "../../js/stores/settingsStore.svelte"
     import { checkUrl } from "../../js/helpers"
     import type { Author, Message } from "../../js/interfaces"
-    import { getViewUserState } from "../viewuser/viewUserState.svelte"
     import MessageAuthorName from "./MessageAuthorName.svelte"
     import { archivedCommandName } from './commandText'
     import { onMessageRightClick } from './messageRightClick'
 
     let { message }: { message: Message } = $props()
-    const profile = getViewUserState()
     const command = $derived(archivedCommandName(message.interaction))
     const actor = $derived.by((): Author | null => {
         const user = message.interaction?.user
@@ -33,7 +31,7 @@
         <span class="connector" aria-hidden="true"></span>
         {#if actor?._id}
             <div class="actor">
-                <MessageAuthorName author={actor} on:click={() => profile.setUser(actor)} {avatar} />
+                <MessageAuthorName author={actor} {avatar} />
             </div>
         {:else}
             <span class="actor">{actor?.nickname || 'A user'}</span>

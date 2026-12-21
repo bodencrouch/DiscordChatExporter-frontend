@@ -97,7 +97,7 @@
         if (event.type === 'contextmenu') onUserRightClick(event, author, button)
         else {
             event.stopPropagation()
-            profile.setUser(author)
+            profile.setUser(author, button)
         }
         return true
     }

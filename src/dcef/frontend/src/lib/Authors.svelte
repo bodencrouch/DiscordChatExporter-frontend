@@ -181,7 +181,7 @@
                 aria-haspopup="dialog"
                 oncontextmenu={event => onUserRightClick(event, person)}
                 title={person.nickname === person.name ? person.name : `${person.nickname} · ${person.name}`}
-                onclick={() => profileView.setUser(person)}>
+                onclick={event => profileView.setUser(person, event.currentTarget)}>
                 {#if avatar && failedAvatars[person._id] !== avatar}
                     <img loading="lazy" src={avatar} alt="" onerror={() => failedAvatars[person._id] = avatar} />
                 {:else}

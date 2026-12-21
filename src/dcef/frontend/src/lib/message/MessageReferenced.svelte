@@ -4,7 +4,6 @@
     import { attachmentKind, voicePlayback } from '../../js/attachment'
     import type { Message } from "../../js/interfaces";
     import UnavailableMessageActions from './UnavailableMessageActions.svelte'
-    import { getViewUserState } from "../viewuser/viewUserState.svelte";
     import MessageAuthorName from "./MessageAuthorName.svelte";
     import MessageMarkdown from "./MessageMarkdown.svelte";
     import { messageKind } from "./messageEnums"
@@ -13,7 +12,6 @@
     import Icon from "../icons/Icon.svelte";
 
     let { message }: { message: Message } = $props();
-    const viewUserState = getViewUserState();
     const excerptId = $props.id();
     const quoted = $derived(referencedArchiveMessage(message));
     const referenceLocation = $derived(quoted == null ? referencedMessageLocation(message) : null);
@@ -63,8 +61,7 @@
             {@const author = original.author}
             {@const avatar = checkUrl(author.avatar)}
             <span class="referenced-user">
-                <MessageAuthorName {author} avatar={avatar.startsWith('/input/') || avatar.startsWith(window.location.origin + '/') ? avatar : undefined}
-                    on:click={() => viewUserState.setUser(author)} />
+                <MessageAuthorName {author} avatar={avatar.startsWith('/input/') || avatar.startsWith(window.location.origin + '/') ? avatar : undefined} />
             </span>
         {/if}
         <a class="referenced-content jump-to-original" href={archiveMessageLink(source)} data-message-source

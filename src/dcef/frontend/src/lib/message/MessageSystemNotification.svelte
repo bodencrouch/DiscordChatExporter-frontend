@@ -8,7 +8,6 @@
     import { getLayoutState } from '../../js/stores/layoutState.svelte'
     import { dateFormat, locale, timeFormat } from '../../js/stores/settingsStore.svelte'
     import Icon from '../icons/Icon.svelte'
-    import { getViewUserState } from '../viewuser/viewUserState.svelte'
     import { componentList, remainingAttachments } from "../../js/messageComponents"
     import MessageComponents from "./MessageComponents.svelte"
     import MessageAttachments from './MessageAttachments.svelte'
@@ -30,7 +29,6 @@
     } = $props()
     const guild = getGuildState()
     const layout = getLayoutState()
-    const profile = getViewUserState()
     const callTimesId = $props.id()
     let expandedCall = $state<string | null>(null)
     let guildName = $derived(guild.guilds.find((server: Guild) => server._id === message.guildId)?.name ?? 'This server')
@@ -89,7 +87,7 @@
 {#snippet groupMember()}
     {#if namedMember}
         {@const author = namedMember}
-        <MessageAuthorName {author} on:click={() => profile.setUser(author)} />
+        <MessageAuthorName {author} />
     {:else}
         <strong>{memberName || 'someone'}</strong>
     {/if}
@@ -100,7 +98,7 @@
     <div class="system-message-content">
         <div class="system-message-text">
             {#if kind !== 'ThreadStarterMessage' && event.showActor !== false && message.author}
-                <MessageAuthorName author={message.author} on:click={() => profile.setUser(message.author)} />
+                <MessageAuthorName author={message.author} />
             {/if}
             {#if kind === 'RecipientAdd' && memberName}
                 added {@render groupMember()} to the group.

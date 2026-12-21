@@ -3,6 +3,7 @@
     import { nameRenderer } from "../../js/stores/settingsStore.svelte";
     import Icon from "../icons/Icon.svelte";
     import { onUserRightClick } from "./messageRightClick";
+    import { getViewUserState } from '../viewuser/viewUserState.svelte'
 
     interface MyProps {
         author: Author
@@ -10,6 +11,7 @@
         avatar?: string
     }
     let { author, fromDifferentGuild = false, avatar }: MyProps = $props();
+    const profile = getViewUserState()
 
     function full_name(author: Author) {
         return author.name
@@ -32,7 +34,10 @@
 </script>
 
 
-<button class="username" data-context class:verified={tag === "SYSTEM"} title={nickname_only(author)} data-user-id={author._id} on:click on:contextmenu|preventDefault={e=>onUserRightClick(e, author)}>
+<button type="button" class="username" data-context class:verified={tag === "SYSTEM"} title={nickname_only(author)}
+    data-user-id={author._id} aria-haspopup={author._id === 'automod' ? undefined : 'dialog'}
+    onclick={event => { if (author._id !== 'automod') profile.setUser(author, event.currentTarget) }}
+    oncontextmenu={event => onUserRightClick(event, author)}>
     {#if avatar}<img class="inline-avatar" src={avatar} alt="" />{/if}
     {#if ['handle', 'nickname', 'both'].includes($nameRenderer)}
         <span class="hover-underline" data-role-color={author.color ? '' : undefined}

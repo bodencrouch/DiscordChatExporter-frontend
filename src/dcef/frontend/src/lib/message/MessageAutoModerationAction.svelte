@@ -1,7 +1,6 @@
 <script lang="ts">
     import type { Author, Embed, Message } from "../../js/interfaces";
     import { channelOrThreadIdToName } from "../../js/stores/guildState.svelte";
-    import { getViewUserState } from "../viewuser/viewUserState.svelte";
     import MessageAuthorName from "./MessageAuthorName.svelte";
     import MessageAvatar from "./MessageAvatar.svelte";
     import MessageReactions from "./MessageReactions.svelte";
@@ -12,7 +11,6 @@
         message: Message;
     }
     let { message}: MyProps = $props();
-    const viewUserState = getViewUserState()
 
 
     const automodAuthorMock: Author = {
@@ -88,7 +86,7 @@
                     <div class="avatar-row">
                         <MessageAvatar author={message.author} />
                         <div style="width: 100%;">
-                            <div class="authorline"><MessageAuthorName author={message.author} on:click={() => viewUserState.setUser(message.author)} /> <MessageTimestamp guildId={message.guildId} channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} /></div>
+                            <div class="authorline"><MessageAuthorName author={message.author} /> <MessageTimestamp guildId={message.guildId} channelOrThreadId={message.channelId} timestamp={message.timestamp} messageId={message._id} /></div>
                             <div style="width: 100%;">
                                 <div class="message-content">{automodValues.messageContent || message.content?.[0]?.content || 'Blocked message text unavailable'}</div>
                                 {#if automodValues.keyword || automodValues.rule_name || automodValues.timeout_duration}

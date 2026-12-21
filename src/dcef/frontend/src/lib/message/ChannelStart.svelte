@@ -1,10 +1,8 @@
 <script lang="ts">
     import type { Author } from "../../js/interfaces";
     import Icon from "../icons/Icon.svelte";
-    import { getViewUserState } from "../viewuser/viewUserState.svelte";
     import MessageAuthorName from "./MessageAuthorName.svelte";
 
-    const viewUserState = getViewUserState()
 
     export let isThread: boolean;
     export let channelName: string;
@@ -18,7 +16,7 @@
             <Icon name="channeltype/thread" width={30} />
         </div>
         <div class="title">{channelName}!</div>
-        <div class="subtitle">Started by <span class="subtitle-person"><MessageAuthorName author={messageAuthor} on:click={() => viewUserState.setUser(messageAuthor)} /></span></div>
+        <div class="subtitle">Started by <span class="subtitle-person"><MessageAuthorName author={messageAuthor} /></span></div>
     </div>
 {:else}
     <div class="wrapper" data-messageid="first">

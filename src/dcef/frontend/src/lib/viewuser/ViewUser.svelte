@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { tick } from 'svelte'
     import { online } from "../../js/stores/settingsStore.svelte"
     import { checkUrl } from '../../js/helpers'
     import ArchiveIcon from '../ArchiveIcon.svelte'
@@ -9,12 +10,17 @@
     import Menu from '../components/menu/Menu.svelte'
     import { getViewUserState } from './viewUserState.svelte'
     import { roleCopyItems } from '../message/mentionActions'
+    import { getLayoutState } from '../../js/stores/layoutState.svelte'
 
     const viewUserState = getViewUserState()
+    const layout = getLayoutState()
     let dialog = $state<HTMLDialogElement>()
     let closeButton = $state<HTMLButtonElement>()
     let actionsButton = $state<HTMLButtonElement>()
     const user = $derived(viewUserState.user)
+    const anchor = $derived(viewUserState.anchor)
+    let presentation = $state<'popup' | 'sheet' | 'modal'>('modal')
+    let origin: HTMLElement | null = null
     const name = $derived(user?.nickname || user?.name || '')
     const avatar = $derived(checkUrl(user?.avatar, $online))
     const color = $derived(user && 'color' in user ? user.color : '')
@@ -25,18 +31,85 @@
 
     $effect(() => {
         if (!dialog) return
-        if (user && !dialog.open) {
-            dialog.showModal()
-            closeButton?.focus()
-        } else if (!user && dialog.open) {
-            dialog.close()
+        if (!user) {
+            if (dialog.open) dialog.close()
+            return
+        }
+        origin = anchor
+        if (dialog.open) return
+        presentation = !anchor || anchor.closest('dialog[open]') ? 'modal' : layout.mobile ? 'sheet' : 'popup'
+        if (presentation === 'popup') dialog.show()
+        else dialog.showModal()
+        closeButton?.focus({preventScroll: true})
+    })
+
+    function placePopup(panel: HTMLDialogElement, trigger: HTMLElement) {
+        if (!trigger.isConnected || !trigger.getClientRects().length) {
+            dismissProfile()
+            return
+        }
+        const edge = 8
+        const gap = 8
+        const anchorBounds = trigger.getBoundingClientRect()
+        const {width, height} = panel.getBoundingClientRect()
+        const viewportWidth = document.documentElement.clientWidth
+        const viewportHeight = document.documentElement.clientHeight
+        if (anchorBounds.bottom < 0 || anchorBounds.top > viewportHeight ||
+            anchorBounds.right < 0 || anchorBounds.left > viewportWidth) {
+            dismissProfile()
+            return
+        }
+        let x = anchorBounds.right + gap
+        let y = anchorBounds.top
+        if (x + width + edge > viewportWidth) {
+            x = anchorBounds.left - gap - width
+            if (x < edge) {
+                x = anchorBounds.left
+                y = anchorBounds.bottom + gap + height + edge <= viewportHeight
+                    ? anchorBounds.bottom + gap : anchorBounds.top - gap - height
+            }
+        }
+        panel.style.left = Math.max(edge, Math.min(x, viewportWidth - width - edge)) + 'px'
+        panel.style.top = Math.max(edge, Math.min(y, viewportHeight - height - edge)) + 'px'
+    }
+
+    $effect(() => {
+        const panel = dialog
+        const trigger = anchor
+        if (!user || !panel || !trigger || presentation !== 'popup') return
+        const update = () => placePopup(panel, trigger)
+        const controller = new AbortController()
+        const {signal} = controller
+        const size = new ResizeObserver(update)
+        size.observe(panel)
+        size.observe(trigger)
+        update()
+        window.addEventListener('resize', update, {signal})
+        window.addEventListener('scroll', event => {
+            if (!(event.target instanceof Node) || !panel.contains(event.target)) update()
+        }, {capture: true, signal})
+        document.addEventListener('pointerdown', event => {
+            const path = event.composedPath()
+            if (!path.includes(panel) && !path.includes(trigger)) dismissProfile()
+        }, {capture: true, signal})
+        document.addEventListener('focusin', event => {
+            if (event.target instanceof Node && !panel.contains(event.target) && event.target !== trigger) dismissProfile()
+        }, {signal})
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || event.defaultPrevented || $contextMenu) return
+            event.preventDefault()
+            dismissProfile(true)
+        }, {signal})
+        return () => {
+            controller.abort()
+            size.disconnect()
         }
     })
 
     function findMessages() {
         if (!user || !canSearch) return
         const id = BigInt(user._id)
-        dialog?.close()
+        dismissProfile()
         void searchArchive('from_id:' + id)
     }
 
@@ -48,19 +121,28 @@
         showMenu(event, roleCopyItems(role))
     }
 
-    function closeProfile() {
+    function dismissProfile(restoreFocus = false) {
         if ($contextMenu?.trigger?.closest('dialog') === dialog) contextMenu.set(null)
+        const trigger = origin
+        origin = null
         viewUserState.setUser(null)
+        if (restoreFocus && trigger) {
+            void tick().then(() => {
+                if (!viewUserState.user && trigger.isConnected) trigger.focus({preventScroll: true})
+            })
+        }
     }
 </script>
 
 <dialog bind:this={dialog} aria-label="Archived profile" data-context-host data-archive-profile
-    onclose={closeProfile} onclick={event => { if (event.target === dialog) dialog?.close() }}
+    class:popup={presentation === 'popup'} class:sheet={presentation === 'sheet'}
+    onclose={() => { if (!dialog?.open && user) dismissProfile(true) }}
+    onclick={event => { if (event.target === dialog && presentation !== 'popup') dismissProfile(true) }}
     oncontextmenu={event => { if (event.target instanceof Element && event.target.closest('header')) profileActions(event) }}>
     {#if user}
         <div id="profile">
             <div class="profile-banner" style:background-color={color || null}></div>
-            <button type="button" aria-label="Close profile" class="gallery-closebtn" bind:this={closeButton} onclick={() => dialog?.close()}>
+            <button type="button" aria-label="Close profile" class="gallery-closebtn" bind:this={closeButton} onclick={() => dismissProfile(true)}>
                 <ArchiveIcon name="close" />
             </button>
             {#if avatar && user.avatar}
@@ -122,6 +204,26 @@
     }
 
     dialog::backdrop { background: #101019bd; }
+    .popup {
+        position: fixed;
+        z-index: 150;
+        inset: auto;
+        margin: 0;
+        width: min(300px, calc(100% - 16px));
+        box-shadow: 0 8px 28px #0007;
+    }
+    .popup .profile-banner { height: 70px; }
+    .popup #profile :global(.profile-avatar) { width: 64px; height: 64px; margin-top: -36px; }
+    .sheet {
+        position: fixed;
+        width: 100%;
+        max-width: none;
+        max-height: calc(100dvh - 32px);
+        inset: auto 0 0;
+        margin: 0;
+        border-radius: 16px 16px 0 0;
+        padding-bottom: env(safe-area-inset-bottom);
+    }
     #profile { position: relative; }
     .profile-banner { height: 92px; background: var(--surface-selected); }
     .gallery-closebtn {

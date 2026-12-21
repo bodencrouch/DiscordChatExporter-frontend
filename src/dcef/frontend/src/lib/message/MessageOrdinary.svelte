@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { Message } from "../../js/interfaces";
-	import { getViewUserState } from "../viewuser/viewUserState.svelte";
 	import { messageDisplay } from "../../js/stores/settingsStore.svelte";
 	import MessageCommandContext from "./MessageCommandContext.svelte";
 	import { buildPoll } from "./messagePollData";
@@ -25,7 +24,6 @@
 	export let message: Message;
 	export let shouldMerge: boolean;
 	export let fromDifferentGuild: boolean;
-	const viewUserState = getViewUserState();
 
 	$: poll = buildPoll(message);
 	$: content = message.content?.[0]?.content ?? '';
@@ -39,7 +37,7 @@
 </script>
 
 {#snippet authorName()}
-	<MessageAuthorName author={message.author} on:click={() => viewUserState.setUser(message.author)} {fromDifferentGuild} />
+	<MessageAuthorName author={message.author} {fromDifferentGuild} />
 {/snippet}
 
 {#if !message.forwardedMessage && message.reference?.type !== "Forward"}
