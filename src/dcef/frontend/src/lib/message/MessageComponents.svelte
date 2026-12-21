@@ -2,7 +2,7 @@
     import { attachmentKind, isTextAttachment } from '../../js/attachment'
     import { checkUrl, isSpoilerAttachment } from '../../js/helpers'
     import type { Asset, Message } from '../../js/interfaces'
-    import { componentButtonLink, componentGallery, componentKind, componentList, componentMedia, type MessageComponent } from '../../js/messageComponents'
+    import { componentButtonDestination, componentGallery, componentKind, componentList, componentMedia, type MessageComponent } from '../../js/messageComponents'
     import { online } from '../../js/stores/settingsStore.svelte'
     import AudioPlayer from '../audioplayer/AudioPlayer.svelte'
     import Image from '../imagegallery/Image.svelte'
@@ -62,12 +62,19 @@
             </div>
         {:else if kind === 2}
             {@const style = Number(component.style)}
-            {@const link = componentButtonLink(component)}
+            {@const destination = componentButtonDestination(component)}
             {@const label = component.label || component.emoji?.name || 'Archived action'}
             <span class="button-slot">
-                {#if link}
-                    <a class="button" href={link} target={link === component.url ? '_blank' : undefined} rel="noopener noreferrer"
-                        data-original-discord-link={link !== component.url ? component.url : undefined}>{label}<span aria-hidden="true">↗</span></a>
+                {#if destination?.href}
+                    <a class="button" href={destination.href} target={destination.href === destination.original ? '_blank' : undefined}
+                        rel="noopener noreferrer" data-context
+                        data-original-discord-link={destination.href !== destination.original ? destination.original : undefined}>
+                        {label}<span aria-hidden="true">↗</span>
+                    </a>
+                {:else if destination}
+                    <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keep a keyboard target for the copy menu.) -->
+                    <span class="button copy-only" role="link" aria-disabled="true" tabindex="0" data-context="archived-link"
+                        data-archived-discord-url={destination.original}>{label}</span>
                 {:else}
                     <button type="button" class="button" data-style={style} disabled title="Action unavailable in this archive">{label}</button>
                 {/if}
@@ -160,6 +167,7 @@
         font-size: 14px; font-weight: 600; text-decoration: none; overflow-wrap: anywhere;
     }
     a.button:hover { text-decoration: underline; }
+    .copy-only { cursor: context-menu; }
     button.button:disabled { cursor: default; opacity: .7; }
     button.button[data-style="1"] { background: #4350ca; color: #fff; }
     button.button[data-style="3"] { background: #176845; color: #fff; }
