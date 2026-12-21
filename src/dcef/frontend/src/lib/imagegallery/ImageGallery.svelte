@@ -11,7 +11,7 @@
     import { concealedSpoilerButton } from '../message/messageRightClick'
     import { mediaMessageMenuItems } from '../message/messageMenuItems'
     import { canCopyImage, copyImage, imageMenuItems } from './imageActions';
-    import { getImagegalleryState } from './imagegalleryState.svelte';
+    import { getImagegalleryState, type GalleryDirection } from './imagegalleryState.svelte';
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import MessageVideo from '../message/MessageVideo.svelte'
     import { videoMenuItems } from '../videoActions'
@@ -47,11 +47,14 @@
         (fullSize || previewWidth > viewportWidth || previewHeight > viewportHeight));
     let zoomed = $derived(canZoom && fullSize);
     let copyStatus = $state('');
-    let olderRequest: AbortController | undefined;
-    let loadingOlder = $state(false);
-    let olderFailed = $state(false);
-    let olderStatus = $state('');
-    const hasOlder = $derived(gallery.pagination?.hasOlder() ?? false);
+    let pageRequest: AbortController | undefined
+    let loadingDirection = $state<GalleryDirection | null>(null)
+    let failedDirection = $state<GalleryDirection | null>(null)
+    let pageStatus = $state('')
+    const directions: GalleryDirection[] = ['newer', 'older']
+    const hasNewer = $derived(gallery.pagination?.hasMore('newer') ?? false)
+    const hasOlder = $derived(gallery.pagination?.hasMore('older') ?? false)
+    const paginating = $derived(hasNewer || hasOlder || !!loadingDirection)
     let swipe: { x: number; y: number; pointerId: number } | null = null;
     let pan: { x: number; y: number; left: number; top: number; pointerId: number } | null = null;
     let dragging = $state(false);
@@ -77,11 +80,11 @@
 
     function onClose() {
         if ($contextMenu?.trigger?.closest('dialog') === dialog) contextMenu.set(null);
-        olderRequest?.abort();
-        olderRequest = undefined;
-        loadingOlder = false;
-        olderFailed = false;
-        olderStatus = '';
+        pageRequest?.abort()
+        pageRequest = undefined
+        loadingDirection = null
+        failedDirection = null
+        pageStatus = ''
         copyStatus = '';
         failedUrl = '';
         retryingUrl = '';
@@ -99,7 +102,7 @@
         if (index === gallery.shownAssetIndex) return;
         if (document.activeElement?.closest('.imgbox, footer')) closeButton?.focus({ preventScroll: true });
         copyStatus = '';
-        olderStatus = '';
+        pageStatus = ''
         retryingUrl = '';
         fullSize = false;
         pan = null;
@@ -115,38 +118,43 @@
     function navigate(direction: number, thumbnail?: HTMLButtonElement) {
         const count = gallery.assetsCount;
         const index = thumbnail ? Number(thumbnail.dataset.thumbnailIndex) : gallery.shownAssetIndex;
-        if (direction > 0 && index === count - 1 && (hasOlder || loadingOlder)) {
-            void loadOlder(!!thumbnail);
+        const boundary = direction > 0 ? index === count - 1 : index === 0
+        if (boundary && paginating) {
+            void loadPage(direction > 0 ? 'older' : 'newer', !!thumbnail)
             return;
         }
-        if (count < 2 || (direction < 0 && index === 0 && hasOlder)) return;
+        if (count < 2) return;
         select((index + direction + count) % count, !!thumbnail);
     }
 
-    async function loadOlder(focusThumbnail = false) {
+    async function loadPage(direction: GalleryDirection, focusThumbnail = false) {
         const pagination = gallery.pagination;
-        if (!pagination || !hasOlder || loadingOlder) return;
+        if (!pagination?.hasMore(direction) || loadingDirection) return
         const request = new AbortController();
-        olderRequest = request;
-        loadingOlder = true;
-        olderFailed = false;
-        olderStatus = '';
-        const index = gallery.shownAssetIndex;
+        pageRequest = request
+        loadingDirection = direction
+        failedDirection = null
+        pageStatus = ''
+        const currentKey = gallery.assetKey(gallery.shownAssetIndex)
         const count = gallery.assetsCount;
         const trigger = document.activeElement;
         try {
-            const entries = await pagination.loadOlder(request.signal);
+            const entries = await pagination.loadPage(direction, request.signal)
             if (request.signal.aborted || !gallery.isGalleryShown || gallery.pagination !== pagination) return;
             if (entries.length) {
-                gallery.appendEntries(entries);
-                if (gallery.shownAssetIndex === index) select(count, focusThumbnail && document.activeElement === trigger);
-            } else if (!hasOlder) olderStatus = mixed ? 'No older media' : 'No older images';
+                const stayedAtBoundary = gallery.assetKey(gallery.shownAssetIndex) === currentKey
+                gallery.addEntries(entries, direction)
+                if (stayedAtBoundary) select(direction === 'newer' ? entries.length - 1 : count,
+                    focusThumbnail && document.activeElement === trigger)
+            } else if (!pagination.hasMore(direction)) {
+                pageStatus = `No ${direction} ${mixed ? 'media' : 'images'}`
+            }
         } catch {
-            if (!request.signal.aborted) olderFailed = true;
+            if (!request.signal.aborted) failedDirection = direction
         } finally {
-            if (olderRequest === request) {
-                olderRequest = undefined;
-                loadingOlder = false;
+            if (pageRequest === request) {
+                pageRequest = undefined
+                loadingDirection = null
                 await tick();
                 if (trigger instanceof HTMLElement && !trigger.isConnected && document.activeElement === document.body &&
                     gallery.isGalleryShown && gallery.pagination === pagination) closeButton?.focus({preventScroll: true});
@@ -163,7 +171,7 @@
             return;
         }
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-        if (gallery.assetsCount < 2 && !hasOlder) return;
+        if (gallery.assetsCount < 2 && !paginating) return;
         if (event.target instanceof HTMLVideoElement) return
         if (zoomed && event.target instanceof Element && event.target.closest('.imgbox')) return;
         event.preventDefault();
@@ -350,16 +358,17 @@
             </header>
 
             <div class="stage">
-                {#if gallery.assetsCount > 1}
+                {#if gallery.assetsCount > 1 || hasNewer || loadingDirection === 'newer'}
                     <button type="button" class="navigation previous" aria-label={'Previous ' + (mixed ? 'item' : 'image')}
-                        aria-disabled={hasOlder && gallery.shownAssetIndex === 0} onclick={() => navigate(-1)}>‹</button>
+                        aria-disabled={gallery.shownAssetIndex === 0 && paginating && (!hasNewer || !!loadingDirection)}
+                        onclick={() => navigate(-1)}>‹</button>
                 {/if}
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex (The full-size image needs a keyboard-scrollable region.) -->
                 <div class="imgbox" class:zoomed class:zoomable={canZoom} class:dragging data-context role={zoomed ? 'region' : undefined}
                     aria-label={zoomed ? 'Full size image' : undefined} tabindex={zoomed ? 0 : undefined}
                     bind:this={imageViewport} bind:clientWidth={viewportWidth} bind:clientHeight={viewportHeight}
                     style:--gallery-video-height={viewportHeight > 44 ? (viewportHeight - 44) + 'px' : undefined}>
-                    {#key gallery.shownAssetIndex}
+                    {#key gallery.assetKey(gallery.shownAssetIndex)}
                         <MediaSpoiler spoiler={isSpoilerAttachment(asset)} initiallyRevealed={gallery.isRevealed}
                             onReveal={gallery.revealAsset} label={'Reveal spoiler ' + itemLabel}
                             aspectRatio={asset.width && asset.height ? asset.width / asset.height : 1}>
@@ -382,16 +391,16 @@
                         </MediaSpoiler>
                     {/key}
                 </div>
-                {#if gallery.assetsCount > 1 || hasOlder || loadingOlder}
+                {#if gallery.assetsCount > 1 || hasOlder || loadingDirection === 'older'}
                     <button type="button" class="navigation next" aria-label={'Next ' + (mixed ? 'item' : 'image')}
-                        aria-disabled={loadingOlder && gallery.shownAssetIndex === gallery.assetsCount - 1}
+                        aria-disabled={gallery.shownAssetIndex === gallery.assetsCount - 1 && paginating && (!hasOlder || !!loadingDirection)}
                         onclick={() => navigate(1)}>›</button>
                 {/if}
             </div>
 
             {#if gallery.assetsCount > 1}
                 <div class="thumbnails" role="group" aria-label={mixed ? 'Media thumbnails' : 'Image thumbnails'} bind:this={thumbnails}>
-                    {#each gallery.assets as item, index}
+                    {#each gallery.assets as item, index (gallery.assetKey(index))}
                         {@const kind = attachmentKind(item) === 'video' ? 'Video' : 'Image'}
                         {@const hidden = $hideSpoilers && isSpoilerAttachment(item) && !gallery.isAssetRevealed(index)}
                         {@const preview = kind === 'Video' || hidden || ($reducedMotion && isAnimatedImage(item)) ? '' : checkUrl(item)}
@@ -438,12 +447,15 @@
                         <button type="button" onclick={browseSourceMedia}>Shared Media</button>
                     {/if}
                 {/if}
-                {#if hasOlder || loadingOlder || olderFailed}
-                    <button type="button" aria-disabled={loadingOlder} onclick={() => loadOlder()}>
-                        {olderFailed ? `Retry loading older ${mixed ? 'media' : 'images'}` : `Load older ${mixed ? 'media' : 'images'}`}
-                    </button>
-                {/if}
-                <span class="status" role="status">{loadingOlder ? `Loading older ${mixed ? 'media' : 'images'}…` : olderFailed ? `Could not load older ${mixed ? 'media' : 'images'}` : olderStatus}</span>
+                {#each directions as direction (direction)}
+                    {#if (direction === 'newer' ? hasNewer : hasOlder) || loadingDirection === direction || failedDirection === direction}
+                        <button type="button" aria-disabled={!!loadingDirection} onclick={() => loadPage(direction)}>
+                            {failedDirection === direction ? 'Retry loading' : 'Load'} {direction} {mixed ? 'media' : 'images'}
+                        </button>
+                    {/if}
+                {/each}
+                <span class="status" role="status">{loadingDirection ? `Loading ${loadingDirection} ${mixed ? 'media' : 'images'}…`
+                    : failedDirection ? `Could not load ${failedDirection} ${mixed ? 'media' : 'images'}` : pageStatus}</span>
                 <span class="status" role="status">{copyStatus}</span>
                 {#if !concealed && url && retryingUrl === url}
                     <span class="status" role="status">Retrying image preview…</span>

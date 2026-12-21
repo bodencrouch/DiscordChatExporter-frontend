@@ -94,6 +94,7 @@
         const selectedKind = kind
         const query = term
         const hide = $hideSpoilers
+        const towardNewer = cursor?.direction === 'after'
         const loaded: SharedItem[] = []
         loading = true
         failed = false
@@ -132,7 +133,9 @@
                     .filter((item: SharedItem) => matches(item, query, hide))
                 loaded.push(...visible)
                 if (mode === 'gallery' ? galleryEntries(visible).length : visible.length) break
-                cursor = older ? {direction: 'before', id: older} : undefined
+                cursor = towardNewer
+                    ? newer ? {direction: 'after', id: newer} : undefined
+                    : older ? {direction: 'before', id: older} : undefined
             } while (cursor)
             return loaded
         } catch {
@@ -150,11 +153,12 @@
     }
 
     const galleryPagination: GalleryPagination = {
-        hasOlder: () => older !== null,
-        async loadOlder(signal) {
-            if (!older) return []
-            const items = await load({direction: 'before', id: older}, 'gallery', signal)
-            if (!items && !signal.aborted) throw new Error('Could not load older media')
+        hasMore: direction => (direction === 'newer' ? newer : older) !== null,
+        async loadPage(direction, signal) {
+            const cursor = direction === 'newer' ? newer : older
+            if (!cursor) return []
+            const items = await load({direction: direction === 'newer' ? 'after' : 'before', id: cursor}, 'gallery', signal)
+            if (!items && !signal.aborted) throw new Error(`Could not load ${direction} media`)
             return galleryEntries(items ?? [])
         }
     }
