@@ -34,13 +34,19 @@ def archived_emojis(
 @router.get("/guild/search/autocomplete")
 def search_autocomplete(guild_id: str, key: str = None, value: str = None, limit: int = 100,
 	include_profile: bool = False, author_sort: Literal["activity", "name"] = "activity",
-	role_id: Annotated[str | None, Query(pattern=r"^[0-9]{1,24}$")] = None):
+	role_id: Annotated[str | None, Query(pattern=r"^[0-9]{1,24}$")] = None,
+	channel_id: Annotated[str | None, Query(pattern=r"^[0-9]{1,24}$")] = None):
 	if (key == None or value == None):
 		return []
 
 	padded_guild_id = pad_id(guild_id)
 
 	if (key == "users"):
+		if channel_id is not None:
+			if role_id is not None:
+				return []
+			return Autocomplete.autocomplete_conversation_authors(padded_guild_id, pad_id(channel_id), value,
+				limit, include_profile, author_sort)
 		return Autocomplete.autocomplete_users(padded_guild_id, value, limit, include_profile, author_sort, role_id)
 	elif (key == "filenames"):
 		return Autocomplete.autocomplete_filenames(padded_guild_id, value, limit)

@@ -234,6 +234,55 @@ def autocomplete_extensions(guild_id: str, partial_extension: str, limit: int):
 	return extensions
 
 
+def autocomplete_conversation_authors(guild_id: str, channel_id: str, partial_user_name: str,
+	limit: int, include_profile: bool, author_sort: str):
+	"""List authors whose messages appear in the requested conversation."""
+	if not int(channel_id) or limit < 1:
+		return []
+	messages = Database.get_guild_collection(guild_id, "messages")
+	denied = Database.get_denylisted_user_ids()
+	pipeline = [
+		{"$match": {"channelId": channel_id, "author._id": {"$type": "string", "$nin": denied}}},
+		{"$project": {"author": 1}},
+		{"$sort": {"_id": -1}},
+		{"$group": {
+			"_id": "$author._id",
+			"author": {"$first": "$author"},
+			"msg_count": {"$sum": 1},
+			"names": {"$addToSet": "$author.name"},
+			"nicknames": {"$addToSet": "$author.nickname"},
+		}},
+		{"$match": {"$or": [
+			{"names": {"$regex": partial_user_name, "$options": "i"}},
+			{"nicknames": {"$regex": partial_user_name, "$options": "i"}},
+		]}},
+		{"$set": {"display_name": {"$toLower": {"$cond": [
+			{"$eq": [{"$ifNull": ["$author.nickname", ""]}, ""]}, "$author.name", "$author.nickname",
+		]}}}},
+		{"$sort": {"display_name": 1, "_id": 1} if author_sort == "name" else
+			{"msg_count": -1, "display_name": 1, "_id": 1}},
+		{"$limit": limit},
+	]
+	result = []
+	for row in messages.aggregate(pipeline):
+		author = row["author"]
+		name = (author.get("name") or author.get("nickname") or row["_id"]).removesuffix("#0000")
+		entry = {
+			"id": row["_id"], "key": name, "icon": author.get("avatar"),
+			"description": author.get("nickname") or "", "description2": str(row["msg_count"]) + " messages",
+		}
+		if include_profile:
+			entry["profile"] = {
+				"nickname": author.get("nickname") or name,
+				"color": author.get("color") or "",
+				"isBot": bool(author.get("isBot")),
+			}
+			if isinstance(author.get("roles"), list):
+				entry["profile"]["roles"] = author["roles"]
+		result.append(entry)
+	return result
+
+
 def autocomplete_users(guild_id: str, partial_user_name: str, limit: int, include_profile: bool = False,
 	author_sort: str = "activity", role_id: str | None = None):
 	"""

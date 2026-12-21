@@ -394,7 +394,8 @@
       <div data-keyboard-section class="channel" inert={layoutState.mobile && (layoutState.threadshown || layoutState.mobilesidepanelshown || layoutState.searchshown)}>
         <Channel obscured={layoutState.mobile && archive.members && !layoutState.searchshown && !layoutState.threadshown} />
         {#if archive.members && !layoutState.searchshown && !layoutState.threadshown}
-          {#key guildState.guildId}<Authors />{/key}
+          {@const conversationId = guildState.guildId === null ? guildState.channel?._id : undefined}
+          {#key JSON.stringify([guildState.guildId, conversationId])}<Authors {conversationId} />{/key}
         {/if}
       </div>
       <div data-keyboard-section class="search-results"><SearchResults /></div>

@@ -19,8 +19,9 @@
         profile?: Pick<Author, 'nickname' | 'color' | 'isBot' | 'roles'>
     }
     const guild = getGuildState()
-    let { roleScope, onClose = closeAuthors }: {
+    let { roleScope, conversationId, onClose = closeAuthors }: {
         roleScope?: { guildId: string; role: Role }
+        conversationId?: string
         onClose?: () => void
     } = $props()
     const layout = getLayoutState()
@@ -88,6 +89,7 @@
             value: filter.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), limit: String(limit + 1)
         })
         if (roleScope) params.set('role_id', roleScope.role._id)
+        if (conversationId) params.set('channel_id', conversationId)
         const controller = new AbortController()
         loading = true
         failed = false
@@ -153,10 +155,10 @@
     }
 </script>
 
-<aside id={roleScope ? undefined : 'archived-authors'} data-keyboard-section aria-label="Archived authors"
+<aside id={roleScope ? undefined : 'archived-authors'} data-keyboard-section aria-label={conversationId ? 'Conversation authors' : 'Archived authors'}
     class:role-members={!!roleScope} bind:this={panel}>
     <div class="author-controls">
-        <header>{roleScope ? '@' + roleScope.role.name : 'Archived authors'}
+        <header>{roleScope ? '@' + roleScope.role.name : conversationId ? 'Conversation authors' : 'Archived authors'}
             <button type="button" bind:this={close} aria-label={roleScope ? 'Close role members' : 'Close author list'}
                 onclick={onClose}><ArchiveIcon name="close" /></button>
         </header>
