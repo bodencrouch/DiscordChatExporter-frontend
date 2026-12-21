@@ -42,7 +42,7 @@ export function originalDiscordMessageLink(message: MessageLocation) {
     return channel && id && /^\d+$/.test(id) ? `${channel}/${id}` : null
 }
 
-const discordConversation = /^(?:(?:https?:\/\/)?(?:(?:www|canary|ptb)\.)?discord(?:app)?\.com|discord:\/\/-)\/channels\/(@me|\d{17,24})\/(\d{17,24})(?:\/(\d{17,24}))?\/?(?:[?#][^\s<>()]*)?$/i
+const discordConversation = /^(?:(?:(?:https?:)?\/\/)?(?:(?:www|canary|ptb)\.)?discord(?:app)?\.com|discord:\/\/-)\/channels\/(@me|\d{17,24})\/(\d{17,24})(?:\/(\d{17,24}))?\/?(?:[?#][^\s<>()]*)?$/i
 
 export function importedConversationLink(href: string) {
     const match = discordConversation.exec(href)

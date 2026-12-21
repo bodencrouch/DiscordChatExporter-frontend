@@ -53,7 +53,7 @@ export function linkMenuItems(anchor: HTMLAnchorElement): MenuItem[] {
         const sourceLocation = sourceArchive ? archiveDestinationFromHref(sourceArchive) : null
         const sameSource = sourceLocation && sourceLocation.guild === guild &&
             sourceLocation.channel === channel && sourceLocation.id === id
-        const original = sameSource && source ? (/^(?:https?|discord):\/\//i.test(source) ? source : 'https://' + source)
+        const original = sameSource && source ? (/^(?:https?|discord):\/\//i.test(source) ? source : source.startsWith('//') ? 'https:' + source : 'https://' + source)
             : id ? originalDiscordMessageLink({ guildId: guild, channelId: channel, _id: id })
             : originalDiscordChannelLink(guild, channel)
         if (original) items.push(copyLinkMenuItem('Copy Original Link', original))

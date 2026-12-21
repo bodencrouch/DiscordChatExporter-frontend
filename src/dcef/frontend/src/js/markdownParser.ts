@@ -190,13 +190,18 @@ const messageLink: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
         if (state.inLink) return null
         const webLink = SimpleMarkdown.defaultRules.url.match(source, state, previous)
         if (webLink) return importedConversationLink(webLink[0]) ? webLink : null
-        if (!state.inline || /[\w./:\\-]$/.test(previous || '')) return null
-        const match = /^discord:\/\/-\/channels\/[^\s<>()[\]"'`*|]+/i.exec(source)
-        if (match) match[0] = match[0].replace(/[.,!?;:}]+$/, '')
-        return match && importedConversationLink(match[0]) ? match : null
+        if (!state.inline || /[\p{L}\p{N}_@./:\\-]$/u.test(previous || '')) return null
+        const match = /^(<?)((?:discord:\/\/-|(?:\/\/)?(?:(?:www|canary|ptb)\.)?discord(?:app)?\.com)\/channels\/[^\s<>()[\]"'`*|]+)(>?)/i.exec(source)
+        if (!match || (match[1] && !match[3])) return null
+        if (!match[1]) {
+            match[2] = match[2].replace(/[.,!?;:}]+$/, '')
+            match[0] = match[2]
+        }
+        return importedConversationLink(match[2]) ? match : null
     },
     parse(capture) {
-        const original = capture[0]
+        const original = capture[2] ?? capture[0]
+        if (capture[1] === '<') return { type: 'link', content: [{ type: 'text', content: original }], target: original }
         const href = importedConversationLink(original)
         return { href, original, message: href && new URL(href).searchParams.has('channelmessage') }
     },
@@ -206,6 +211,18 @@ const messageLink: SimpleMarkdown.ParserRule & SimpleMarkdown.HtmlOutputRule = {
         return SimpleMarkdown.htmlTag('a', `${CHANNEL_ICON} ${label}`, {
             class: 'message-mention', href: node.href, 'data-original-discord-link': node.original
         })
+    },
+}
+
+const archivedText = {
+    ...SimpleMarkdown.defaultRules.text,
+    match(source: string, state: SimpleMarkdown.State, previous: string) {
+        const text = SimpleMarkdown.defaultRules.text.match(source, state, previous)
+        if (!text) return null
+        // The default rule stops at the first dot, after consuming part of a host without a scheme.
+        const host = /(?<![\p{L}\p{N}_@./:\\-])(?:(?:www|canary|ptb)\.)?discord(?:app)?\.com\/channels\//iu.exec(source.slice(0, text[0].length + 32))
+        if (host && host.index > 0 && host.index < text[0].length) text[0] = text[0].slice(0, host.index)
+        return text
     },
 }
 
@@ -518,7 +535,7 @@ export const rules = {
     highlightSearchTerms: highlightSearchTerms,
     twemoji: twemoji,
     textSpoiler: textSpoiler,
-    text: SimpleMarkdown.defaultRules.text,
+    text: archivedText,
 };
 
 const parse = SimpleMarkdown.parserFor(rules);
