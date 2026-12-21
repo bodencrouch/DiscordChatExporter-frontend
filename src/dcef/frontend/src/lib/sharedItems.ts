@@ -1,6 +1,6 @@
 import { archiveHref, checkUrl, isDiscordUrl, isSpoilerAttachment } from '../js/helpers'
 import { attachmentKind, voicePlayback, type VoicePlayback } from '../js/attachment'
-import { componentAssets, componentButtonLink, componentKind, componentTree } from '../js/messageComponents'
+import { componentAssets, componentButtonDestination, componentKind, componentTree } from '../js/messageComponents'
 import type { Asset, Message } from '../js/interfaces'
 import { embedSpoilerForText, embedSpoilerSource, markdownLinks, type MarkdownLink } from '../js/markdownLinks'
 import type { MediaMessageSource } from './message/messageMenuItems'
@@ -80,8 +80,11 @@ export function sharedItems(message: SharedMessage, kind: SharedKind, hideSpoile
                 const kind = componentKind(component)
                 if (kind === 10 && typeof component.content === 'string') addMarkdownLinks(markdownLinks(component.content))
                 if (kind === 2) {
-                    const href = componentButtonLink(component)
-                    if (href) addLink({href, label: component.label || '', original: href !== component.url ? component.url : undefined})
+                    const destination = componentButtonDestination(component)
+                    if (destination) {
+                        const href = destination.href || destination.original
+                        addLink({href, label: component.label || '', original: href !== destination.original ? destination.original : undefined})
+                    }
                 }
             }
             const embedSpoiler = embedSpoilerSource(links)
