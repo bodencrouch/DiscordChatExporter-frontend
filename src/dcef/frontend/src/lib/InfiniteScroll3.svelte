@@ -1,11 +1,12 @@
 <script module lang="ts">
-    type ReadingPosition = { id: string, offset: number } | 'last'
+    import type { ReadingPosition } from '../js/stores/archiveHistory.svelte'
     const readingPositions = new Map<string, ReadingPosition>()
 </script>
 
 <script lang="ts">
     import { onMount, tick, type Snippet } from 'svelte'
     import type { Message } from '../js/interfaces'
+    import { rememberArchiveReadingPosition, restoredArchiveReadingPosition } from '../js/stores/archiveHistory.svelte'
     import { archiveDayFromCursor, localDay, renderDate, snowflakeToDate } from '../js/time'
     import { jumpToHistoryEdge, takeHistoryEdgeFocus } from './historyNavigation'
     import { messageArrow, messageKeyboardItem } from './message/messageKeyboard'
@@ -44,6 +45,7 @@
     let retryActions = $state<ReturnType<typeof UnavailableMessageActions>>()
     let awayFromLatest = $state(false)
     let pendingPage: { edge: Edge; done: Promise<void> } | undefined
+    let historyPosition: ReadingPosition | undefined
     let mounted = false
     const requests = new AbortController()
 
@@ -60,7 +62,7 @@
         highlightedDateMessage = undefined
         const initialFocus = document.activeElement
         const edgeFocus = takeHistoryEdgeFocus(conversationId, scrollToMessageId) ?? retrySource
-        const remembered = scrollToMessageId ? undefined : readingPositions.get(conversationId)
+        const remembered = historyPosition ?? (scrollToMessageId ? undefined : readingPositions.get(conversationId))
         const anchor = typeof remembered === 'object' ? remembered : undefined
         const date = archiveDayFromCursor(scrollToMessageId)
         const exact = scrollToMessageId !== null && !date && !['first', 'last'].includes(scrollToMessageId)
@@ -68,18 +70,19 @@
         const position = explicit && (/^\d{1,24}$/.test(explicit) || ['first', 'last'].includes(explicit))
             ? explicit : undefined
         const requestedMessage = exact && position ? position.padStart(24, '0') : null
-        const target = requestedMessage ?? position ?? (remembered === 'last' ? remembered : anchor?.id) ?? defaultTarget
+        const historyTarget = historyPosition === 'last' ? historyPosition : historyPosition?.id
+        const target = historyTarget ?? requestedMessage ?? position ?? (remembered === 'last' ? remembered : anchor?.id) ?? defaultTarget
         try {
             const direction = target === 'first' || target === 'last' ? target : 'around'
             const page = await request(direction, target, 50)
             if (!mounted) return
             messages = page.messages
-            unavailableMessage = exact && !page.messages.some(message => message._id === requestedMessage)
+            unavailableMessage = exact && !historyPosition && !page.messages.some(message => message._id === requestedMessage)
             prevPage = page.prevPage
             nextPage = page.nextPage
             const nextId = messages.find(message => message._id >= target)?._id
             const id = nextId ?? messages.at(-1)?._id
-            if (date) {
+            if (date && !historyPosition) {
                 if (id && localDay(snowflakeToDate(id)) === date.day) highlightedDateMessage = id
                 else dateGap = `No messages on ${renderDate(date.date)}.` +
                     (id ? ` Showing the ${nextId ? 'next' : 'previous'} archived messages.` : '')
@@ -100,7 +103,7 @@
                     const top = row.getBoundingClientRect().top - scrollContainer.getBoundingClientRect().top
                     const offset = anchor && anchor.id === id ? anchor.offset : (scrollContainer.clientHeight - row.offsetHeight) / 2
                     scrollContainer.scrollTop += top - offset
-                    if ((date || id === requestedMessage) &&
+                    if (((date && !historyPosition) || id === requestedMessage) &&
                         (focusFromRetry || canFocusLinkedDestination(initialFocus, !!date))) focusMessageRow(row)
                 }
             }
@@ -158,7 +161,7 @@
         const { scrollTop, scrollHeight, clientHeight, children } = scrollContainer
         awayFromLatest = scrollHeight - scrollTop - clientHeight > 160
         if (!nextPage && scrollHeight - scrollTop - clientHeight <= 2) {
-            readingPositions.set(conversationId, 'last')
+            saveReadingPosition('last')
             return
         }
 
@@ -174,7 +177,12 @@
         }
         const row = children[start] as HTMLElement | undefined
         const id = row?.dataset.messageid
-        if (id) readingPositions.set(conversationId, { id, offset: row.getBoundingClientRect().top - top })
+        if (id) saveReadingPosition({ id, offset: row.getBoundingClientRect().top - top })
+    }
+
+    function saveReadingPosition(position: ReadingPosition) {
+        readingPositions.set(conversationId, position)
+        if (!unavailableMessage) rememberArchiveReadingPosition(guildId, conversationId, position)
     }
 
     function onScroll() {
@@ -263,6 +271,7 @@
 
     onMount(() => {
         mounted = true
+        historyPosition = restoredArchiveReadingPosition(guildId, conversationId)
         const resize = new ResizeObserver(() => {
             if (!loading) rememberPosition()
         })

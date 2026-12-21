@@ -1,3 +1,4 @@
+import { tick } from 'svelte'
 import type { Category, Channel } from "../interfaces";
 import { getSearchState } from "../../lib/search/searchState.svelte";
 import { isObjectEqual, type MessageLocation } from "../helpers";
@@ -7,7 +8,7 @@ import { serverRail } from "./serverFolders.svelte";
 import { getLayoutState } from "./layoutState.svelte";
 import { recordConversationVisit } from "./recentConversations";
 import { directMessagesId } from "../channelGroups";
-import { archiveRouteState, pushArchiveHistory, replaceArchiveHistory, restoreArchiveHistory } from './archiveHistory.svelte'
+import { archiveRouteState, beginArchiveReadingRestore, cancelArchiveReadingRestore, pushArchiveHistory, replaceArchiveHistory, restoreArchiveHistory, restoredArchiveReadingPosition } from './archiveHistory.svelte'
 
 let guilds = $state(await fetchGuilds());
 const sidebarServers = $derived(orderedServers(guilds));
@@ -41,6 +42,7 @@ function rememberCurrentConversation() {
 }
 
 function beginNavigation(retry?: () => unknown, message?: MessageLocation) {
+	cancelArchiveReadingRestore()
 	const revision = ++navigationRevision
 	retryDirectory = retry
 	directoryMessage = message
@@ -251,7 +253,7 @@ export function getGuildState() {
 
 	function changeChannelId(newChannelId: string | null, newChannelMessageId: string | null) {
 		if (channelId === newChannelId && channelMessageId === newChannelMessageId) {
-			if (newChannelId && newChannelMessageId) channelMessageRevision++
+			if (newChannelId && (newChannelMessageId || restoredArchiveReadingPosition(guildId, newChannelId))) channelMessageRevision++
 			return;
 		}
 
@@ -276,7 +278,7 @@ export function getGuildState() {
 
 	function changeThreadId(newThreadId: string | null, newThreadMessageId: string | null) {
 		if (threadId === newThreadId && threadMessageId === newThreadMessageId) {
-			if (newThreadId && newThreadMessageId) threadMessageRevision++
+			if (newThreadId && (newThreadMessageId || restoredArchiveReadingPosition(guildId, newThreadId))) threadMessageRevision++
 			return;
 		}
 
@@ -396,14 +398,26 @@ export function channelOrThreadIdToName(channelId: string) {
 }
 
 
-async function restoreGuildState(state: ArchiveHistoryState): Promise<boolean> {
+async function restoreGuildState(state: ArchiveHistoryState, restoreReadingPosition = false): Promise<boolean> {
 	const destinationChannel = state.thread ?? state.channel
 	const destinationMessage = state.thread ? state.threadmessage : state.channelmessage
 	const isCurrent = beginNavigation(async () => {
-		if (await restoreGuildState(state)) await guildState.replaceState()
+		if (await restoreGuildState(state, restoreReadingPosition)) await guildState.replaceState()
 	}, destinationChannel && destinationMessage
 		? {guildId: state.guild, channelId: destinationChannel, _id: destinationMessage}
 		: undefined)
+	const finish = restoreReadingPosition ? beginArchiveReadingRestore() : undefined
+	try {
+		return await applyGuildHistoryState(state, isCurrent)
+	} finally {
+		if (finish) {
+			await tick()
+			finish()
+		}
+	}
+}
+
+async function applyGuildHistoryState(state: ArchiveHistoryState, isCurrent: () => boolean) {
 	const loaded = await guildState.changeGuildId(state.guild)
 	if (!isCurrent()) return false
 	if (!loaded) {
@@ -461,7 +475,7 @@ window.addEventListener("popstate", async (e) => {
 	const state: ArchiveHistoryState = e.state && addressKeys.every(key =>
 		e.state[key] === null || typeof e.state[key] === 'string') ? e.state : guildState.getUrlState()
 	console.log("router - popped", state)
-	await restoreGuildState(state)
+	await restoreGuildState(state, true)
 })
 
 

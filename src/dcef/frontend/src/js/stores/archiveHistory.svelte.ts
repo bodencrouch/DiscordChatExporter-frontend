@@ -1,4 +1,5 @@
 type ArchiveCursor = { group: string; position: number }
+export type ReadingPosition = { id: string; offset: number } | 'last'
 
 const storagePrefix = 'dcef.historyEnd.'
 let nextGroup = 0
@@ -32,6 +33,36 @@ function rememberEnd(group: string, position: number) {
 let cursor = $state.raw(readCursor(history.state) ?? freshCursor())
 let end = $state(readEnd(cursor))
 let traversing = false
+let readingRestore: symbol | undefined
+const readingPositions = new Map<string, ReadingPosition>()
+
+function readingKey(guild: string | null, channel: string) {
+    return `${cursor.group}:${cursor.position}:${guild ?? ''}:${channel}`
+}
+
+export function rememberArchiveReadingPosition(guild: string | null, channel: string, position: ReadingPosition) {
+    if (readingRestore) return
+    const key = readingKey(guild, channel)
+    readingPositions.delete(key)
+    readingPositions.set(key, position)
+    if (readingPositions.size > 400) {
+        const oldest = readingPositions.keys().next().value
+        if (oldest !== undefined) readingPositions.delete(oldest)
+    }
+}
+
+export function restoredArchiveReadingPosition(guild: string | null, channel: string) {
+    return readingRestore ? readingPositions.get(readingKey(guild, channel)) : undefined
+}
+
+export function beginArchiveReadingRestore() {
+    const token = readingRestore = Symbol()
+    return () => { if (readingRestore === token) cancelArchiveReadingRestore() }
+}
+
+export function cancelArchiveReadingRestore() {
+    readingRestore = undefined
+}
 
 function forgetForwardEntries() {
     end = cursor.position
@@ -61,6 +92,12 @@ export function archiveRouteState() {
 export function pushArchiveHistory(route: object, url: string) {
     const next = {...cursor, position: cursor.position + 1}
     history.pushState({...route, archiveCursor: next}, '', url)
+    if (next.position <= end) {
+        for (const key of readingPositions.keys()) {
+            const [group, position] = key.split(':', 2)
+            if (group === next.group && Number(position) >= next.position) readingPositions.delete(key)
+        }
+    }
     cursor = next
     end = next.position
     rememberEnd(next.group, end)
