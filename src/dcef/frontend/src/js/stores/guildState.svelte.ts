@@ -18,7 +18,7 @@ let guildRequest = 0
 let navigationRevision = 0
 let channelDirectoryFailed = $state(false)
 let retryDirectory: (() => unknown) | undefined
-let guildId = $state("nonExistingGuildId");  // will be changed before the first load
+let guildId = $state<string | null>("nonExistingGuildId");  // will be changed before the first load
 let guild = $derived(guilds.find(g => g._id === guildId) || null);
 
 let channelId: string | null = $state(null);
@@ -98,6 +98,18 @@ export function findThreadsByName(channelOrThreadName: string) {
 	return foundThreads
 }
 
+type ArchiveHistoryState = {
+	guild: string | null
+	channel: string | null
+	thread: string | null
+	channelmessage: string | null
+	threadmessage: string | null
+	search: string | null
+	searchHidden?: boolean
+}
+
+const addressKeys = ["guild", "channel", "thread", "channelmessage", "threadmessage", "search"] as const
+
 export function getGuildState() {
 	function _getStateObject() {
 		return {
@@ -136,31 +148,27 @@ export function getGuildState() {
 	/**
 	 * Convert the state object to a query string
 	 */
-	function stateToParams(state) {
-		let nonNullState: any = {}  // pretty url without null values
-		for (const key in state) {
-			if (key === "searchHidden" || (key === "search" && state.searchHidden)) continue
-			if (state[key] !== null && state[key] !== undefined) {
-				nonNullState[key] = state[key]
-			}
+	function stateToParams(state: ArchiveHistoryState) {
+		const params = new URLSearchParams()
+		for (const key of addressKeys) {
+			const value = state[key]
+			if (value !== null && (key !== "search" || !state.searchHidden)) params.set(key, value)
 		}
-		const searchParams = new URLSearchParams(nonNullState);
-		const getParams = searchParams.toString()
-		return getParams
+		return params.toString()
 	}
 
 	/**
 	 * Pushes the current state to the browser history if it has changed
 	 */
 	async function pushState() {
-		let state: any = _getStateObject()
+		const state = _getStateObject()
 		let previousState = window.history.state
 		if (isObjectEqual(state, previousState)) {
 			console.log("router - no changes detected")
 			return
 		}
 		const getParams = stateToParams(state)
-		window.history.pushState(state, `${state.guildId} ${state.channelId}`, `?${getParams}`)
+		window.history.pushState(state, "", `?${getParams}`)
 		rememberCurrentConversation()
 		console.log("router - pushed", state);
 	}
@@ -170,7 +178,7 @@ export function getGuildState() {
 	 * Call this after initial app load to set the initial state
 	 */
 	async function replaceState() {
-		const state: any = _getStateObject()
+		const state = _getStateObject()
 		const getParams = stateToParams(state)
 		window.history.replaceState(state, "", `?${getParams}`)
 		console.log("router - replaced", state);
@@ -197,7 +205,7 @@ export function getGuildState() {
 			baseCategories = []
 		}
 		const load = (async () => {
-			if (!sameGuild) await changeChannelId(null, null)
+			if (!sameGuild) changeChannelId(null, null)
 			const loaded = await fetchCategoriesChannelsThreads(newGuildId)
 			if (request !== guildRequest) return false
 			channelDirectoryFailed = loaded === null
@@ -227,13 +235,13 @@ export function getGuildState() {
 		}
 		const channels = categories.flatMap(c => c.channels)
 		const next = channels.find(c => c._id === lastChannels.get(id)) || channels[0]
-		if (!channelId && next) await changeChannelId(next._id, null)
+		if (!channelId && next) changeChannelId(next._id, null)
 		if (channelId) layoutState.hideSidePanel()
 		else layoutState.showSidePanel()
 		await pushState()
 	}
 
-	async function changeChannelId(newChannelId: string | null, newChannelMessageId: string | null) {
+	function changeChannelId(newChannelId: string | null, newChannelMessageId: string | null) {
 		if (channelId === newChannelId && channelMessageId === newChannelMessageId) {
 			if (newChannelId && newChannelMessageId) channelMessageRevision++
 			return;
@@ -241,7 +249,7 @@ export function getGuildState() {
 
 		if (channelId !== newChannelId) {
 			if (channelId && newChannelId) previousChannel = { guild: guildId, channel: channelId }
-			await changeThreadId(null, null)
+			changeThreadId(null, null)
 			layoutState.hideChannelPinned()
 		}
 		channelId = newChannelId;
@@ -258,7 +266,7 @@ export function getGuildState() {
 	}
 
 
-	async function changeThreadId(newThreadId: string | null, newThreadMessageId: string | null) {
+	function changeThreadId(newThreadId: string | null, newThreadMessageId: string | null) {
 		if (threadId === newThreadId && threadMessageId === newThreadMessageId) {
 			if (newThreadId && newThreadMessageId) threadMessageRevision++
 			return;
@@ -347,7 +355,7 @@ export function getGuildState() {
 				if (!isCurrent() || guildId !== destination.guild) return
 				layoutState.hideSidePanel()
 				if (!loaded || !isChannel(destination.channel)) return
-				await changeChannelId(destination.channel, null)
+				changeChannelId(destination.channel, null)
 				await pushState()
 			}
 			await openPrevious()
@@ -377,7 +385,7 @@ export function channelOrThreadIdToName(channelId: string) {
 }
 
 
-async function restoreGuildState(state): Promise<boolean> {
+async function restoreGuildState(state: ArchiveHistoryState): Promise<boolean> {
 	const isCurrent = beginNavigation(async () => {
 		if (await restoreGuildState(state)) await guildState.replaceState()
 	})
@@ -393,11 +401,11 @@ async function restoreGuildState(state): Promise<boolean> {
 	if (selectedThread && isThread(selectedThread)) {
 		const parent = categories.flatMap(category => category.channels)
 			.find(channel => channel.threads.some(thread => thread._id === selectedThread))
-		await guildState.changeChannelId(parent?._id ?? null, state.thread ? state.channelmessage : null)
-		await guildState.changeThreadId(selectedThread, state.thread ? state.threadmessage : state.channelmessage)
+		guildState.changeChannelId(parent?._id ?? null, state.thread ? state.channelmessage : null)
+		guildState.changeThreadId(selectedThread, state.thread ? state.threadmessage : state.channelmessage)
 	} else {
-		await guildState.changeChannelId(state.channel, state.channelmessage)
-		await guildState.changeThreadId(state.thread, state.threadmessage)
+		guildState.changeChannelId(state.channel, state.channelmessage)
+		guildState.changeThreadId(state.thread, state.threadmessage)
 	}
 
 	searchState.setSearchPrompt(state.search, false)
@@ -434,10 +442,10 @@ else window.history.replaceState(urlState, '')
  * Listen for back/forward navigation events and restore the state
  */
 window.addEventListener("popstate", async (e) => {
-	if (e.state) {
-		console.log("router - popped", e.state);
-		await restoreGuildState(e.state);
-	}
+	const state: ArchiveHistoryState = e.state && addressKeys.every(key =>
+		e.state[key] === null || typeof e.state[key] === 'string') ? e.state : guildState.getUrlState()
+	console.log("router - popped", state)
+	await restoreGuildState(state)
 })
 
 

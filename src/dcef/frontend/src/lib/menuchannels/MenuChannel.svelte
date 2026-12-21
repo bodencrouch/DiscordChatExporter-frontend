@@ -1,6 +1,7 @@
 <script lang="ts">
     import { conversationMuted, showInSidebar, unreadIndicator } from '../../js/stores/mutedConversations.svelte'
     import { archive } from '../../js/stores/archive.svelte'
+    import { openArchiveDestination } from '../../js/stores/archiveNavigation'
     import { orderMenuItems, sidebarDrag, startSidebarDrag } from '../../js/stores/sidebarOrder.svelte'
     import Icon from '../icons/Icon.svelte'
     import { channelMenu } from "./channelMenu"
@@ -33,10 +34,10 @@
 
     async function toggle() {
         if (guildState.channelId !== channel._id) {
-            await guildState.changeChannelId(channel._id, archive.unread[channel._id]?.message ?? null)
-        } else if (guildState.threadId) {
-            await guildState.changeThreadId(null, null)
+            return openArchiveDestination({guild: channel.guildId, channel: channel._id}, true)
         }
+        guildState.beginNavigation()
+        if (guildState.threadId) guildState.changeThreadId(null, null)
         layoutState.hideSidePanel()
         await guildState.pushState()
     }
@@ -80,7 +81,7 @@
     {/if}
 </div>
 {#each visibleThreads as thread, index (thread._id)}
-    <MenuThread parentChannelId={channel._id} {thread} isLast={index === visibleThreads.length - 1}
+    <MenuThread {thread} isLast={index === visibleThreads.length - 1}
         afterUnfollow={() => {
             if (!isOpen && thread._id !== guildState.threadId) channelButton?.focus({preventScroll: true})
         }} />

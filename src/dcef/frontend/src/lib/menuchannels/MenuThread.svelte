@@ -1,27 +1,24 @@
 <script lang="ts">
     import { conversationMuted, unreadIndicator } from '../../js/stores/mutedConversations.svelte'
-    import { archive } from '../../js/stores/archive.svelte'
+    import { openArchiveDestination } from '../../js/stores/archiveNavigation'
     import { channelMenu } from "./channelMenu"
     import type { Channel } from "../../js/interfaces";
     import { getGuildState } from "../../js/stores/guildState.svelte";
     import { getLayoutState } from "../../js/stores/layoutState.svelte";
 
 
-    let { thread, parentChannelId, isLast, afterUnfollow }: {
-        thread: Channel; parentChannelId: string; isLast: boolean; afterUnfollow?: () => void
+    let { thread, isLast, afterUnfollow }: {
+        thread: Channel; isLast: boolean; afterUnfollow?: () => void
     } = $props()
     const muted = $derived(conversationMuted(thread.guildId, thread._id))
     const unread = $derived(unreadIndicator(thread.guildId, thread._id))
 
 
-    async function changeThread(guildId: string, channelId: string, threadId: string) {
-        await guildState.changeGuildId(guildId)
-        if (guildState.channelId !== channelId) {
-            await guildState.changeChannelId(channelId, null)
+    async function changeThread() {
+        if (guildState.threadId !== thread._id) {
+            return openArchiveDestination({guild: thread.guildId, channel: thread._id}, true)
         }
-        if (guildState.threadId !== threadId) {
-            await guildState.changeThreadId(threadId, archive.unread[threadId]?.message ?? null)
-        }
+        guildState.beginNavigation()
         layoutState.hideSidePanel()
         await guildState.pushState()
     }
@@ -34,7 +31,7 @@
     aria-current={thread._id === guildState.threadId ? 'page' : undefined}
     aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined}
     class:selected={thread._id === guildState.threadId}
-    onclick={() => changeThread(thread.guildId, parentChannelId, thread._id)}
+    onclick={changeThread}
     oncontextmenu={e => channelMenu(e, thread, true, {afterUnfollow})}>
     <span class="thread-icon" aria-hidden="true">
         {#if isLast}

@@ -12,7 +12,8 @@ export async function closeArchiveThread(restoreFocus = false) {
     const thread = guild.threadId
     if (!thread) return
     const focusInThread = document.activeElement?.closest('main > .thread')
-    await guild.changeThreadId(null, null)
+    guild.beginNavigation()
+    guild.changeThreadId(null, null)
     await guild.pushState()
     if (!restoreFocus && !focusInThread) return
     await tick()
@@ -98,11 +99,11 @@ export async function openArchiveDestination(item: ArchiveDestination, preserveD
     const cursor = item.id ?? archive.unread[item.channel]?.message ?? null
     layout.hideChannelPinned()
     layout.hideThreadPinned()
-    if (!thread) await guild.changeThreadId(null, null)
+    if (!thread) guild.changeThreadId(null, null)
     if (!thread || guild.channelId !== parentId) {
-        await guild.changeChannelId(parentId, thread ? null : cursor)
+        guild.changeChannelId(parentId, thread ? null : cursor)
     }
-    if (thread) await guild.changeThreadId(item.channel, cursor)
+    if (thread) guild.changeThreadId(item.channel, cursor)
     layout.hideSidePanel()
     await guild.pushState()
 }
