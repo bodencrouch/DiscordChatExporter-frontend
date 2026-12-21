@@ -130,7 +130,7 @@ def verify(browser, width):
     page.goto(f"{BASE}/?guild={guild['_id']}&channel={channel['_id']}")
     rows = page.locator('main > .channel .message[data-id]')
     expect(rows.last).to_be_visible()
-    page.wait_for_function("Array.from(document.querySelectorAll('main > .channel .avatar')).some(img => img.naturalWidth > 0)")
+    page.wait_for_function("Array.from(document.querySelectorAll('main > .channel .avatar img')).some(img => img.naturalWidth > 0)")
 
     if EXTENDED:
         expect(rows.last).to_contain_text('Archive replay 120')
@@ -157,7 +157,7 @@ def verify(browser, width):
         expect(rows.last).to_contain_text('Archive replay 120')
 
     page.get_by_title('Pinned messages', exact=True).click()
-    pin = page.locator('.pin-messages .message[data-id]').first
+    pin = page.locator('.pin-messages .message[data-id]').filter(has_text=EXAMPLE)
     expect(pin).to_contain_text(EXAMPLE)
     pin.click(button='right', position={'x': 8, 'y': 8})
     page.get_by_role('menuitem', name='Jump to Message').click()
@@ -176,6 +176,10 @@ def verify(browser, width):
             'guild': guild['_id'], 'channel': channel['_id'], 'channelmessage': message_id
         })
         page.wait_for_function('async expected => (await navigator.clipboard.readText()) === expected', arg=expected)
+        selected.press('Shift+F10')
+        menu.get_by_role('menuitem', name='Copy Original Discord Link', exact=True).click()
+        original_url = f"https://discord.com/channels/{int(guild['_id'])}/{int(channel['_id'])}/{int(message_id)}"
+        page.wait_for_function('async expected => (await navigator.clipboard.readText()) === expected', arg=original_url)
         other = page.context.browser.new_page()
         other.goto(expected)
         expect(other.locator(f'.message.target [data-id="{message_id}"]')).to_contain_text(EXAMPLE)
@@ -193,6 +197,7 @@ def verify(browser, width):
 
     page.get_by_title('Archived authors', exact=True).click()
     page.locator('aside .author').filter(has_text='Adam').click()
+    page.get_by_role('dialog', name='Archived profile').get_by_role('button', name='Search Messages').click()
     expect(page).to_have_url(re.compile('search=from_id%3A'))
     expect(page.locator('.search-results .message[data-id]').first).to_be_visible()
     if EXTENDED:
