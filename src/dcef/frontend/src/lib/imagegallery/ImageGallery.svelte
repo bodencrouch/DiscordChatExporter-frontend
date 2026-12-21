@@ -430,7 +430,7 @@
                             onclick={() => fullSize = !fullSize}>{zoomed ? 'Fit to window' : 'View full size'}</button>
                     {/if}
                     {#if failedUrl !== url}
-                        <a href={url} target="_blank" rel="noopener noreferrer">Open original</a>
+                        <a href={url} target={canDownload ? undefined : '_blank'} rel="noopener noreferrer">Open original</a>
                         {#if canDownload}
                             <a href={url} download={filename}>Download</a>
                         {/if}
