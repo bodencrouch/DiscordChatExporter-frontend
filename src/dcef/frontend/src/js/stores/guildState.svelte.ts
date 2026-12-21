@@ -9,7 +9,7 @@ import { getLayoutState } from "./layoutState.svelte";
 import { recordConversationVisit } from "./recentConversations";
 import { directMessagesId } from "../channelGroups";
 import { isDirectMessageClosed, setDirectMessageClosed } from './closedDirectMessages.svelte'
-import { archiveRouteState, beginArchiveReadingRestore, cancelArchiveReadingRestore, pushArchiveHistory, replaceArchiveHistory, restoreArchiveHistory, restoredArchiveReadingPosition } from './archiveHistory.svelte'
+import { archiveRouteState, beginArchiveReadingRestore, cancelArchiveReadingRestore, pushArchiveHistory, replaceArchiveHistory, restoreArchiveHistory, restoredArchiveReadingPosition, restoreReadingPositionOnInitialMount } from './archiveHistory.svelte'
 
 let guilds = $state(await fetchGuilds());
 const sidebarServers = $derived(orderedServers(guilds));
@@ -463,7 +463,10 @@ const searchState = getSearchState()
  * Restore the state from the url on initial load
  */
 const urlState = guildState.getUrlState()
-if (await restoreGuildState(urlState)) await guildState.replaceState()
+if (await restoreGuildState(urlState)) {
+	restoreReadingPositionOnInitialMount()
+	await guildState.replaceState()
+}
 else replaceArchiveHistory(urlState)
 
 
