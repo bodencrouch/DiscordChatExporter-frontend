@@ -11,7 +11,7 @@
     import { searchHighlightContext } from '../search/searchQuery'
     import { hideSpoilers, locale, online, reducedMotion } from "../../js/stores/settingsStore.svelte";
     import { emojiStillFrame } from '../../js/emojiStillFrame'
-    import type { Author, ChannelMention, Emoji, Mention, Role } from "../../js/interfaces";
+    import type { ChannelMention, Emoji, Mention, Role } from "../../js/interfaces";
     import { getViewUserState } from "../viewuser/viewUserState.svelte";
     import { onUserRightClick } from "./messageRightClick";
     import { formatDiscordTimestamp, formatTimestampTitle, timestampClock, type DiscordTimestampStyle } from "../../js/discordTimestamp";
@@ -20,7 +20,7 @@
     import { getImagegalleryState, imageMessageContext } from '../imagegallery/imagegalleryState.svelte'
     import { archive, notify } from "../../js/stores/archive.svelte";
     import { showMenu } from "../../js/stores/menuStore";
-    import { roleCopyItems } from './mentionActions'
+    import { mentionAuthor, roleCopyItems } from './mentionActions'
 
     export let content: string
     export let emotes: Emoji[] = []
@@ -93,15 +93,7 @@
         if (!button || !id) return false
         const mention = mentions.find(user => user?._id?.padStart(24, '0') === id)
         if (!mention) return false
-        const author: Author = {
-            _id: id,
-            name: mention.name || mention.nickname,
-            nickname: mention.nickname || mention.name,
-            avatar: mention.avatar ?? null,
-            color: mention.color ?? '',
-            isBot: mention.isBot ?? false,
-            roles: mention.roles
-        }
+        const author = mentionAuthor(mention)
         if (event.type === 'contextmenu') onUserRightClick(event, author, button)
         else {
             event.stopPropagation()

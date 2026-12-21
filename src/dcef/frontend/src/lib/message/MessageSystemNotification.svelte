@@ -17,6 +17,7 @@
     import MessageReferenced from './MessageReferenced.svelte'
     import MessageStickers from './MessageStickers.svelte'
     import MessageTimestamp from './MessageTimestamp.svelte'
+    import { mentionAuthor } from './mentionActions'
     import type { systemEvent } from './messageEnums'
 
     let { message, kind, event }: {
@@ -34,6 +35,9 @@
     let embedSpoiler = $derived(embedSpoilerForText(content))
     let member = $derived(message.mentions?.[0])
     let memberName = $derived(member?.nickname || member?.name)
+    let namedMember = $derived(member && memberName && /^\d+$/.test(member._id) && !/^0+$/.test(member._id)
+        ? mentionAuthor(member) : null)
+    let leftGroup = $derived(!!member?._id && message.author?._id?.padStart(24, '0') === member._id.padStart(24, '0'))
     let duration = $derived(formatDuration(message.timestamp, message.callEndedTimestamp))
     let reference = $derived(message.reference)
     let archivedThread = $derived(
@@ -68,6 +72,15 @@
     }
 </script>
 
+{#snippet groupMember()}
+    {#if namedMember}
+        {@const author = namedMember}
+        <MessageAuthorName {author} on:click={() => profile.setUser(author)} />
+    {:else}
+        <strong>{memberName || 'someone'}</strong>
+    {/if}
+{/snippet}
+
 <div class="system-message-row">
     <div class="system-message-icon" aria-hidden="true"><Icon name={event.icon} width={16} /></div>
     <div class="system-message-content">
@@ -76,10 +89,10 @@
                 <MessageAuthorName author={message.author} on:click={() => profile.setUser(message.author)} />
             {/if}
             {#if kind === 'RecipientAdd' && memberName}
-                added <strong>{memberName}</strong> to the group.
+                added {@render groupMember()} to the group.
             {:else if kind === 'RecipientRemove' && member}
-                {#if message.author?._id === member._id}left the group.
-                {:else}removed <strong>{memberName || 'someone'}</strong> from the group.{/if}
+                {#if leftGroup}left the group.
+                {:else}removed {@render groupMember()} from the group.{/if}
             {:else if kind === 'Call' && duration}
                 started a call that lasted {duration}.
             {:else if kind === 'ChannelNameChange' && content}
