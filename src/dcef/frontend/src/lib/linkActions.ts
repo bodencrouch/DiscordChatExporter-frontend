@@ -7,7 +7,7 @@ import { copyLink } from '../js/stores/linkClipboard'
 
 export function contextLink(target: Element | null) {
     return target?.closest<HTMLAnchorElement>('a[href]') ??
-        target?.closest('[data-archive-file-card]')?.querySelector<HTMLAnchorElement>('a[data-archive-file][href]') ??
+        (target?.closest('[data-archive-video], [data-archive-audio]') ? null : target?.closest('[data-archive-file-card]'))?.querySelector<HTMLAnchorElement>('a[data-archive-file][href]') ??
         null
 }
 

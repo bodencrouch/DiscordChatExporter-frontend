@@ -7,7 +7,7 @@
     import MediaSpoiler from '../message/MediaSpoiler.svelte';
     import { getImagegalleryState, imageMessageContext, type GalleryPagination } from './imagegalleryState.svelte';
     import type { MediaMessageSource } from '../message/messageMenuItems'
-    import { originalImageUrl } from './imageActions'
+    import { originalMediaUrl } from '../mediaFileActions'
     interface MyProps {
         assets?: Asset[] | null;
         sources?: MediaMessageSource[];
@@ -23,7 +23,7 @@
     let { assets = null, sources, pagination, asset, inline = false, class: divclass = "", alt = "", clickable = true, animated = false, onerror = undefined, ...otherProps}: MyProps = $props();
     const messageLocation = getContext<(() => MediaMessageSource) | undefined>(imageMessageContext)
     const url = $derived(checkUrl(asset, $online))
-    const original = $derived(originalImageUrl(asset))
+    const original = $derived(originalMediaUrl(asset))
     const filename = $derived(asset.filenameWithoutHash || alt || 'Archived image')
     let failedUrl = $state('')
     const failed = $derived(!!url && failedUrl === url)

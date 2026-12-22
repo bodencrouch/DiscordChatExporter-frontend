@@ -10,11 +10,12 @@
     import MediaSpoiler from '../message/MediaSpoiler.svelte';
     import { concealedSpoilerButton } from '../message/messageRightClick'
     import { mediaMessageMenuItems } from '../message/messageMenuItems'
-    import { canCopyImage, copyImage, imageMenuItems, originalImageUrl } from './imageActions';
+    import { canCopyImage, copyImage, imageMenuItems } from './imageActions';
     import { getImagegalleryState, type GalleryDirection } from './imagegalleryState.svelte';
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import MessageVideo from '../message/MessageVideo.svelte'
     import { videoMenuItems } from '../videoActions'
+    import { mediaFileMenuItems, originalMediaUrl } from '../mediaFileActions'
 
     const gallery = getImagegalleryState();
 
@@ -46,7 +47,7 @@
         !!previewWidth && !!previewHeight &&
         (fullSize || previewWidth > viewportWidth || previewHeight > viewportHeight));
     let zoomed = $derived(canZoom && fullSize);
-    let imageActionsAvailable = $derived(!video && !concealed && (!!url || !!originalImageUrl(asset)));
+    let imageActionsAvailable = $derived(!video && !concealed && (!!url || !!originalMediaUrl(asset)));
     let copyStatus = $state('');
     let pageRequest: AbortController | undefined
     let loadingDirection = $state<GalleryDirection | null>(null)
@@ -292,10 +293,14 @@
             const location = gallery.assetSource(index);
             const kind = attachmentKind(item);
             const hidden = $hideSpoilers && isSpoilerAttachment(item) && !gallery.isAssetRevealed(index);
-            const actions = kind === 'image' && !hidden ? imageMenuItems({
+            const file = {
                 url: checkUrl(item, $online), filename: item.filenameWithoutHash || 'Archived image',
-                original: originalImageUrl(item), image: thumbnail.querySelector('img') ?? undefined
-            }, status => { if (gallery.isGalleryShown) copyStatus = status }) : [];
+                original: originalMediaUrl(item)
+            };
+            const report = (status: string) => { if (gallery.isGalleryShown) copyStatus = status };
+            const actions = hidden ? [] : kind === 'video'
+                ? mediaFileMenuItems('Video', file, report)
+                : imageMenuItems({...file, image: thumbnail.querySelector('img') ?? undefined}, report);
             showMenu(event, [
                 {name: kind === 'video' ? 'Show Video' : 'Show Image', action: () => select(index, true)},
                 ...actions,
@@ -316,7 +321,7 @@
         }
         if (video || concealed || (event.target !== image && event.target !== imageViewport)) return;
         const selected = asset;
-        const items = imageMenuItems({url, filename, image, original: originalImageUrl(selected)}, status => {
+        const items = imageMenuItems({url, filename, image, original: originalMediaUrl(selected)}, status => {
             if (gallery.isGalleryShown && selected === asset) copyStatus = status;
         })
         if (source) items.push(...mediaMessageMenuItems(source, jumpToSource))
