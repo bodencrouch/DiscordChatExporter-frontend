@@ -7,7 +7,7 @@
 	import { archiveLink, checkUrl } from "../js/helpers"
     import { archive, markGuildRead, markRead } from '../js/stores/archive.svelte'
     import { resetOrderItem, serverOrderGroup, sidebarDrag, startSidebarDrag } from '../js/stores/sidebarOrder.svelte'
-    import { createFolder, dissolveFolder, moveServer, removeFromFolder, resetServerRailOrder, updateFolder, type ServerFolder } from '../js/stores/serverFolders.svelte'
+    import { createFolder, dissolveFolder, moveServer, normalizeFolderColor, removeFromFolder, resetServerRailOrder, updateFolder, type ServerFolder } from '../js/stores/serverFolders.svelte'
     import type { Guild } from '../js/interfaces'
     import { getGuildState } from "../js/stores/guildState.svelte";
     import { showMenu, copyItem, type MenuItem } from "../js/stores/menuStore";
@@ -21,10 +21,25 @@
     const rail = $derived(guildState.serverRail)
     const dragEntries = $derived(rail.flatMap(entry => entry.folder
         ? [{_id: entry.id}, ...entry.servers] : entry.servers))
-    let renameDialog: HTMLDialogElement
-    let renameField: HTMLInputElement
+    const folderColors = [
+        {label: 'Default', value: ''},
+        {label: 'Blurple', value: '#5865f2'},
+        {label: 'Blue', value: '#3498db'},
+        {label: 'Teal', value: '#1abc9c'},
+        {label: 'Green', value: '#2ecc71'},
+        {label: 'Yellow', value: '#f1c40f'},
+        {label: 'Orange', value: '#e67e22'},
+        {label: 'Red', value: '#e74c3c'},
+        {label: 'Pink', value: '#eb459e'},
+        {label: 'Purple', value: '#9b59b6'},
+    ]
+    let folderDialog: HTMLDialogElement
+    let folderNameField: HTMLInputElement
     let editing = $state<ServerFolder | null>(null)
     let folderName = $state('')
+    let folderColor = $state('')
+    const normalizedColor = $derived(normalizeFolderColor(folderColor))
+    const invalidColor = $derived(!!folderColor.trim() && !normalizedColor)
     let scroller = $state<HTMLDivElement>()
     let content = $state<HTMLDivElement>()
     const selectedEntry = $derived.by(() => {
@@ -64,17 +79,17 @@
     async function editFolder(folder: ServerFolder) {
         editing = folder
         folderName = folder.name
-        renameDialog.showModal()
+        folderColor = folder.color ?? ''
+        folderDialog.showModal()
         await tick()
-        renameField.select()
+        folderNameField.select()
     }
 
-    function rename(event: SubmitEvent) {
+    function saveFolder(event: SubmitEvent) {
         event.preventDefault()
         const name = folderName.trim()
-        if (!editing || !name) return
-        updateFolder(guildState.sidebarServers, editing.id, {name})
-        renameDialog.close()
+        if (!editing || !name || invalidColor) return
+        if (updateFolder(guildState.sidebarServers, editing.id, {name, color: normalizedColor})) folderDialog.close()
     }
 
     function moveItems(id: string, siblings: string[]) {
@@ -98,7 +113,7 @@
         showMenu(event, [
             ...(unread.length ? [{name: 'Mark as Read', action: () => markRead(...unread)}] : []),
             {name: folder.collapsed ? 'Expand Folder' : 'Collapse Folder', action: () => toggleFolder(folder)},
-            {name: 'Rename Folder', action: () => editFolder(folder)},
+            {name: 'Folder Settings', action: () => editFolder(folder)},
             ...moveItems(folder.id, rail.map(entry => entry.id)),
             {name: 'Remove Folder', divider: true, action: async () => {
                 dissolveFolder(guildState.sidebarServers, folder.id)
@@ -199,6 +214,7 @@
         {#if folder}
             {@const unread = entry.servers.some(server => unreadGuilds.has(server._id))}
             <button type="button" class="guild folder" id={'folder-' + folder.id} title={folder.name} aria-label={folder.name}
+                style:--folder-color={folder.color}
                 aria-expanded={!folder.collapsed} aria-controls={'servers-' + folder.id}
                 class:selected={folder.collapsed && entry.servers.some(server => server._id === guildState.guildId)}
                 class:unread={folder.collapsed && unread}
@@ -221,7 +237,7 @@
                     {/if}
                 </span>
             </button>
-            <div class="folder-servers" id={'servers-' + folder.id} hidden={folder.collapsed}
+            <div class="folder-servers" id={'servers-' + folder.id} hidden={folder.collapsed} style:--folder-color={folder.color}
                 role="group" aria-labelledby={'folder-' + folder.id} data-sidebar-children>
                 {#each entry.servers as guild (guild._id)}
                     {@render serverButton(guild, folder)}
@@ -235,14 +251,42 @@
 </div>
 </div>
 
-<dialog bind:this={renameDialog} data-server-folder-dialog aria-labelledby="rename-folder-heading"
+<dialog bind:this={folderDialog} data-server-folder-dialog aria-labelledby="folder-settings-heading"
     onclose={() => { if (editing) void focusRail(editing.id); editing = null }}>
-    <form onsubmit={rename}>
-        <h2 id="rename-folder-heading">Rename Folder</h2>
-        <label>Folder name <input bind:this={renameField} bind:value={folderName} maxlength="80" required /></label>
+    <form onsubmit={saveFolder}>
+        <div class="folder-settings-title">
+            <h2 id="folder-settings-heading">Folder Settings</h2>
+            <span class="folder-icon color-preview" style:--folder-color={normalizedColor} aria-hidden="true">
+                <ArchiveIcon name="folder" size={20} filled />
+            </span>
+        </div>
+        <label>Folder name <input bind:this={folderNameField} bind:value={folderName} maxlength="80" required /></label>
+        <fieldset>
+            <legend>Folder color</legend>
+            <div class="swatches">
+                {#each folderColors as color (color.value)}
+                    <label class="swatch" title={color.label}>
+                        <input type="radio" name="folder-color" aria-label={color.label}
+                            checked={!invalidColor && (normalizedColor ?? '') === color.value}
+                            onchange={() => folderColor = color.value} />
+                        <span class="swatch-fill" style:--swatch-color={color.value || undefined}>
+                            {#if !color.value}<ArchiveIcon name="folder" size={18} />{/if}
+                        </span>
+                    </label>
+                {/each}
+            </div>
+            <label class="hex-label" for="folder-custom-color">Custom hex color</label>
+            <div class="custom-color">
+                <input type="color" aria-label="Choose custom folder color" value={normalizedColor ?? '#5865f2'}
+                    oninput={event => folderColor = event.currentTarget.value} />
+                <input id="folder-custom-color" type="text" placeholder="#5865f2" spellcheck="false" autocomplete="off"
+                    bind:value={folderColor} aria-invalid={invalidColor} aria-describedby={invalidColor ? 'folder-color-error' : undefined} />
+            </div>
+            {#if invalidColor}<p id="folder-color-error" role="status">Enter a six-digit hex color, such as #5865f2.</p>{/if}
+        </fieldset>
         <footer>
-            <button type="button" onclick={() => renameDialog.close()}>Cancel</button>
-            <button type="submit" disabled={!folderName.trim()}>Save</button>
+            <button type="button" onclick={() => folderDialog.close()}>Cancel</button>
+            <button type="submit" disabled={!folderName.trim() || invalidColor}>Save</button>
         </footer>
     </form>
 </dialog>
@@ -330,20 +374,38 @@
         height: 42px;
         margin: 5px 5px 3px 2px;
         border-radius: 13px;
-        background: var(--surface-raised);
-        color: var(--text-normal);
+        background: color-mix(in srgb, var(--folder-color, var(--surface-raised)) 26%, var(--surface-raised));
+        color: color-mix(in srgb, var(--folder-color, var(--text-normal)) 75%, var(--text-normal));
     }
-    .folder:hover .folder-icon, .folder[aria-expanded="true"] .folder-icon { background: var(--surface-selected); color: var(--text); }
+    .folder:hover .folder-icon, .folder[aria-expanded="true"] .folder-icon {
+        background: color-mix(in srgb, var(--folder-color, var(--surface-selected)) 34%, var(--surface-selected));
+        color: color-mix(in srgb, var(--folder-color, var(--text)) 75%, var(--text));
+    }
     .folder-preview { grid-template-columns: repeat(2, 14px); grid-auto-rows: 14px; place-content: center; gap: 3px; }
     .folder-preview img { width: 14px; height: 14px; margin: 0; border-radius: 4px; }
-    .folder-servers { margin: 0 4px 5px 8px; border-radius: 12px; background: var(--surface-raised); }
+    .folder-servers { margin: 0 4px 5px 8px; border-radius: 12px;
+        background: color-mix(in srgb, var(--folder-color, var(--surface-raised)) 16%, var(--surface-raised)); }
     .folder-servers :global(.guild) { margin-left: 2px; width: 100%; }
     .folder-servers :global(.guild img) { width: 36px; height: 36px; }
-    dialog { width: min(360px, calc(100% - 32px)); box-sizing: border-box; padding: 18px; color: var(--text); background: var(--chat); border: 1px solid var(--edge); border-radius: 12px; }
+    dialog { width: min(408px, calc(100% - 32px)); box-sizing: border-box; padding: 18px; color: var(--text); background: var(--chat); border: 1px solid var(--edge); border-radius: 12px; }
     dialog::backdrop { background: #0009; }
     form, label { display: grid; gap: 12px; }
+    .folder-settings-title { display: flex; justify-content: space-between; align-items: center; }
+    .color-preview { width: 36px; height: 36px; margin: 0; }
     h2 { margin: 0; font-size: 19px; }
     input { padding: 8px; border-radius: 5px; background: var(--rail); }
+    fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+    legend { padding: 0; margin-bottom: 8px; }
+    .swatches { display: grid; grid-template-columns: repeat(5, minmax(36px, 1fr)); gap: 8px; }
+    .swatch { position: relative; display: block; cursor: pointer; }
+    .swatch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; }
+    .swatch-fill { display: grid; place-items: center; height: 36px; border-radius: 6px; background: var(--swatch-color, var(--surface-raised)); }
+    .swatch input:checked + .swatch-fill { outline: 2px solid var(--text); outline-offset: 2px; }
+    .swatch input:focus-visible + .swatch-fill { outline: 2px solid var(--link); outline-offset: 2px; }
+    .hex-label { margin: 12px 0 6px; font-size: 13px; color: var(--muted); }
+    .custom-color { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 8px; min-height: 36px; }
+    .custom-color input[type="color"] { width: 100%; height: 36px; box-sizing: border-box; padding: 4px; cursor: pointer; }
+    #folder-color-error { font-size: 13px; margin: 6px 0 0; color: var(--text); }
     footer { display: flex; justify-content: flex-end; gap: 8px; }
     footer button { padding: 6px 12px; border-radius: 5px; cursor: pointer; }
     footer button[type="submit"] { background: #5865f2; color: white; }
