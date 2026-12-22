@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { tick } from 'svelte'
+    import { onMount, tick } from 'svelte'
     import type { Emoji } from '../../js/interfaces'
     import { fetchArchivedEmojis } from '../../js/stores/api'
     import { twemojiToFilename } from '../../js/emojis/twemojiToFilename'
@@ -17,6 +17,7 @@
     let before = $state<string | null>(null)
     let loading = $state(false)
     let failed = $state(false)
+    let positioned = $state(false)
     let request: AbortController | undefined
     let opener: HTMLElement | null = null
     const target = $derived(reactionPicker.target)
@@ -46,8 +47,42 @@
         filter = ''
         limit = 64
         dialog.showModal()
-        searchInput.focus()
+        positionPicker()
+        searchInput.focus({preventScroll: true})
     })
+
+    function positionPicker() {
+        if (!dialog.open || !opener?.isConnected) return
+        const anchor = opener.getBoundingClientRect()
+        if (!anchor.width || !anchor.height) return
+        const margin = 8
+        const {width, height} = dialog.getBoundingClientRect()
+        const left = Math.max(margin, Math.min(anchor.right - width, window.innerWidth - width - margin))
+        const below = anchor.bottom + margin
+        const above = anchor.top - height - margin
+        const top = below + height <= window.innerHeight - margin ||
+            (above < margin && window.innerHeight - anchor.bottom >= anchor.top)
+            ? below : above
+        dialog.style.setProperty('--picker-left', left + 'px')
+        dialog.style.setProperty('--picker-top', Math.max(margin, Math.min(top, window.innerHeight - height - margin)) + 'px')
+        positioned = true
+    }
+
+    onMount(() => {
+        const observer = new ResizeObserver(positionPicker)
+        observer.observe(dialog)
+        window.addEventListener('resize', positionPicker)
+        return () => {
+            observer.disconnect()
+            window.removeEventListener('resize', positionPicker)
+        }
+    })
+
+    function dismissOutside(event: MouseEvent) {
+        if (event.target !== dialog) return
+        const {left, top, right, bottom} = dialog.getBoundingClientRect()
+        if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) dialog.close()
+    }
 
     async function loadArchived(guildId: string, name: string, cursor: string | null = null) {
         request?.abort()
@@ -88,6 +123,9 @@
 
     async function onClose() {
         reactionPicker.target = null
+        positioned = false
+        dialog.style.removeProperty('--picker-left')
+        dialog.style.removeProperty('--picker-top')
         await tick()
         opener?.focus({preventScroll: true})
         opener = null
@@ -148,7 +186,8 @@
     </div>
 {/snippet}
 
-<dialog bind:this={dialog} aria-label="Add Reaction" data-reaction-picker onclose={onClose} onkeydown={navigateEmoji}>
+<dialog bind:this={dialog} class:positioned aria-label="Add Reaction" data-reaction-picker onclose={onClose} onkeydown={navigateEmoji}
+    onclick={dismissOutside}>
     <header>
         <h2>Add Reaction</h2>
         <button type="button" aria-label="Close emoji picker" onclick={() => dialog.close()}><ArchiveIcon name="close" size={18} /></button>
@@ -191,8 +230,21 @@
 </dialog>
 
 <style>
-    dialog { width: min(420px, calc(100% - 24px)); box-sizing: border-box; background: var(--chat); color: var(--text); border: 1px solid var(--edge); border-radius: 12px; padding: 14px; }
-    dialog::backdrop { background: #0009; }
+    dialog {
+        width: min(420px, calc(100% - 16px)); max-height: calc(100dvh - 16px);
+        box-sizing: border-box; background: var(--chat); color: var(--text);
+        border: 1px solid var(--edge); border-radius: 12px; padding: 14px; box-shadow: 0 8px 24px #0006;
+    }
+    @media (min-width: 800px) {
+        dialog.positioned { inset: var(--picker-top) auto auto var(--picker-left); margin: 0; }
+    }
+    @media (max-width: 799px) {
+        dialog {
+            inset: auto 0 0; width: 100%; max-width: 100%; margin: 0;
+            border-radius: 16px 16px 0 0; padding-bottom: max(14px, env(safe-area-inset-bottom));
+        }
+        dialog::backdrop { background: #0009; }
+    }
     header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
     h2 { font-size: 18px; margin: 0; }
     input { box-sizing: border-box; width: 100%; padding: 8px 10px; border-radius: 6px; background: var(--rail); }
