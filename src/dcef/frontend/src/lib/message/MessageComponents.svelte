@@ -15,6 +15,7 @@
     import MessageMarkdown from './MessageMarkdown.svelte'
     import MessageVideo from './MessageVideo.svelte'
     import ReactionEmoji from './ReactionEmoji.svelte'
+    import { copyItem, showMenu } from '../../js/stores/menuStore'
 
     let { components, attachments = [], context = {} }: {
         components: unknown
@@ -61,6 +62,10 @@
             ? current.includes(label) ? current.filter(value => value !== label) : [...current, label]
             : [label]
         selectedOptions = {...selectedOptions, [key]: next}
+    }
+
+    function optionMenu(event: MouseEvent, label: string) {
+        showMenu(event, [copyItem('Copy Choice', label)], event.currentTarget as HTMLElement)
     }
 </script>
 
@@ -147,7 +152,8 @@
                                 {@const icon = controlEmoji(option.emoji)}
                                 {@const active = selected.includes(option.label)}
                                 <li><button type="button" class="option" aria-pressed={active}
-                                        onclick={() => toggleOption(component, option.label!)}>
+                                        onclick={() => toggleOption(component, option.label!)}
+                                        oncontextmenu={event => optionMenu(event, option.label!)}>
                                     <span class="option-label">{#if icon}{@render emojiIcon(icon)}{/if}{option.label}</span>{#if active}<small>Selected</small>{:else if option.default}<small>Default</small>{/if}
                                     {#if option.description}<small>{option.description}</small>{/if}
                                 </button>
