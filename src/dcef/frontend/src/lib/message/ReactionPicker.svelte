@@ -4,6 +4,8 @@
     import { fetchArchivedEmojis } from '../../js/stores/api'
     import { twemojiToFilename } from '../../js/emojis/twemojiToFilename'
     import { unicodeEmojiGroups } from '../../js/emojis/unicodeEmojiGroups'
+    import { emojiSkinTones, skinToneFamilies, type EmojiSkinTone } from '../../js/emojis/emojiSkinTones'
+    import { emojiSkinTone } from '../../js/stores/settingsStore.svelte'
     import { bundledReaction, localEmoji, quickReactions, reactionKey, reactionPicker, toggleLocalReaction } from '../../js/stores/localReactions.svelte'
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import ReactionEmoji from './ReactionEmoji.svelte'
@@ -21,8 +23,10 @@
         {id: 'flags', label: 'Flags', icon: '1f3c1'},
         {id: 'other', label: 'Other emoji', icon: '2753'},
     ]
-    const catalog = new Map(Object.entries(unicodeEmojiGroups).flatMap(([category, group]) =>
+    const catalog = new Map<string, {category: string; alias: string; name: string; order: number}>(
+        Object.entries(unicodeEmojiGroups).flatMap(([category, group]) =>
         group.map(([file, alias, name], order) => [`default:${file}`, {category, alias, name, order}] as const)))
+    const catalogGlyphs = new Set(Array.from(catalog.keys(), key => key.replace(/-fe0f/g, '')))
     const bundled = [
         ...Array.from(catalog.values(), ({alias}) => bundledReaction(alias)),
         ...Object.keys(twemojiToFilename).map(alias => bundledReaction(alias.slice(1, -1))),
@@ -32,6 +36,13 @@
     let dialog: HTMLDialogElement
     let searchInput: HTMLInputElement
     let results: HTMLDivElement
+    let toneButton: HTMLButtonElement
+    let toneOptions: HTMLDivElement
+    let variantPanel = $state<HTMLElement>()
+    let tonesOpen = $state(false)
+    let variantFamily = $state<string>()
+    let variantOpener: HTMLElement | undefined
+    let variantScroll = 0
     let filter = $state('')
     let focusedEmoji = $state<string>()
     let limits = $state<Record<string, number>>({})
@@ -49,6 +60,7 @@
     const term = $derived(filter.trim().replace(/^:|:$/g, '').toLowerCase())
     const searchTerm = $derived(term.replace(/[\s_-]+/g, ' '))
     const unicodeTerm = $derived(Array.from(term, char => char.codePointAt(0)!.toString(16)).filter(code => code !== 'fe0f').join('-'))
+    const isGlyphSearch = $derived(catalogGlyphs.has(`default:${unicodeTerm}`))
     const choices = $derived.by(() => {
         if (!target) return []
         const message = target.message
@@ -67,30 +79,56 @@
     const quick = $derived(term || !target ? [] : quickReactions(target.message.guildId, 8))
     const quickKeys = $derived(new Set(quick.map(reactionKey)))
     const archivedChoices = $derived(choices.filter(emoji => emoji.source === 'custom' && !quickKeys.has(reactionKey(emoji))))
-    const standardChoices = $derived(choices.filter(emoji => emoji.source !== 'custom' && !quickKeys.has(reactionKey(emoji))))
+    const standardChoices = $derived.by(() => {
+        const available = new Map(choices.filter(emoji => emoji.source !== 'custom').map(emoji => [reactionKey(emoji), emoji]))
+        const displayed = new Map<string, Emoji>()
+        for (const [key, emoji] of available) {
+            const family = skinToneFamilies.get(key)
+            const displayKey = family && !isGlyphSearch && (!term || available.has(family.base))
+                ? family.preferred.get($emojiSkinTone) ?? family.base : key
+            if (quickKeys.has(displayKey) || displayed.has(displayKey)) continue
+            const alias = catalog.get(displayKey)?.alias
+            displayed.set(displayKey, available.get(displayKey) ?? (alias ? bundledReaction(alias) : emoji))
+        }
+        return [...displayed.values()]
+    })
     const standardGroups = $derived.by(() => {
         if (term) return standardChoices.length ? [{id: 'standard', label: 'Standard emoji', items: standardChoices}] : []
         const groups = new Map<string, Emoji[]>()
         for (const emoji of standardChoices) {
-            const group = catalog.get(reactionKey(emoji))?.category ?? 'other'
+            const key = reactionKey(emoji)
+            const group = catalog.get(skinToneFamilies.get(key)?.base ?? key)?.category ?? 'other'
             if (!groups.has(group)) groups.set(group, [])
             groups.get(group)?.push(emoji)
         }
         return categories.flatMap(({id, label}) => {
             const items = groups.get(id)
             if (!items) return []
-            items.sort((a, b) => (catalog.get(reactionKey(a))?.order ?? 0) - (catalog.get(reactionKey(b))?.order ?? 0))
+            items.sort((a, b) => emojiOrder(a) - emojiOrder(b))
             return [{id, label, items}]
         })
     })
     const tabStop = $derived.by(() => {
-        const visible = [...quick, ...archivedChoices,
+        const visible = variantChoices.length ? variantChoices : [...quick, ...archivedChoices,
             ...standardGroups.flatMap(({id, items}) => items.slice(0, shown(id)))]
         return visible.find(emoji => reactionKey(emoji) === focusedEmoji) ?? visible[0]
     })
     const groups = $derived(categories.filter(({id}) => id === 'frequent' ? quick.length :
         id === 'archived' ? archivedChoices.length || loading || failed || before || paging :
             standardGroups.some(group => group.id === id)))
+    const family = $derived(variantFamily ? skinToneFamilies.get(variantFamily) : undefined)
+    const variantChoices = $derived.by(() => {
+        if (!family) return []
+        const neutral = catalog.get(family.base)
+        return [...(neutral ? [bundledReaction(neutral.alias)] : []),
+            ...family.variants.map(bundledReaction)]
+    })
+    const currentToneLabel = $derived(emojiSkinTones.find(tone => tone.code === $emojiSkinTone)?.label)
+
+    function emojiOrder(emoji: Emoji) {
+        const key = reactionKey(emoji)
+        return catalog.get(skinToneFamilies.get(key)?.base ?? key)?.order ?? 0
+    }
 
     function shown(id: string) {
         return limits[id] ?? (id === 'standard' ? searchPage : categoryPage)
@@ -211,6 +249,9 @@
     async function onClose() {
         reactionPicker.target = null
         paging = undefined
+        tonesOpen = false
+        variantFamily = undefined
+        variantOpener = undefined
         positioned = false
         dialog.style.removeProperty('--picker-left')
         dialog.style.removeProperty('--picker-top')
@@ -226,10 +267,49 @@
     }
 
     function resetSearchPosition() {
+        tonesOpen = false
+        variantFamily = undefined
+        variantOpener = undefined
         limits = {}
         activeGroup = undefined
         focusedEmoji = undefined
         results.scrollTop = 0
+    }
+
+    async function toggleSkinToneOptions() {
+        tonesOpen = !tonesOpen
+        if (!tonesOpen) return
+        await tick()
+        toneOptions?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus()
+    }
+
+    function setSkinTone(tone: EmojiSkinTone) {
+        emojiSkinTone.set(tone)
+        tonesOpen = false
+        toneButton.focus()
+    }
+
+    async function showVariants(emoji: Emoji, trigger: HTMLElement) {
+        const key = reactionKey(emoji)
+        const group = skinToneFamilies.get(key)
+        if (!group || variantFamily) return
+        tonesOpen = false
+        variantOpener = trigger
+        variantScroll = results.scrollTop
+        variantFamily = group.base
+        focusedEmoji = key
+        await tick()
+        variantPanel?.querySelector<HTMLButtonElement>('.choice[tabindex="0"]')?.focus()
+    }
+
+    async function closeVariants() {
+        const trigger = variantOpener
+        variantFamily = undefined
+        variantOpener = undefined
+        await tick()
+        results.scrollTop = variantScroll
+        if (trigger?.isConnected) trigger.focus({preventScroll: true})
+        else searchInput.focus({preventScroll: true})
     }
 
     function jumpToGroup(group: string) {
@@ -253,10 +333,28 @@
     }
 
     function navigateEmoji(event: KeyboardEvent) {
-        if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+        if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
         const focused = event.target
-        const choices = Array.from(dialog.querySelectorAll<HTMLButtonElement>('button.choice'))
+        const pane = variantFamily ? variantPanel : results
+        const choices = Array.from(pane?.querySelectorAll<HTMLButtonElement>('button.choice') ?? [])
         let destination: HTMLElement | undefined
+        if (event.key === 'Escape' && (tonesOpen || variantFamily)) {
+            event.preventDefault()
+            event.stopPropagation()
+            if (tonesOpen) {
+                tonesOpen = false
+                toneButton.focus()
+            } else void closeVariants()
+            return
+        }
+        if (tonesOpen && focused instanceof HTMLButtonElement && toneOptions.contains(focused)) {
+            const options = Array.from(toneOptions.querySelectorAll('button'))
+            const position = options.indexOf(focused)
+            if (event.key === 'ArrowLeft') destination = options[(position + options.length - 1) % options.length]
+            if (event.key === 'ArrowRight') destination = options[(position + 1) % options.length]
+            if (event.key === 'Home') destination = options[0]
+            if (event.key === 'End') destination = options.at(-1)
+        }
         if (focused === searchInput) {
             if (event.key === 'Escape') {
                 event.preventDefault()
@@ -267,20 +365,21 @@
             if (event.key === 'ArrowDown') destination = choices[0]
         } else if (focused instanceof HTMLButtonElement && focused.classList.contains('choice')) {
             const position = choices.indexOf(focused)
-            const row = focused.offsetTop
+            const row = focused.getBoundingClientRect().top
             if (event.key === 'Home') destination = choices[0]
             if (event.key === 'End') destination = choices.at(-1)
-            if (event.key === 'ArrowLeft' && choices[position - 1]?.offsetTop === row) destination = choices[position - 1]
-            if (event.key === 'ArrowRight' && choices[position + 1]?.offsetTop === row) destination = choices[position + 1]
+            if (event.key === 'ArrowLeft' && choices[position - 1]?.getBoundingClientRect().top === row) destination = choices[position - 1]
+            if (event.key === 'ArrowRight' && choices[position + 1]?.getBoundingClientRect().top === row) destination = choices[position + 1]
             if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
                 const previous = event.key === 'ArrowUp'
-                const nextRow = previous ? choices.slice(0, position).reverse().find(choice => choice.offsetTop < row)
-                    : choices.slice(position + 1).find(choice => choice.offsetTop > row)
+                const nextRow = previous ? choices.slice(0, position).reverse().find(choice => choice.getBoundingClientRect().top < row)
+                    : choices.slice(position + 1).find(choice => choice.getBoundingClientRect().top > row)
                 if (nextRow) {
-                    const column = focused.offsetLeft
-                    destination = choices.filter(choice => choice.offsetTop === nextRow.offsetTop)
+                    const column = focused.getBoundingClientRect().left
+                    const nextTop = nextRow.getBoundingClientRect().top
+                    destination = choices.filter(choice => choice.getBoundingClientRect().top === nextTop)
                         .reduce((nearest, choice) =>
-                            Math.abs(choice.offsetLeft - column) < Math.abs(nearest.offsetLeft - column) ? choice : nearest, nextRow)
+                            Math.abs(choice.getBoundingClientRect().left - column) < Math.abs(nearest.getBoundingClientRect().left - column) ? choice : nearest, nextRow)
                 } else if (previous) destination = searchInput
             }
         }
@@ -290,14 +389,37 @@
     }
 </script>
 
-{#snippet emojiGrid(items: Emoji[])}
+{#snippet emojiGrid(items: Emoji[], variants = false)}
     <div class="emoji-grid">
         {#each items as emoji (reactionKey(emoji))}
-            <button type="button" class="choice" title={emoji.name} aria-label={emoji.name}
-                tabindex={emoji === tabStop ? 0 : -1} onfocus={() => focusedEmoji = reactionKey(emoji)}
-                aria-pressed={selected.has(reactionKey(emoji))} onclick={() => choose(emoji)}>
-                <ReactionEmoji {emoji} lazy />
-            </button>
+            {@const key = reactionKey(emoji)}
+            {@const toneFamily = variants ? undefined : skinToneFamilies.get(key)}
+            {@const label = (variants ? catalog.get(key)?.name : undefined) ?? emoji.name}
+            <div class="emoji-cell">
+                <button type="button" class="choice" title={label} aria-label={label}
+                    aria-keyshortcuts={toneFamily ? 'Shift+F10' : undefined}
+                    tabindex={emoji === tabStop ? 0 : -1} onfocus={() => focusedEmoji = key}
+                    aria-pressed={selected.has(key)} onclick={() => choose(emoji)}
+                    oncontextmenu={event => {
+                        if (!toneFamily) return
+                        event.preventDefault()
+                        void showVariants(emoji, event.currentTarget)
+                    }}
+                    onkeydown={event => {
+                        if (!toneFamily || (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10'))) return
+                        event.preventDefault()
+                        void showVariants(emoji, event.currentTarget)
+                    }}>
+                    <ReactionEmoji {emoji} lazy />
+                </button>
+                {#if toneFamily}
+                    <button type="button" class="variant-toggle" tabindex="-1" aria-label={`Skin tones for ${toneFamily.name}`}
+                        title={`Skin tones for ${toneFamily.name}`} onclick={event => {
+                            const trigger = event.currentTarget.previousElementSibling
+                            if (trigger instanceof HTMLElement) void showVariants(emoji, trigger)
+                        }}><ArchiveIcon name="more" size={13} /></button>
+                {/if}
+            </div>
         {/each}
     </div>
 {/snippet}
@@ -308,9 +430,34 @@
         <h2>Add Reaction</h2>
         <button type="button" aria-label="Close emoji picker" onclick={() => dialog.close()}><ArchiveIcon name="close" size={18} /></button>
     </header>
-    <input type="search" aria-label="Search emoji" placeholder="Search emoji" maxlength="80" bind:this={searchInput} bind:value={filter}
-        oninput={resetSearchPosition} />
-    <div class="browse" class:with-categories={!term && groups.length > 1}>
+    <div class="search-row">
+        <input type="search" aria-label="Search emoji" placeholder="Search emoji" maxlength="80" bind:this={searchInput} bind:value={filter}
+            oninput={resetSearchPosition} />
+        <button type="button" class="tone-button" bind:this={toneButton} aria-expanded={tonesOpen}
+            aria-controls="reaction-skin-tone-options" aria-label={`Emoji skin tone: ${currentToneLabel}`}
+            title={`Emoji skin tone: ${currentToneLabel}`} onclick={toggleSkinToneOptions}>
+            <img src={`/twemoji-svg/1f44b${$emojiSkinTone ? '-' + $emojiSkinTone : ''}.svg`} alt="" />
+        </button>
+    </div>
+    <div id="reaction-skin-tone-options" class="tone-options" role="group" aria-label="Emoji skin tones"
+        hidden={!tonesOpen} bind:this={toneOptions}>
+        {#each emojiSkinTones as tone (tone.code)}
+            <button type="button" title={tone.label} aria-label={tone.label} aria-pressed={tone.code === $emojiSkinTone}
+                onclick={() => setSkinTone(tone.code)}>
+                <img src={`/twemoji-svg/1f44b${tone.code ? '-' + tone.code : ''}.svg`} alt="" />
+            </button>
+        {/each}
+    </div>
+    {#if family}
+        <section class="variant-panel" aria-label={`Skin tones for ${family.name}`} bind:this={variantPanel}>
+            <button type="button" class="variant-back" onclick={closeVariants}>
+                <ArchiveIcon name="back" size={16} /> Back to emoji
+            </button>
+            <h3>{family.name}</h3>
+            {@render emojiGrid(variantChoices, true)}
+        </section>
+    {/if}
+    <div class="browse" hidden={!!family} class:with-categories={!term && groups.length > 1}>
         {#if !term && groups.length > 1}
             <nav aria-label="Emoji categories">
                 {#each groups as group (group.id)}
@@ -376,10 +523,18 @@
     }
     header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
     h2 { font-size: 18px; margin: 0; }
-    input { box-sizing: border-box; width: 100%; padding: 8px 10px; border-radius: 6px; background: var(--rail); }
+    .search-row { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 6px; }
+    input { box-sizing: border-box; width: 100%; min-width: 0; padding: 8px 10px; border-radius: 6px; background: var(--rail); }
     button { border-radius: 6px; cursor: pointer; }
     button:hover, button[aria-pressed="true"] { background: var(--hover); }
     header button { width: 34px; height: 34px; display: grid; place-items: center; }
+    .tone-button { display: grid; place-items: center; background: var(--rail); }
+    .tone-button img, .tone-options img { width: 22px; height: 22px; }
+    .tone-options { display: flex; justify-content: end; flex-wrap: wrap; gap: 2px; margin-top: 6px; }
+    .tone-options button { width: 40px; height: 40px; display: grid; place-items: center; }
+    .variant-panel { max-height: min(324px, 48dvh); margin-top: 8px; overflow: auto; }
+    .variant-back { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 8px; }
+    .browse[hidden], .tone-options[hidden] { display: none; }
     .browse { margin-top: 10px; }
     .with-categories { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 8px; }
     nav { display: flex; flex-direction: column; gap: 2px; max-height: min(324px, 48dvh); overflow: auto;
@@ -396,7 +551,11 @@
     }
     h3 { margin: 8px 3px 4px; color: var(--muted); font-size: 12px; text-transform: uppercase; }
     .emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 3px; }
-    .choice { min-height: 40px; display: grid; place-items: center; font-size: 20px; }
+    .emoji-cell { position: relative; min-width: 0; }
+    .choice { width: 100%; min-height: 40px; display: grid; place-items: center; font-size: 20px; }
+    .variant-toggle { position: absolute; bottom: 0; right: 0; width: 18px; height: 16px; display: grid; place-items: center;
+        color: var(--muted); background: var(--rail); }
+    .emoji-cell:has(.variant-toggle) .choice { padding-inline-end: 7px; padding-bottom: 4px; }
     .more { display: block; margin: 8px auto 0; padding: 8px 10px; }
     p { color: var(--muted); }
 </style>
