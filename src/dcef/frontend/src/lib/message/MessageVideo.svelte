@@ -6,19 +6,19 @@
     import { getImagegalleryState, imageMessageContext, type GalleryPagination } from '../imagegallery/imagegalleryState.svelte'
     import { originalMediaUrl } from '../mediaFileActions'
     import { mediaMessageMenuItems, type MediaMessageSource } from './messageMenuItems'
-    import { videoKeyboard, videoMenuItems } from '../videoActions'
+    import { readVideoPlayback, restoreVideoPlayback, videoKeyboard, videoMenuItems, type VideoPlayback } from '../videoActions'
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import { jumpToMessage } from './messageRightClick'
     import AttachmentDownload from "./AttachmentDownload.svelte";
     import type { Asset } from "../../js/interfaces";
 
-    let { attachment, autoplay = false, source, onJump, inGallery = false, startAt = 0, galleryAssets, gallerySources, galleryPagination }: {
+    let { attachment, autoplay = false, source, onJump, inGallery = false, playback, galleryAssets, gallerySources, galleryPagination }: {
         attachment: Asset;
         autoplay?: boolean;
         source?: MediaMessageSource;
         onJump?: () => void;
         inGallery?: boolean
-        startAt?: number
+        playback?: VideoPlayback
         galleryAssets?: Asset[]
         gallerySources?: MediaMessageSource[]
         galleryPagination?: GalleryPagination
@@ -49,16 +49,21 @@
     }
 
     function openViewer(trigger: HTMLElement) {
-        const time = video?.currentTime ?? 0
-        video?.pause()
+        const inline = video
+        const openedUrl = url
+        const handoff = inline ? {
+            playback: readVideoPlayback(inline),
+            restore: (state: VideoPlayback) => {
+                if (inline.isConnected && inline === video && openedUrl === url) restoreVideoPlayback(inline, state)
+            }
+        } : undefined
+        inline?.pause()
         getImagegalleryState().showMultipleAssets(galleryAssets ?? [attachment], attachment, trigger,
-            gallerySources ?? location, galleryPagination, time)
+            gallerySources ?? location, galleryPagination, handoff)
     }
 
     function loadVideo(event: Event & {currentTarget: HTMLVideoElement}) {
-        if (startAt > 0 && Number.isFinite(event.currentTarget.duration)) {
-            event.currentTarget.currentTime = Math.min(startAt, event.currentTarget.duration)
-        }
+        if (playback) restoreVideoPlayback(event.currentTarget, playback)
     }
 
     function showOptions(event: MouseEvent) {

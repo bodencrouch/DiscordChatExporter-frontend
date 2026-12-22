@@ -4,6 +4,35 @@ import { playbackRateItems } from './playbackRates'
 import { mediaKey, seekMediaBy } from './mediaKeyboard'
 import { mediaFileMenuItems } from './mediaFileActions'
 
+export type VideoPlayback = {
+    time: number
+    volume: number
+    muted: boolean
+    rate: number
+    playing: boolean
+}
+
+export function readVideoPlayback(video: HTMLVideoElement): VideoPlayback {
+    return {
+        time: video.currentTime,
+        volume: video.volume,
+        muted: video.muted,
+        rate: video.playbackRate,
+        playing: !video.paused && !video.ended,
+    }
+}
+
+export function restoreVideoPlayback(video: HTMLVideoElement, playback: VideoPlayback) {
+    video.muted = playback.muted
+    video.volume = playback.volume
+    video.playbackRate = playback.rate
+    if (Number.isFinite(video.duration) && video.currentTime !== playback.time) {
+        video.currentTime = Math.min(playback.time, video.duration)
+    }
+    if (playback.playing) void video.play().catch(() => {})
+    else video.pause()
+}
+
 function canFullscreen(video: HTMLVideoElement) {
     return document.fullscreenEnabled && typeof video.requestFullscreen === 'function'
 }
