@@ -571,7 +571,9 @@
   main.mobile.searchhidden .search-results {
     display: none;
   }
-  main.mobile.mobilesearchopen.threadshown > .channel { visibility: hidden; }
+  /* Keep the parent timeline mounted for returning from the thread. */
+  main.mobile.threadshown > .channel,
+  main.mobile.threadshown:not(.mobilesearchopen) > .header-main { visibility: hidden; }
 
 
   /* animate side panel */
