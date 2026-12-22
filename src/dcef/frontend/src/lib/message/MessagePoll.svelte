@@ -1,4 +1,5 @@
 <script lang="ts">
+    import HighlightedText from "../search/HighlightedText.svelte";
     import { dceToTwemoji } from "../../js/emojis/dceToTwemoji";
     import { twemojiToFilename } from "../../js/emojis/twemojiToFilename";
     import type { Emoji } from "../../js/interfaces";
@@ -25,7 +26,7 @@
 
 <section class="poll-card" data-archive-poll aria-labelledby={title}>
     <div class="poll-heading">
-        <h3 id={title}>{poll.question}</h3>
+        <h3 id={title}><HighlightedText text={poll.question} /></h3>
         <button type="button" class="poll-options" data-context data-touch-context bind:this={options}
             aria-label="Poll options" title="Poll options" aria-haspopup="menu"
             aria-expanded={!!options && $contextMenu?.trigger === options} onclick={onActions}>
@@ -47,7 +48,7 @@
                     {:else if option.emojiName}
                         <span>{option.emojiName}</span>
                     {/if}
-                    {option.text || (option.emojiName || archivedEmoji ? "" : "Untitled option")}
+                    <HighlightedText text={option.text || (option.emojiName || archivedEmoji ? "" : "Untitled option")} />
                 </span>
                 {#if option.votes !== null}
                     <span class="result">

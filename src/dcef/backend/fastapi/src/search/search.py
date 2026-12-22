@@ -16,6 +16,7 @@ from ..common.link_query import link_conditions
 from ..common.pin_query import pin_condition
 from ..common.Database import Database
 from .relevance import relevance_page
+from .text_fields import text_search_condition
 
 from fastapi import APIRouter, Query
 from fastapi.concurrency import run_in_threadpool
@@ -591,18 +592,9 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 				query["$or"] = [{"isDeleted": False}, {"isDeleted": None}]
 
 
-		text_patterns = [*message_contains, *(literal_pattern(phrase) for phrase in literal_phrases)]
-		if text_patterns:
-			text_fields = (
-				"content.content", "forwardedMessage.content", "embeds.title", "embeds.description",
-				"componentText", "forwardedMessage.componentText",
-				*(prefix + "components." * depth + "content"
-				  for prefix in ("", "forwardedMessage.") for depth in range(1, 4)),
-			)
-			query["$and"].extend(
-				{"$or": [{field: {"$regex": term, "$options": "i"}} for field in text_fields]}
-				for term in text_patterns
-			)
+		literal_patterns = [literal_pattern(phrase) for phrase in literal_phrases]
+		text_patterns = [*message_contains, *literal_patterns]
+		query["$and"].extend(text_search_condition(pattern) for pattern in text_patterns)
 
 		if len(query["$and"]) == 0:
 			query.pop("$and")
@@ -615,7 +607,8 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		elif relevance:
 			if around_page_cursor is not None:
 				raise ValueError("Relevance sorting does not support an around cursor")
-			return await run_in_threadpool(relevance_page, collection_messages, query, [*message_contains, *literal_phrases], prev_page_cursor, next_page_cursor, limit, guild_id)
+			ranking_patterns = [*(re.escape(term) for term in message_contains), *literal_patterns]
+			return await run_in_threadpool(relevance_page, collection_messages, query, ranking_patterns, prev_page_cursor, next_page_cursor, limit, guild_id)
 		else:
 			return cursor_pagination(collection_messages, query, prev_page_cursor, around_page_cursor, next_page_cursor, limit, guild_id)
 
