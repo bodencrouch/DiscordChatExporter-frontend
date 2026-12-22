@@ -1,4 +1,5 @@
 import { derived, readable, writable } from "svelte/store";
+import { emojiSkinTones, type EmojiSkinTone } from '../emojis/emojiSkinTones'
 
 export const nameRenderer = writable("nickname");
 export const startingDayOfTheWeek = writable(0);
@@ -35,6 +36,7 @@ export const chatFontSize = writable(16);
 export const messageGroupSpacing = writable(17);
 export const motionPreference = writable<'system' | 'reduce' | 'allow'>('system');
 export const roleColorDisplay = writable<'name' | 'dot' | 'none'>('name');
+export const emojiSkinTone = writable<EmojiSkinTone>('');
 
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const deviceReducedMotion = readable(motionQuery.matches, set => {
@@ -85,6 +87,7 @@ withLocalStorage(font, "font", "string");
 withLocalStorage(messageDisplay, "messageDisplay", "string", value => value === "compact" ? value : "cozy");
 withLocalStorage(motionPreference, "motionPreference", "string", value => value === 'allow' || value === 'reduce' ? value : 'system');
 withLocalStorage(roleColorDisplay, 'roleColorDisplay', 'string', value => value === 'dot' || value === 'none' ? value : 'name');
+withLocalStorage(emojiSkinTone, 'emojiSkinTone', 'string', value => emojiSkinTones.find(tone => tone.code === value)?.code ?? '');
 withLocalStorage(chatFontSize, "chatFontSize", "int", value => {
     const size = Number(value);
     return Number.isInteger(size) && size >= 12 && size <= 24 ? size : 16;
