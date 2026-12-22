@@ -1,12 +1,18 @@
 import type { Guild } from '../interfaces'
 import { notify } from './archive.svelte'
 
-export type ServerFolder = {id: string; name: string; members: string[]; collapsed: boolean}
+export type ServerFolder = {id: string; name: string; members: string[]; collapsed: boolean; color?: string}
 type Entry = string | ServerFolder
 const key = 'dcef.serverFolders.v1'
 const serverId = (id: unknown): id is string => typeof id === 'string' && /^[0-9]{1,24}$/.test(id) && !/^0+$/.test(id)
 export const entryId = (entry: Entry) => typeof entry === 'string' ? entry : entry.id
 const newFolderId = () => 'folder-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)
+
+export function normalizeFolderColor(value: unknown): string | undefined {
+    if (typeof value !== 'string') return
+    const hex = value.trim().replace(/^#/, '')
+    if (/^[\da-f]{6}$/i.test(hex)) return '#' + hex.toLowerCase()
+}
 
 function read(): Entry[] | null {
     try {
@@ -25,7 +31,7 @@ function read(): Entry[] | null {
                 !seen.has(entry.id) && typeof entry.name === 'string' && Array.isArray(entry.members)) {
                 seen.add(entry.id)
                 const members = entry.members.filter(unused)
-                if (members.length) result.push({...entry, members, collapsed: entry.collapsed === true})
+                if (members.length) result.push({...entry, members, collapsed: entry.collapsed === true, color: normalizeFolderColor(entry.color)})
             }
         }
         return result
@@ -59,13 +65,23 @@ function save(next: Entry[] | null) {
         if (next) localStorage.setItem(key, JSON.stringify(next))
         else localStorage.removeItem(key)
         layout = next
+        return true
     } catch {
         notify('Could not save server folders in this browser')
+        return false
     }
 }
 
-export function updateFolder(servers: Guild[], id: string, update: Partial<Pick<ServerFolder, 'name' | 'collapsed'>>) {
-    save(entries(servers).map(entry => typeof entry !== 'string' && entry.id === id ? {...entry, ...update} : entry))
+export function updateFolder(servers: Guild[], id: string, update: Partial<Pick<ServerFolder, 'name' | 'collapsed' | 'color'>>) {
+    const current = entries(servers)
+    const index = current.findIndex(entry => typeof entry !== 'string' && entry.id === id)
+    const folder = current[index]
+    if (!folder || typeof folder === 'string') {
+        notify('This server folder is no longer available')
+        return false
+    }
+    current[index] = {...folder, ...update, color: 'color' in update ? normalizeFolderColor(update.color) : folder.color}
+    return save(current)
 }
 
 export function dissolveFolder(servers: Guild[], id: string) {
