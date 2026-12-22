@@ -56,6 +56,29 @@ function splitFilter(text: string) {
     }
 }
 
+function discordSearchFilter(raw: string) {
+    if (/^is:pinned$/i.test(raw)) return { key: 'pinned', value: 'true' }
+    const match = /^(from|mentions|in):(.+)$/i.exec(raw)
+    if (!match) return null
+    const key = match[1].toLowerCase()
+    const value = match[2]
+    const mention = key === 'in' ? /^<#(\d{17,24})>$/ : /^<@!?(\d{17,24})>$/
+    const id = /^\d{17,24}$/.test(value) ? value : mention.exec(value)?.[1]
+    return id && !/^0+$/.test(id) ? { key: key + '_id', value: id } : null
+}
+
+export function archiveSearchPrompt(text: string) {
+    let result = ''
+    let start = 0
+    for (const token of searchTokens(text)) {
+        const filter = discordSearchFilter(token.raw)
+        if (!filter) continue
+        result += text.slice(start, token.start) + filter.key + ':' + filter.value
+        start = token.end
+    }
+    return result + text.slice(start)
+}
+
 export function activeSearchToken(text: string, start: number, end: number) {
     const tokens = searchTokens(text)
     const first = tokens.find(token => token.start <= start && start <= token.end)
@@ -84,7 +107,7 @@ export function replaceSearchToken(text: string, token: { start: number; end: nu
 export function searchFilters(text: string): SearchFilter[] {
     const filters: SearchFilter[] = []
     for (const token of searchTokens(text)) {
-        const filter = splitFilter(token.raw)
+        const filter = discordSearchFilter(token.raw) ?? splitFilter(token.raw)
         if (filter?.value) filters.push({ ...token, ...filter })
     }
     return filters
@@ -119,7 +142,7 @@ export function searchFieldParts(text: string) {
     let start = 0
     const parts: {text: string; filter: boolean}[] = []
     for (const token of searchTokens(text)) {
-        const filter = splitFilter(token.raw)
+        const filter = discordSearchFilter(token.raw) ?? splitFilter(token.raw)
         if (!filter || !searchFilterKeys.has(filter.key)) continue
         if (start < token.start) parts.push({text: text.slice(start, token.start), filter: false})
         parts.push({text: token.raw, filter: true})
@@ -139,14 +162,14 @@ export function conversationSearchTerms(text: string) {
 }
 
 export function isConversationScopedSearch(text: string) {
-    return searchTokens(text).some(({ raw }) => /^in_id:[0-9]{1,24}$/i.test(raw))
+    return searchTokens(text).some(({ raw }) => /^in_id:[0-9]{1,24}$/i.test(raw) || discordSearchFilter(raw)?.key === 'in_id')
 }
 
 export function searchHighlightPattern(text: string, filterKeys: ReadonlySet<string>) {
     const terms = searchTokens(text).flatMap(({raw}) => {
         const phrase = readLiteralPhrase(raw, 0)
         if (phrase) return phrase.value ? [phrase.value] : []
-        const filter = splitFilter(raw)
+        const filter = discordSearchFilter(raw) ?? splitFilter(raw)
         if (filter && filterKeys.has(filter.key)) return []
         const term = raw.replace(/\\?"/g, quote => quote.length === 2 ? '"' : '')
         return term ? [term] : []
