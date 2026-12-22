@@ -26,6 +26,8 @@ export type MessageComponent = {
     disabled?: boolean
     placeholder?: string
     options?: SelectOption[]
+    custom_id?: string
+    max_values?: number
     emoji?: ComponentEmoji
     items?: GalleryItem[]
     media?: ComponentMedia
