@@ -140,7 +140,7 @@
                         {#if icon}{@render emojiIcon(icon)}{/if}{label}
                     </span>
                 {:else}
-                    <button type="button" class="button" data-style={style} disabled title="Action unavailable in this archive"
+                    <button type="button" class="button" data-context data-touch-context data-style={style} aria-disabled="true" title="Action unavailable in this archive"
                         oncontextmenu={event => buttonMenu(event, label)}
                         aria-label={label ? undefined : accessibleLabel}>{#if icon}{@render emojiIcon(icon)}{/if}{label}</button>
                 {/if}
@@ -245,7 +245,7 @@
     }
     a.button:hover { text-decoration: underline; }
     .copy-only { cursor: context-menu; }
-    button.button:disabled { cursor: default; opacity: .7; }
+    button.button[aria-disabled="true"] { cursor: default; opacity: .7; }
     button.button[data-style="1"] { background: #4350ca; color: #fff; }
     button.button[data-style="3"] { background: #176845; color: #fff; }
     button.button[data-style="4"] { background: #ab2f38; color: #fff; }
