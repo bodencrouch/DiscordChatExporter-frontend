@@ -11,7 +11,9 @@
         .sort((a, b) => a.name.localeCompare(b.name))
     let dialog: HTMLDialogElement
     let searchInput: HTMLInputElement
+    let results: HTMLDivElement
     let filter = $state('')
+    let focusedEmoji = $state<string>()
     let limit = $state(64)
     let archived = $state<Emoji[]>([])
     let before = $state<string | null>(null)
@@ -40,13 +42,24 @@
     const quickKeys = $derived(new Set(quick.map(reactionKey)))
     const archivedChoices = $derived(choices.filter(emoji => emoji.source === 'custom' && !quickKeys.has(reactionKey(emoji))))
     const standardChoices = $derived(choices.filter(emoji => emoji.source !== 'custom' && !quickKeys.has(reactionKey(emoji))))
+    const tabStop = $derived.by(() => {
+        const visible = [...quick, ...archivedChoices, ...standardChoices.slice(0, limit)]
+        return visible.find(emoji => reactionKey(emoji) === focusedEmoji) ?? visible[0]
+    })
+    const groups = $derived([
+        {id: 'frequent', label: 'Frequently Used', visible: !!quick.length},
+        {id: 'archived', label: 'Archived', visible: !!(archivedChoices.length || loading || failed || before)},
+        {id: 'standard', label: 'Standard', visible: !!standardChoices.length}
+    ].filter(group => group.visible))
 
     $effect(() => {
         if (!target || dialog.open) return
         opener = target.opener
         filter = ''
         limit = 64
+        focusedEmoji = undefined
         dialog.showModal()
+        if (results) results.scrollTop = 0
         positionPicker()
         searchInput.focus({preventScroll: true})
     })
@@ -137,6 +150,20 @@
         dialog.close()
     }
 
+    function resetSearchPosition() {
+        limit = 64
+        focusedEmoji = undefined
+        results.scrollTop = 0
+    }
+
+    function jumpToGroup(group: string) {
+        const section = results.querySelector<HTMLElement>(`[data-emoji-group="${group}"]`)
+        if (!section) return
+        results.scrollTop += section.getBoundingClientRect().top - results.getBoundingClientRect().top
+        const destination = section.querySelector<HTMLElement>('button.choice') ?? section.querySelector('h3')
+        destination?.focus({preventScroll: true})
+    }
+
     function navigateEmoji(event: KeyboardEvent) {
         if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
         const focused = event.target
@@ -179,6 +206,7 @@
     <div class="emoji-grid">
         {#each items as emoji (reactionKey(emoji))}
             <button type="button" class="choice" title={emoji.name} aria-label={emoji.name}
+                tabindex={emoji === tabStop ? 0 : -1} onfocus={() => focusedEmoji = reactionKey(emoji)}
                 aria-pressed={selected.has(reactionKey(emoji))} onclick={() => choose(emoji)}>
                 <ReactionEmoji {emoji} />
             </button>
@@ -193,17 +221,24 @@
         <button type="button" aria-label="Close emoji picker" onclick={() => dialog.close()}><ArchiveIcon name="close" size={18} /></button>
     </header>
     <input type="search" aria-label="Search emoji" placeholder="Search emoji" maxlength="80" bind:this={searchInput} bind:value={filter}
-        oninput={() => limit = 64} />
-    <div class="results">
+        oninput={resetSearchPosition} />
+    {#if !term && groups.length > 1}
+        <nav aria-label="Emoji categories">
+            {#each groups as group (group.id)}
+                <button type="button" onclick={() => jumpToGroup(group.id)}>{group.label}</button>
+            {/each}
+        </nav>
+    {/if}
+    <div class="results" bind:this={results}>
         {#if quick.length}
-            <section aria-labelledby="frequent-emoji-heading">
-                <h3 id="frequent-emoji-heading">Frequently Used</h3>
+            <section aria-labelledby="frequent-emoji-heading" data-emoji-group="frequent">
+                <h3 id="frequent-emoji-heading" tabindex="-1">Frequently Used</h3>
                 {@render emojiGrid(quick)}
             </section>
         {/if}
         {#if archivedChoices.length || loading || failed || before}
-            <section aria-labelledby="archived-emoji-heading">
-                <h3 id="archived-emoji-heading">Archived emoji</h3>
+            <section aria-labelledby="archived-emoji-heading" data-emoji-group="archived">
+                <h3 id="archived-emoji-heading" tabindex="-1">Archived emoji</h3>
                 {@render emojiGrid(archivedChoices)}
                 {#if failed}
                     <button type="button" class="more" onclick={loadMore}>Could not load archived emoji. Retry</button>
@@ -215,8 +250,8 @@
             </section>
         {/if}
         {#if standardChoices.length}
-            <section aria-labelledby="standard-emoji-heading">
-                <h3 id="standard-emoji-heading">Standard emoji</h3>
+            <section aria-labelledby="standard-emoji-heading" data-emoji-group="standard">
+                <h3 id="standard-emoji-heading" tabindex="-1">Standard emoji</h3>
                 {@render emojiGrid(standardChoices.slice(0, limit))}
                 {#if standardChoices.length > limit}
                     <button type="button" class="more" onclick={() => limit += 64}>Show more standard emoji</button>
@@ -251,6 +286,8 @@
     button { border-radius: 6px; cursor: pointer; }
     button:hover, button[aria-pressed="true"] { background: var(--hover); }
     header button { width: 34px; height: 34px; display: grid; place-items: center; }
+    nav { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+    nav button { padding: 5px 8px; color: var(--text-normal); font-size: 13px; }
     .results { max-height: min(270px, 48dvh); overflow-y: auto; margin-top: 10px; }
     h3 { margin: 8px 3px 4px; color: var(--muted); font-size: 12px; text-transform: uppercase; }
     .emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 3px; }
