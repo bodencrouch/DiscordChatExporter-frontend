@@ -60,36 +60,25 @@ def autocomplete_categories(guild_id: str, partial_category: str, limit: int):
 	}
 
 	cursor = collection_channels.aggregate([
-		{
-			"$match": query
-		},
-		{
-			"$group": {
-				"_id": "$category",
-				"total_msg_count": { "$sum": "$msg_count" },
-				"doc": { "$first": "$$ROOT" },
-			}
-		},
-		{
-			"$limit": limit
-		},
-		{
-			"$sort": {
-				"total_msg_count": -1,
-				"category": 1
-			}
-		}
+		{"$match": query},
+		{"$group": {"_id": "$category", "doc": {"$first": "$$ROOT"}}},
 	])
-
-	category_names = []
+	categories = []
 	for category in cursor:
-		category_names.append({
-			"key": category['doc']['category'],
-			"description": "",
-			"description2": str(category['total_msg_count']) + " messages (without threads)",   # TODO: messages in threads are not counted
-		})
-
-	return category_names
+		name = category["_id"]
+		parents = list(collection_channels.find({"category": name}, {"_id": 1, "msg_count": 1, "type": 1}))
+		parent_ids = [row["_id"] for row in parents if row.get("type") not in {"GuildPublicThread", "GuildPrivateThread", "GuildNewsThread"}]
+		threads = collection_channels.find({
+			"categoryId": {"$in": parent_ids},
+			"type": {"$in": ["GuildPublicThread", "GuildPrivateThread", "GuildNewsThread"]},
+		}, {"msg_count": 1})
+		total = sum(int(row.get("msg_count") or 0) for row in parents) + sum(int(row.get("msg_count") or 0) for row in threads)
+		categories.append({"key": name, "total": total})
+	categories.sort(key=lambda row: (-row["total"], row["key"]))
+	return [
+		{"key": row["key"], "description": "", "description2": str(row["total"]) + " messages"}
+		for row in categories[:limit]
+	]
 
 def autocomplete_channels(guild_id: str, partial_channel: str, limit: int):
 	"""
