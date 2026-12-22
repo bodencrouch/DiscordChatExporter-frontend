@@ -6,7 +6,7 @@
     import { twemojiToFilename } from '../../js/emojis/twemojiToFilename';
     import { emojiHasMotion, emojiStillFrame } from '../../js/emojiStillFrame'
 
-    let { emoji }: { emoji: Emoji } = $props();
+    let { emoji, lazy = false }: { emoji: Emoji; lazy?: boolean } = $props();
     const aliases = dceToTwemoji as Record<string, string>;
     const filenames = twemojiToFilename as Record<string, string>;
     let archived = $derived(checkUrl(emoji.image, $online));
@@ -31,7 +31,7 @@
 </script>
 
 {#if src}
-    <img {src} alt="" aria-hidden="true" onerror={event => failed.push(event.currentTarget.getAttribute('src') ?? '')} />
+    <img {src} alt="" aria-hidden="true" loading={lazy ? 'lazy' : 'eager'} onerror={event => failed.push(event.currentTarget.getAttribute('src') ?? '')} />
 {:else}
     <span aria-hidden="true">:{emoji.name}:</span>
 {/if}
