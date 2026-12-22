@@ -9,7 +9,7 @@
     import { rememberArchiveReadingPosition, restoredArchiveReadingPosition } from '../js/stores/archiveHistory.svelte'
     import { archiveDayFromCursor, localDay, renderDate, snowflakeToDate } from '../js/time'
     import { jumpToHistoryEdge, registerTimelineJump, takeMessageNavigationFocus } from './historyNavigation'
-    import { messageArrow, messageKeyboardItem } from './message/messageKeyboard'
+    import { messageArrow, messageKeyboardItem, messagePage, scrollMessagePage } from './message/messageKeyboard'
     import UnavailableMessageActions from './message/UnavailableMessageActions.svelte'
 
     type Edge = 'before' | 'after'
@@ -302,17 +302,9 @@
         if (keyboardPaging || !initialized) return
         keyboardPaging = true
         try {
-            const height = scrollContainer.clientHeight
-            if (!height) return
-            const top = scrollContainer.getBoundingClientRect().top
-            // Find the message at the same height in the new viewport.
-            const offset = Math.max(0, Math.min(height - 2, target.getBoundingClientRect().top - top))
-            const distance = height * (edge === 'before' ? -0.9 : 0.9)
-            const start = scrollContainer.scrollTop
-            scrollContainer.scrollTop += distance
-            const movement = scrollContainer.scrollTop - start
+            if (!scrollContainer.clientHeight) return
+            const {offset, moved: movement, remaining} = scrollMessagePage(scrollContainer, target, edge === 'before' ? -1 : 1)
             let moved = Math.abs(movement) > 2
-            const remaining = distance - movement
             if (Math.abs(remaining) > 2 && (edge === 'before' ? prevPage : nextPage)) {
                 if (pendingPage && pendingPage.edge !== edge) await pendingPage.done
                 if (!mounted || document.activeElement !== target) return
@@ -340,11 +332,10 @@
 
     async function moveMessage(event: KeyboardEvent) {
         const target = event.target
-        if (!event.defaultPrevented && !event.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey &&
-            (event.key === 'PageUp' || event.key === 'PageDown') && target instanceof HTMLElement && target.matches(messageKeyboardItem) &&
-            target.closest('[data-messageid]')?.parentElement === scrollContainer) {
+        const page = messagePage(event, scrollContainer)
+        if (page) {
             event.preventDefault()
-            await moveMessagePage(target, event.key === 'PageUp' ? 'before' : 'after')
+            await moveMessagePage(page.target, page.step < 0 ? 'before' : 'after')
             return
         }
         if (!event.defaultPrevented && !event.isComposing && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&

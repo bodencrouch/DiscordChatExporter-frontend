@@ -14,7 +14,7 @@
     import Icon from '../icons/Icon.svelte';
     import ChannelIcon from '../menuchannels/ChannelIcon.svelte';
     import Message from '../message/Message.svelte';
-    import { messageArrow, messageKeyboardItem } from '../message/messageKeyboard'
+    import { focusVisibleMessage, messageArrow, messageKeyboardItem, messagePage, scrollMessagePage } from '../message/messageKeyboard'
     import { getSearchState } from './searchState.svelte';
     import { editSearchFilter, searchFilterKeys, searchFilterNames, searchFilters, searchHighlightContext, searchHighlightPattern, type SearchFilter } from './searchQuery'
     import { copyItem, showMenu } from '../../js/stores/menuStore'
@@ -126,7 +126,36 @@
         }
     }
 
+    async function focusResultPage(step: number, target: HTMLElement) {
+        const request = await loadPage(step)
+        if (!request) return
+        await tick()
+        if (pageRequest !== request || request.signal.aborted || !layoutState.searchshown ||
+            (document.activeElement !== document.body && document.activeElement !== target)) return
+        const next = step < 0 ? scrollContainer.lastElementChild : scrollContainer.firstElementChild
+        next?.querySelector<HTMLElement>(messageKeyboardItem)?.focus()
+    }
+
+    function canMovePage(step: number) {
+        return step < 0 ? pageNumber > 1 : hasNextPage
+    }
+
     async function moveResult(event: KeyboardEvent) {
+        const pageKey = messagePage(event, scrollContainer)
+        if (pageKey) {
+            event.preventDefault()
+            if (loading) return
+            const {target, step} = pageKey
+            const {offset, moved, remaining} = scrollMessagePage(scrollContainer, target, step)
+            if (Math.abs(remaining) > 2 && canMovePage(step)) {
+                focusVisibleMessage(scrollContainer, offset)
+                const source = document.activeElement
+                await focusResultPage(step, source instanceof HTMLElement ? source : target)
+            } else {
+                focusVisibleMessage(scrollContainer, Math.abs(moved) > 2 ? offset : step < 0 ? 0 : scrollContainer.clientHeight - 2)
+            }
+            return
+        }
         const arrow = messageArrow(event, scrollContainer)
         if (!arrow) return
         const { row, step, target } = arrow
@@ -137,15 +166,9 @@
             adjacent.focus()
             return
         }
-        if (loading || (step < 0 ? pageNumber === 1 : !hasNextPage)) return
+        if (loading || !canMovePage(step)) return
         event.preventDefault()
-        const request = await loadPage(step)
-        if (!request) return
-        await tick()
-        if (pageRequest !== request || request.signal.aborted || !layoutState.searchshown ||
-            (document.activeElement !== document.body && document.activeElement !== target)) return
-        const next = step < 0 ? scrollContainer.lastElementChild : scrollContainer.firstElementChild
-        next?.querySelector<HTMLElement>(messageKeyboardItem)?.focus()
+        await focusResultPage(step, target)
     }
 
     $effect(() => {
