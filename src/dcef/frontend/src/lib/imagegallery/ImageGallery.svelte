@@ -10,7 +10,7 @@
     import MediaSpoiler from '../message/MediaSpoiler.svelte';
     import { concealedSpoilerButton } from '../message/messageRightClick'
     import { mediaMessageMenuItems } from '../message/messageMenuItems'
-    import { canCopyImage, copyImage, imageMenuItems } from './imageActions';
+    import { canCopyImage, copyImage, imageMenuItems, originalImageUrl } from './imageActions';
     import { getImagegalleryState, type GalleryDirection } from './imagegalleryState.svelte';
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import MessageVideo from '../message/MessageVideo.svelte'
@@ -46,6 +46,7 @@
         !!previewWidth && !!previewHeight &&
         (fullSize || previewWidth > viewportWidth || previewHeight > viewportHeight));
     let zoomed = $derived(canZoom && fullSize);
+    let imageActionsAvailable = $derived(!video && !concealed && (!!url || !!originalImageUrl(asset)));
     let copyStatus = $state('');
     let pageRequest: AbortController | undefined
     let loadingDirection = $state<GalleryDirection | null>(null)
@@ -289,8 +290,15 @@
             const item = gallery.assets[index]
             if (!item) return
             const location = gallery.assetSource(index);
+            const kind = attachmentKind(item);
+            const hidden = $hideSpoilers && isSpoilerAttachment(item) && !gallery.isAssetRevealed(index);
+            const actions = kind === 'image' && !hidden ? imageMenuItems({
+                url: checkUrl(item, $online), filename: item.filenameWithoutHash || 'Archived image',
+                original: originalImageUrl(item), image: thumbnail.querySelector('img') ?? undefined
+            }, status => { if (gallery.isGalleryShown) copyStatus = status }) : [];
             showMenu(event, [
-                {name: attachmentKind(item) === 'video' ? 'Show Video' : 'Show Image', action: () => select(index, true)},
+                {name: kind === 'video' ? 'Show Video' : 'Show Image', action: () => select(index, true)},
+                ...actions,
                 ...(location ? mediaMessageMenuItems(location) : []),
             ], thumbnail);
             return;
@@ -306,13 +314,13 @@
             showMenu(event, items, event.target)
             return
         }
-        if (!(event.target instanceof HTMLImageElement) || event.target !== image || concealed) return;
-        const target = event.target;
-        const items = imageMenuItems(target, filename, status => {
-            if (gallery.isGalleryShown && target === image) copyStatus = status;
+        if (video || concealed || (event.target !== image && event.target !== imageViewport)) return;
+        const selected = asset;
+        const items = imageMenuItems({url, filename, image, original: originalImageUrl(selected)}, status => {
+            if (gallery.isGalleryShown && selected === asset) copyStatus = status;
         })
         if (source) items.push(...mediaMessageMenuItems(source, jumpToSource))
-        showMenu(event, items, closeButton)
+        showMenu(event, items, imageViewport)
     }
 
     function jumpToSource() {
@@ -363,9 +371,10 @@
                         aria-disabled={gallery.shownAssetIndex === 0 && paginating && (!hasNewer || !!loadingDirection)}
                         onclick={() => navigate(-1)}>‹</button>
                 {/if}
-                <!-- svelte-ignore a11y_no_noninteractive_tabindex (The full-size image needs a keyboard-scrollable region.) -->
-                <div class="imgbox" class:zoomed class:zoomable={canZoom} class:dragging data-context role={zoomed ? 'region' : undefined}
-                    aria-label={zoomed ? 'Full size image' : undefined} tabindex={zoomed ? 0 : undefined}
+                <!-- svelte-ignore a11y_no_noninteractive_tabindex (Expose image actions and zoomed scrolling to keyboard users.) -->
+                <div class="imgbox" class:zoomed class:zoomable={canZoom} class:dragging data-context role={imageActionsAvailable ? 'region' : undefined}
+                    aria-label={imageActionsAvailable ? (zoomed ? 'Full size image' : 'Image preview') : undefined}
+                    tabindex={imageActionsAvailable ? 0 : undefined}
                     bind:this={imageViewport} bind:clientWidth={viewportWidth} bind:clientHeight={viewportHeight}
                     style:--gallery-video-height={viewportHeight > 44 ? (viewportHeight - 44) + 'px' : undefined}>
                     {#key gallery.assetKey(gallery.shownAssetIndex)}
@@ -430,7 +439,7 @@
                             onclick={() => fullSize = !fullSize}>{zoomed ? 'Fit to window' : 'View full size'}</button>
                     {/if}
                     {#if failedUrl !== url}
-                        <a href={url} target={canDownload ? undefined : '_blank'} rel="noopener noreferrer">Open original</a>
+                        <a href={url} target="_blank" rel="noopener noreferrer">Open original</a>
                         {#if canDownload}
                             <a href={url} download={filename}>Download</a>
                         {/if}
@@ -565,7 +574,7 @@
         touch-action: pan-x pan-y pinch-zoom;
     }
 
-    .imgbox.zoomed:focus-visible { outline-offset: -3px; }
+    .imgbox:focus-visible { outline-offset: -3px; }
 
     .imgbox.zoomed :global(.spoiler) { width: auto; height: auto; max-width: none; }
 

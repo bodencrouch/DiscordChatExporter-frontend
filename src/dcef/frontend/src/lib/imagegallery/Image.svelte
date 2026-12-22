@@ -7,6 +7,7 @@
     import MediaSpoiler from '../message/MediaSpoiler.svelte';
     import { getImagegalleryState, imageMessageContext, type GalleryPagination } from './imagegalleryState.svelte';
     import type { MediaMessageSource } from '../message/messageMenuItems'
+    import { originalImageUrl } from './imageActions'
     interface MyProps {
         assets?: Asset[] | null;
         sources?: MediaMessageSource[];
@@ -22,6 +23,7 @@
     let { assets = null, sources, pagination, asset, inline = false, class: divclass = "", alt = "", clickable = true, animated = false, onerror = undefined, ...otherProps}: MyProps = $props();
     const messageLocation = getContext<(() => MediaMessageSource) | undefined>(imageMessageContext)
     const url = $derived(checkUrl(asset, $online))
+    const original = $derived(originalImageUrl(asset))
     const filename = $derived(asset.filenameWithoutHash || alt || 'Archived image')
     let failedUrl = $state('')
     const failed = $derived(!!url && failedUrl === url)
@@ -43,7 +45,7 @@
 
 {#snippet image()}
     <img src={url} width={asset?.width ?? undefined} height={asset?.height ?? undefined}
-        {alt} data-archive-image={filename} {...otherProps}
+        {alt} data-archive-image={filename} data-archive-image-original={original} {...otherProps}
         onerror={event => {
             failedUrl = url
             onerror?.(event)
@@ -65,7 +67,7 @@
             {#if deferAnimation}
                 {#if clickable}
                     <button type="button" data-context data-archive-image-control data-archive-image-url={url}
-                        data-archive-image={filename} aria-label={`Open animated image: ${alt || filename}`} onclick={viewGallery}>
+                        data-archive-image={filename} data-archive-image-original={original} aria-label={`Open animated image: ${alt || filename}`} onclick={viewGallery}>
                         <span class="unavailable">
                             <strong>{alt || filename}</strong>
                             <span class="retry">Play animation</span>
@@ -77,7 +79,8 @@
             {:else if !url || (failed && !clickable)}
                 {@render unavailable(false)}
             {:else if clickable}
-                <button type="button" data-archive-image-control aria-label={failed ? `Retry image preview for ${filename}` : alt || 'Open image'}
+                <button type="button" data-context data-archive-image-control data-archive-image-url={url}
+                    data-archive-image={filename} data-archive-image-original={original} aria-label={failed ? `Retry image preview for ${filename}` : alt || 'Open image'}
                     onclick={viewGallery}>
                     {#if failed}
                         {@render unavailable(true)}
