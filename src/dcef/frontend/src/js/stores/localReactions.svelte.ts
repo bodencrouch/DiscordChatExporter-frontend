@@ -166,7 +166,7 @@ export function reactionsForSearch(guildId: string): SearchReaction[] {
     return rows
 }
 
-export function toggleLocalReaction(message: Message, emoji: Emoji) {
+export function toggleLocalReaction(message: Pick<Message, '_id' | 'channelId' | 'guildId'>, emoji: Emoji) {
     const messageId = message._id
     if (!validId(messageId)) return
     const existing = localEmoji(messageId)
@@ -188,7 +188,7 @@ export function toggleLocalReaction(message: Message, emoji: Emoji) {
     }
 }
 
-export function visibleReactions(message: Message): Reaction[] {
+export function visibleReactions(message: Pick<Message, '_id' | 'reactions'>): Reaction[] {
     const archived = message.reactions ?? []
     const additions = new Map(localEmoji(message._id).map(emoji => [reactionKey(emoji), emoji]))
     if (!additions.size) return archived

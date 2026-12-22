@@ -215,7 +215,14 @@ def get_thread_page(guild_id, parent_id, parent_types, sort, query, offset, limi
 	if sort != "activity":
 		pipeline.append(latest)
 	pipeline.extend([
-		preview_lookup(1, "preview", preview_fields),
+		preview_lookup(1, "preview", {
+			**preview_fields,
+			"reactions": {"$map": {
+				"input": {"$slice": [{"$cond": [{"$isArray": "$reactions"}, "$reactions", []]}, 5]},
+				"as": "reaction",
+				"in": {"emoji": "$$reaction.emoji", "count": "$$reaction.count"},
+			}},
+		}),
 		{"$project": {
 			"lastActivity": {"$arrayElemAt": ["$latest.timestamp", 0]},
 			"latestMessageId": {"$arrayElemAt": ["$latest._id", 0]},

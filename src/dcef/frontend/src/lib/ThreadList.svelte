@@ -1,5 +1,5 @@
 <script module lang="ts">
-    import type { Asset } from '../js/interfaces'
+    import type { Asset, Message, Reaction } from '../js/interfaces'
 
     type Sort = 'activity' | 'newest' | 'messages'
     type Layout = 'list' | 'gallery'
@@ -8,6 +8,7 @@
         content?: string
         author?: { name?: string; nickname?: string; avatar?: Asset }
         attachments?: Asset[]
+        reactions?: Reaction[]
     }
     type Preview = {
         _id: string
@@ -57,6 +58,11 @@
     import { onMount, tick, untrack } from 'svelte'
     import ForumPostTags from './ForumPostTags.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
+    import ReactionEmoji from './message/ReactionEmoji.svelte'
+    import { reactionEntries } from './message/reactionDetails'
+    import { toggleLocalReaction, visibleReactions } from '../js/stores/localReactions.svelte'
+    import { showMenu } from '../js/stores/menuStore'
+    import { messageLinkMenuItems } from './linkActions'
     import { conversationMuted, unreadIndicator } from '../js/stores/mutedConversations.svelte'
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
     import { withMessageNavigationFocus } from './historyNavigation'
@@ -68,6 +74,7 @@
     import { renderDate } from '../js/time'
     import { getGuildState } from '../js/stores/guildState.svelte'
 
+    type Starter = Pick<Message, '_id' | 'channelId' | 'guildId' | 'reactions'>
     type Card = {
         post: Channel
         author: string
@@ -78,6 +85,7 @@
         firstMessageId?: string
         latestMessageId?: string
         matchId?: string
+        starter?: Starter
     }
 
     let { parent, posts, forum = false, onOpen }: {
@@ -125,6 +133,12 @@
             const post = postIndex.get(record._id)
             if (!post || !selectedTags.every(id => post.appliedForumTagIds?.includes(id))) return []
             const preview = record.match ?? record.preview
+            const starterId = record.preview?._id
+            const starter = starterId && /^(?!0+$)\d{1,24}$/.test(starterId) ? {
+                _id: starterId, channelId: post._id, guildId: post.guildId,
+                reactions: (record.preview?.reactions ?? []).filter(reaction =>
+                    reaction?.emoji?.name && Number.isSafeInteger(reaction.count) && reaction.count > 0)
+            } : undefined
             const image = preview?.attachments?.find(asset => attachmentKind(asset) === 'image' &&
                 !isSpoilerAttachment(asset) && checkUrl(asset).startsWith('/input/'))
             const avatar = checkUrl(preview?.author?.avatar)
@@ -133,10 +147,27 @@
                 avatar: avatar.startsWith('/input/') ? avatar : undefined,
                 content: previewText(preview?.content, record.match ? filter : ''),
                 image: checkUrl(image), lastActivity: record.lastActivity, matchId: record.match?._id,
-                firstMessageId: record.preview?._id, latestMessageId: record.latestMessageId
+                firstMessageId: starterId, latestMessageId: record.latestMessageId, starter
             }]
         })
     })
+
+    async function changePostReaction(starter: Starter, reaction: Reaction, control: HTMLButtonElement) {
+        const fallback = control.closest('.post-card')?.querySelector<HTMLButtonElement>('.post')
+        const hadFocus = document.activeElement === control
+        toggleLocalReaction(starter, reaction.emoji)
+        if (!hadFocus) return
+        await tick()
+        if (!control.isConnected && document.activeElement === document.body) fallback?.focus({preventScroll: true})
+    }
+
+    function postReactionMenu(event: MouseEvent & { currentTarget: HTMLButtonElement }, starter: Starter, reaction: Reaction) {
+        const control = event.currentTarget
+        showMenu(event, [
+            {name: reaction.local ? 'Remove Reaction' : 'Add Reaction', action: () => changePostReaction(starter, reaction, control)},
+            ...messageLinkMenuItems(starter, true)
+        ], control)
+    }
 
     function previewText(content?: string, query = '') {
         if (!content) return ''
@@ -348,9 +379,10 @@
     {/if}
 
     <div class="posts" bind:this={postList} class:grid aria-busy={loading}>
-        {#each cards as { post, author, avatar, content, image, lastActivity, matchId, firstMessageId, latestMessageId } (post._id)}
+        {#each cards as { post, author, avatar, content, image, lastActivity, matchId, firstMessageId, latestMessageId, starter } (post._id)}
             {@const unread = unreadIndicator(post.guildId, post._id)}
             {@const muted = conversationMuted(post.guildId, post._id)}
+            {@const reactions = starter ? reactionEntries(visibleReactions(starter).slice(0, 5)) : []}
             {@const titleId = `${cardIdPrefix}-${post._id}`}
             {@const openActions = (event: MouseEvent) => channelMenu(event, post, true, {
                 matchingMessageId: matchId, firstMessageId, latestMessageId, jumpToMessage: id => openPost(post, id)
@@ -388,6 +420,19 @@
                         </small>
                     </span>
                 </button>
+                {#if starter && reactions.length}
+                    <div class="post-reactions" role="group" aria-label={`Reactions to ${post.name}`}>
+                        {#each reactions as {key, reaction} (key)}
+                            <button type="button" data-context aria-pressed={!!reaction.local}
+                                aria-label={`:${reaction.emoji.name}:, ${reaction.count.toLocaleString()} ${reaction.count === 1 ? 'reaction' : 'reactions'}`}
+                                onclick={event => changePostReaction(starter, reaction, event.currentTarget)}
+                                oncontextmenu={event => postReactionMenu(event, starter, reaction)}>
+                                <ReactionEmoji emoji={reaction.emoji} lazy />
+                                {reaction.count.toLocaleString()}
+                            </button>
+                        {/each}
+                    </div>
+                {/if}
                 <button type="button" class="post-actions" data-context aria-haspopup="menu"
                     aria-label={forum ? 'Post actions' : 'Thread actions'} aria-describedby={titleId}
                     onclick={openActions} oncontextmenu={openActions}>
@@ -438,13 +483,17 @@
     .tag-filters .clear-tags { background: transparent; color: var(--link); }
     .posts { display: grid; gap: 8px; }
     .posts.grid { grid-template-columns: repeat(auto-fill, minmax(min(205px, 100%), 1fr)); }
-    .post-card { min-width: 0; position: relative; }
-    .post { display: flex; flex-direction: row-reverse; align-items: start; justify-content: space-between; gap: 12px; width: 100%; height: 100%; box-sizing: border-box; padding: 12px 46px 12px 12px; background: var(--surface-raised); border-radius: 9px; border: 1px solid var(--edge); text-align: left; }
+    .post-card { min-width: 0; position: relative; display: grid; grid-template-rows: 1fr auto; background: var(--surface-raised); border-radius: 9px; border: 1px solid var(--edge); }
+    .post { display: flex; flex-direction: row-reverse; align-items: start; justify-content: space-between; gap: 12px; width: 100%; height: 100%; box-sizing: border-box; padding: 12px 46px 12px 12px; background: transparent; border-radius: 8px; text-align: left; }
     .grid .post { flex-direction: column; justify-content: start; padding-right: 12px; }
     .grid .post:not(:has(> .thumbnail:not([hidden]))) .body { padding-right: 34px; }
     .post-actions { position: absolute; top: 7px; right: 7px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 6px; background: var(--surface-raised); color: var(--text-normal); }
     .post-actions:hover, .post-actions:focus-visible { background: var(--hover); color: var(--text); }
-    .post:hover, .post.selected { border-color: #8993ff; }
+    .post-card:has(> .post:is(:hover, .selected)) { border-color: #8993ff; }
+    .post-reactions { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 12px; }
+    .post-reactions button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; min-height: 28px; border: 1px solid transparent; border-radius: 7px; background: var(--hover); color: var(--text-normal); font-size: 13px; }
+    .post-reactions button:hover { border-color: var(--muted); }
+    .post-reactions button[aria-pressed=true] { border-color: var(--link); color: var(--text); }
     .body { display: grid; gap: 6px; min-width: 0; }
     strong { font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
     .excerpt { color: var(--text-normal); font-size: 14px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
