@@ -4,7 +4,7 @@ from .Database import Database
 from .helpers import pad_id
 
 
-def _poll_emoji_id(value) -> str | None:
+def _custom_emoji_id(value) -> str | None:
 	value = str(value)
 	return pad_id(value) if re.fullmatch(r"[0-9]{17,24}", value) and value.strip("0") else None
 
@@ -22,7 +22,7 @@ def poll_emoji_ids(payload: dict) -> set[str]:
 			if not isinstance(emoji, dict):
 				emoji = answer.get("emoji")
 			if isinstance(emoji, dict):
-				if emoji_id := _poll_emoji_id(emoji.get("id")):
+				if emoji_id := _custom_emoji_id(emoji.get("id")):
 					# JSON numbers cannot carry a snowflake losslessly into the browser.
 					emoji["id"] = emoji_id
 					ids.add(emoji_id)
@@ -37,15 +37,36 @@ def poll_emoji_ids(payload: dict) -> set[str]:
 			if isinstance(field, dict) and isinstance(field.get("name"), str)}
 		if fields.get("poll_question_text", {}).get("value") and fields.get("victor_answer_id", {}).get("value"):
 			field = fields.get("victor_answer_emoji_id", {})
-			if emoji_id := _poll_emoji_id(field.get("value")):
+			if emoji_id := _custom_emoji_id(field.get("value")):
 				field["value"] = emoji_id
 				ids.add(emoji_id)
 
 	return ids
 
 
+def component_emoji_ids(components, depth=0):
+	if not isinstance(components, list) or depth > 8:
+		return set()
+	ids = set()
+	for component in components:
+		if not isinstance(component, dict):
+			continue
+		items = [component]
+		options = component.get("options")
+		if isinstance(options, list):
+			items.extend(option for option in options if isinstance(option, dict))
+		for item in items:
+			emoji = item.get("emoji")
+			if isinstance(emoji, dict) and (emoji_id := _custom_emoji_id(emoji.get("id"))):
+				emoji["id"] = emoji_id
+				ids.add(emoji_id)
+		ids.update(component_emoji_ids(component.get("components"), depth + 1))
+		ids.update(component_emoji_ids([component.get("accessory")], depth + 1))
+	return ids
+
+
 def add_archived_emotes(messages: list, guild_id: str):
-	"""Resolve text and poll emoji against the export and the guild emoji index."""
+	"""Resolve text, poll and component emoji against the export and the guild emoji index."""
 	pattern = re.compile(r"<a?:\w{2,32}:(\d{17,24})>")
 	parts = []
 	needed = set()
@@ -65,7 +86,8 @@ def add_archived_emotes(messages: list, guild_id: str):
 			emoji["_id"]: emoji for emoji in payload.get("inlineEmojis") or []
 			if isinstance(emoji, dict) and "_id" in emoji
 		}
-		ids = {pad_id(id_) for id_ in pattern.findall(text)} | poll_emoji_ids(payload)
+		ids = ({pad_id(id_) for id_ in pattern.findall(text)} | poll_emoji_ids(payload)
+			| component_emoji_ids(payload.get("components")))
 		needed.update(ids)
 		resolved_parts.append((payload, local, ids))
 

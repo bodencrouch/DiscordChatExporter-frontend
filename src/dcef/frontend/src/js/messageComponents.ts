@@ -13,7 +13,8 @@ type ComponentMedia = {
 }
 
 type GalleryItem = { media?: ComponentMedia; spoiler?: boolean; description?: string }
-type SelectOption = { label?: string; description?: string; default?: boolean }
+export type ComponentEmoji = { name?: string; id?: string | null }
+type SelectOption = { label?: string; description?: string; default?: boolean; emoji?: ComponentEmoji }
 export type MessageComponent = {
     type?: string | number
     components?: unknown[]
@@ -25,7 +26,7 @@ export type MessageComponent = {
     disabled?: boolean
     placeholder?: string
     options?: SelectOption[]
-    emoji?: { name?: string; id?: string }
+    emoji?: ComponentEmoji
     items?: GalleryItem[]
     media?: ComponentMedia
     file?: ComponentMedia
@@ -69,10 +70,17 @@ export function componentText(components: unknown) {
     ).filter(Boolean).join('\n')
 }
 
-export function componentButtonDestination(component: MessageComponent) {
+const buttonStyles: Record<string, number> = {primary: 1, secondary: 2, success: 3, danger: 4, link: 5, premium: 6}
+
+export function componentButtonStyle(component: MessageComponent) {
     const style = String(component.style ?? '5').toLowerCase()
+    return buttonStyles[style] ?? Number(style)
+}
+
+export function componentButtonDestination(component: MessageComponent) {
+    const style = componentButtonStyle(component)
     const original = component.url
-    if (component.disabled || (style !== '5' && style !== 'link') || typeof original !== 'string') return null
+    if (component.disabled || style !== 5 || typeof original !== 'string') return null
     const href = importedConversationLink(original) ?? (/^https?:\/\//i.test(original) ? allowedMediaUrl(original, true) : '')
     if (!href && !isDiscordUrl(original)) return null
     return {href, original}

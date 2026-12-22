@@ -2,7 +2,9 @@
     import { attachmentKind, isTextAttachment } from '../../js/attachment'
     import { checkUrl, isSpoilerAttachment } from '../../js/helpers'
     import type { Asset, Message } from '../../js/interfaces'
-    import { componentButtonDestination, componentGallery, componentKind, componentList, componentMedia, type MessageComponent } from '../../js/messageComponents'
+    import { componentButtonDestination, componentButtonStyle, componentGallery, componentKind, componentList, componentMedia, type ComponentEmoji, type MessageComponent } from '../../js/messageComponents'
+    import { dceToTwemoji } from '../../js/emojis/dceToTwemoji'
+    import { twemojiToFilename } from '../../js/emojis/twemojiToFilename'
     import { online } from '../../js/stores/settingsStore.svelte'
     import AudioPlayer from '../audioplayer/AudioPlayer.svelte'
     import Image from '../imagegallery/Image.svelte'
@@ -12,12 +14,28 @@
     import MediaSpoiler from './MediaSpoiler.svelte'
     import MessageMarkdown from './MessageMarkdown.svelte'
     import MessageVideo from './MessageVideo.svelte'
+    import ReactionEmoji from './ReactionEmoji.svelte'
 
     let { components, attachments = [], context = {} }: {
         components: unknown
         attachments?: Asset[]
         context?: Partial<Pick<Message, 'guildId' | 'mentions' | 'emotes' | 'roles' | 'channels'>>
     } = $props()
+
+    const aliases: Record<string, string> = dceToTwemoji
+    const filenames: Record<string, string> = twemojiToFilename
+    const archivedEmojis = $derived(new Map((context.emotes ?? []).filter(emoji => emoji.source === 'custom')
+        .map(emoji => [emoji._id.replace(/^0+/, ''), emoji])))
+
+    function controlEmoji(value: ComponentEmoji | undefined) {
+        if (!value) return
+        const id = String(value.id ?? '').replace(/^0+/, '')
+        const archived = id ? archivedEmojis.get(id) : undefined
+        const name = archived?.name || (typeof value.name === 'string' ? value.name : '')
+        if (!name) return
+        const bundled = id ? undefined : filenames[aliases[name] ?? `:${name.replace(/^:|:$/g, '')}:`]
+        return {name, archived, bundled, fallback: id ? `:${name}:` : name}
+    }
 
     function accent(value: unknown) {
         return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffffff
@@ -47,6 +65,18 @@
     {/if}
 {/snippet}
 
+{#snippet emojiIcon(icon: NonNullable<ReturnType<typeof controlEmoji>>)}
+    <span class="control-emoji" aria-hidden="true">
+        {#if icon.archived}
+            <ReactionEmoji emoji={icon.archived} />
+        {:else if icon.bundled}
+            <img src={`/twemoji-svg/${icon.bundled}.svg`} alt="" />
+        {:else}
+            {icon.fallback}
+        {/if}
+    </span>
+{/snippet}
+
 {#snippet render(component: MessageComponent, depth: number)}
     {@const kind = componentKind(component)}
     {@const children = componentList(component.components)}
@@ -61,22 +91,27 @@
                 {#each children as child}{@render render(child, depth + 1)}{/each}
             </div>
         {:else if kind === 2}
-            {@const style = Number(component.style)}
+            {@const style = componentButtonStyle(component)}
             {@const destination = componentButtonDestination(component)}
-            {@const label = component.label || component.emoji?.name || 'Archived action'}
+            {@const icon = controlEmoji(component.emoji)}
+            {@const label = component.label || (icon ? '' : 'Archived action')}
+            {@const accessibleLabel = label || icon?.name}
             <span class="button-slot">
                 {#if destination?.href}
                     <a class="button" href={destination.href} target={destination.href === destination.original ? '_blank' : undefined}
-                        rel="noopener noreferrer" data-context
+                        rel="noopener noreferrer" data-context aria-label={label ? undefined : accessibleLabel}
                         data-original-discord-link={destination.href !== destination.original ? destination.original : undefined}>
-                        {label}<span aria-hidden="true">↗</span>
+                        {#if icon}{@render emojiIcon(icon)}{/if}{label}<span aria-hidden="true">↗</span>
                     </a>
                 {:else if destination}
                     <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keep a keyboard target for the copy menu.) -->
                     <span class="button copy-only" role="link" aria-disabled="true" tabindex="0" data-context="archived-link"
-                        data-archived-discord-url={destination.original}>{label}</span>
+                        data-archived-discord-url={destination.original} aria-label={accessibleLabel}>
+                        {#if icon}{@render emojiIcon(icon)}{/if}{label}
+                    </span>
                 {:else}
-                    <button type="button" class="button" data-style={style} disabled title="Action unavailable in this archive">{label}</button>
+                    <button type="button" class="button" data-style={style} disabled title="Action unavailable in this archive"
+                        aria-label={label ? undefined : accessibleLabel}>{#if icon}{@render emojiIcon(icon)}{/if}{label}</button>
                 {/if}
             </span>
         {:else if kind >= 3 && kind <= 8 && kind !== 4}
@@ -86,7 +121,8 @@
                     <ul>
                         {#each component.options as option}
                             {#if option && typeof option.label === 'string'}
-                                <li><span>{option.label}</span>{#if option.default}<small>Default</small>{/if}
+                                {@const icon = controlEmoji(option.emoji)}
+                                <li><span class="option-label">{#if icon}{@render emojiIcon(icon)}{/if}{option.label}</span>{#if option.default}<small>Default</small>{/if}
                                     {#if option.description}<small>{option.description}</small>{/if}
                                 </li>
                             {/if}
@@ -159,6 +195,9 @@
     .gallery > div { min-width: 0; }
     .gallery :global(.component-image), .thumbnail :global(.component-image) { border-radius: 6px; }
     .action-row { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+    .control-emoji, .option-label { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+    .control-emoji { flex: none; max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .control-emoji img { width: 1.2em; height: 1.2em; object-fit: contain; }
     .button-slot { display: inline-flex; min-width: 0; max-width: 100%; }
     .button {
         display: inline-flex; gap: 6px; align-items: center; justify-content: center;
