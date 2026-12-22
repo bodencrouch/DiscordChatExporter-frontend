@@ -67,6 +67,10 @@
     function optionMenu(event: MouseEvent, label: string) {
         showMenu(event, [copyItem('Copy Choice', label)], event.currentTarget as HTMLElement)
     }
+
+    function buttonMenu(event: MouseEvent, label: string) {
+        showMenu(event, [copyItem('Copy Button Label', label)], event.currentTarget as HTMLElement)
+    }
 </script>
 
 {#snippet media(asset: Asset | undefined, label: string, spoiler: boolean, file = false, assets?: Asset[])}
@@ -137,6 +141,7 @@
                     </span>
                 {:else}
                     <button type="button" class="button" data-style={style} disabled title="Action unavailable in this archive"
+                        oncontextmenu={event => buttonMenu(event, label)}
                         aria-label={label ? undefined : accessibleLabel}>{#if icon}{@render emojiIcon(icon)}{/if}{label}</button>
                 {/if}
             </span>
