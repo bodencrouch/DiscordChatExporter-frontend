@@ -4,12 +4,14 @@ import traceback
 import re
 from dateutil.relativedelta import relativedelta
 from typing import Annotated
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from dateutil.zoneinfo import get_zonefile_instance
 
 from ..channels.get_channels import CATEGORY_TYPES, THREAD_TYPES
 from ..common.cursor_pagination import cursor_pagination
 
 from ..common.enrich_messages import enrich_messages_with_referenced
-from ..common.helpers import pad_id, print_json
+from ..common.helpers import pad_id
 from ..common.media_query import asset_conditions, asset_extension_filter, extension_pattern, media_kind_conditions
 from ..common.component_query import FILE, component_conditions, component_file_conditions
 from ..common.link_query import link_conditions
@@ -18,7 +20,7 @@ from ..common.Database import Database
 from .relevance import relevance_page
 from .text_fields import text_search_condition
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
@@ -57,7 +59,44 @@ def username_discriminate_user(username: str):
 		return f"{username}#0000"
 
 
-def parse_prompt(prompt: str):
+def search_timezone(name: str):
+	if name == "UTC":
+		return datetime.timezone.utc
+	try:
+		return ZoneInfo(name)
+	except (ValueError, ZoneInfoNotFoundError):
+		# Packaged Windows builds can use dateutil's bundled zone database.
+		zone = get_zonefile_instance().get(name)
+		if zone is None:
+			raise HTTPException(status_code=422, detail="Unknown search time zone")
+		return zone
+
+
+DATE_PERIOD = re.compile(r"(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?")
+
+
+def date_period(value: str, zone: datetime.tzinfo):
+	match = DATE_PERIOD.fullmatch(value)
+	if not match:
+		raise HTTPException(status_code=422, detail="Use a date in YYYY, YYYY-MM, or YYYY-MM-DD format")
+	year, month, day = match.groups()
+	try:
+		start = datetime.date(int(year), int(month or 1), int(day or 1))
+		if day:
+			end = start + datetime.timedelta(days=1)
+		elif month:
+			end = start + relativedelta(months=1)
+		else:
+			end = start + relativedelta(years=1)
+		return tuple(
+			datetime.datetime.combine(date, datetime.time.min, zone).astimezone(datetime.timezone.utc)
+			for date in (start, end)
+		)
+	except (ValueError, OverflowError) as error:
+		raise HTTPException(status_code=422, detail="Invalid search date") from error
+
+
+def parse_prompt(prompt: str, zone: datetime.tzinfo = datetime.timezone.utc):
 	"""
 	Parses a prompt into categories.
 	"""
@@ -177,49 +216,15 @@ def parse_prompt(prompt: str):
 						elif word == "sticker":
 							search["containing_stickers"] = True
 				elif search_category["type"] == "date":
-					yyy_mm_dd_regex = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
-					yyy_mm_regex = re.compile(r"^(\d{4})-(\d{1,2})$")
-					yyy_regex = re.compile(r"^(\d{4})$")
-					year = None
-					month = None
-					day = None
-
-					match_found = False
-
-					if yyy_mm_dd_regex.match(word):
-						match = yyy_mm_dd_regex.match(word)
-						year = int(match.group(1))
-						month = int(match.group(2))
-						day = int(match.group(3))
-						match_found = True
-						date_from = datetime.date(year, month, day)
-						date_to = date_from + relativedelta(days=1)
-
-
-					elif yyy_mm_regex.match(word):
-						match = yyy_mm_regex.match(word)
-						year = int(match.group(1))
-						month = int(match.group(2))
-						match_found = True
-						date_from = datetime.date(year, month, 1)
-						date_to = date_from + relativedelta(months=1)
-
-					elif yyy_regex.match(word):
-						match = yyy_regex.match(word)
-						year = int(match.group(1))
-						match_found = True
-						date_from = datetime.date(year, 1, 1)
-						date_to = date_from + relativedelta(years=1)
-
-					if match_found:
-						if current_key.lower() == "before":
-							search["before"] = f"{date_from.year}-{str(date_from.month).zfill(2)}-{str(date_from.day).zfill(2)}T00:00:00"
-						if current_key.lower() == "after":
-							search["after"] = f"{date_to.year}-{str(date_to.month).zfill(2)}-{str(date_to.day).zfill(2)}T00:00:00"
-						if current_key.lower() == "during":
-							search["after"] = f"{date_from.year}-{str(date_from.month).zfill(2)}-{str(date_from.day).zfill(2)}T00:00:00"
-							search["before"] = f"{date_to.year}-{str(date_to.month).zfill(2)}-{str(date_to.day).zfill(2)}T00:00:00"
-
+					date_from, date_to = date_period(word, zone)
+					bounds = {
+						"before": {"before": date_from},
+						"after": {"after": date_to},
+						"during": {"after": date_from, "before": date_to},
+					}
+					for bound, value in bounds[current_key].items():
+						current = search[bound]
+						search[bound] = value if current is None else (min if bound == "before" else max)(current, value)
 
 				elif search_category["type"] == "string" or search_category["type"] == "discord_snowflake":
 					search[search_category["mapTo"]].append(word)
@@ -236,8 +241,6 @@ def parse_prompt(prompt: str):
 
 		word += char
 
-	print("search")
-	print_json(search)
 	return search
 
 
@@ -339,12 +342,12 @@ def extend_users(user_ids: list, usernames: list, guild_id: str):
 
 
 @router.get("/guild/search")
-async def search_messages(guild_id: str, prompt: str = None, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100, relevance: bool = False):
-	return await search_messages_(guild_id, prompt, prev_page_cursor, around_page_cursor, next_page_cursor, limit, return_count=False, relevance=relevance)
+async def search_messages(guild_id: str, prompt: str = None, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100, relevance: bool = False, timezone: str = Query("UTC", max_length=128)):
+	return await search_messages_(guild_id, prompt, prev_page_cursor, around_page_cursor, next_page_cursor, limit, return_count=False, relevance=relevance, timezone=timezone)
 
 @router.get("/guild/search/count")
-async def count_messages(guild_id: str, prompt: str = None):
-	return await search_messages_(guild_id, prompt, prev_page_cursor=None, around_page_cursor=None, next_page_cursor=None, limit=0, return_count=True)
+async def count_messages(guild_id: str, prompt: str = None, timezone: str = Query("UTC", max_length=128)):
+	return await search_messages_(guild_id, prompt, prev_page_cursor=None, around_page_cursor=None, next_page_cursor=None, limit=0, return_count=True, timezone=timezone)
 
 SearchSnowflake = Annotated[str, Field(pattern=r"^[0-9]{1,24}$")]
 
@@ -359,6 +362,7 @@ class LocalSearchReaction(BaseModel):
 class ArchiveSearchRequest(BaseModel):
 	guild_id: str = Field(pattern=r"^[0-9]{1,24}$")
 	prompt: str
+	timezone: str = Field(default="UTC", max_length=128)
 	overrides: dict[str, dict[str, bool]] = Field(default_factory=dict)
 	local_reactions: list[LocalSearchReaction] = Field(default_factory=list)
 	prev_page_cursor: str | None = None
@@ -372,14 +376,14 @@ async def search_messages_with_local_state(request: ArchiveSearchRequest):
 	return await search_messages_(
 		request.guild_id, request.prompt, prev_page_cursor=request.prev_page_cursor,
 		next_page_cursor=request.next_page_cursor, limit=request.limit, relevance=request.relevance,
-		pin_overrides=request.overrides, local_reactions=request.local_reactions,
+		pin_overrides=request.overrides, local_reactions=request.local_reactions, timezone=request.timezone,
 	)
 
 
 @router.post("/guild/search/count")
 async def count_messages_with_local_state(request: ArchiveSearchRequest):
 	return await search_messages_(request.guild_id, request.prompt, return_count=True,
-		pin_overrides=request.overrides, local_reactions=request.local_reactions)
+		pin_overrides=request.overrides, local_reactions=request.local_reactions, timezone=request.timezone)
 
 
 def local_reaction_conditions(local_reactions, reaction_ids, reaction_names):
@@ -392,7 +396,7 @@ def local_reaction_conditions(local_reactions, reaction_ids, reaction_names):
 	return [{"channelId": channel, "_id": {"$in": sorted(message_ids)}} for channel, message_ids in message_ids_by_channel.items()]
 
 
-async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100, return_count: bool = False, relevance: bool = False, pin_overrides: dict | None = None, local_reactions: list[LocalSearchReaction] | None = None):
+async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: str | None = None, around_page_cursor: str | None = None, next_page_cursor: str | None = None, limit=100, return_count: bool = False, relevance: bool = False, pin_overrides: dict | None = None, local_reactions: list[LocalSearchReaction] | None = None, timezone: str = "UTC"):
 	"""
 	Searches for messages that contain the prompt.
 	"""
@@ -400,7 +404,7 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 	collection_messages = Database.get_guild_collection(guild_id, "messages")
 
 	try:
-		search = parse_prompt(prompt)
+		search = parse_prompt(prompt, search_timezone(timezone))
 		message_contains = search["message_contains"]
 		literal_phrases = search["literal_phrases"]
 		message_ids = search["message_ids"]
@@ -481,13 +485,16 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		query = {}
 		query["$and"] = []
 
-		# assuming that timestamp is always in UTC (comparing strings)
-		# it that will be an issue, there is always an option to compare using discord snowflakes (message id)
-		if before is not None:
-			query["$and"].append({"timestamp": {"$lt": before}})
-
-		if after is not None:
-			query["$and"].append({"timestamp": {"$gt": after}})
+		if before is not None or after is not None:
+			comparisons = [{"$ne": ["$$timestamp", None]}]
+			if after is not None:
+				comparisons.append({"$gte": ["$$timestamp", after]})
+			if before is not None:
+				comparisons.append({"$lt": ["$$timestamp", before]})
+			query["$and"].append({"$expr": {"$let": {
+				"vars": {"timestamp": {"$convert": {"input": "$timestamp", "to": "date", "onError": None}}},
+				"in": {"$and": comparisons},
+			}}})
 
 		if len(message_ids) > 0:
 			query["_id"] = {"$in": message_ids}
@@ -599,8 +606,6 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 		if len(query["$and"]) == 0:
 			query.pop("$and")
 
-		print("query")
-		print_json(query)
 
 		if return_count:
 			return collection_messages.count_documents(query)
@@ -614,7 +619,9 @@ async def search_messages_(guild_id: str, prompt: str = None, prev_page_cursor: 
 
 
 
-	except Exception as e:
+	except HTTPException:
+		raise
+	except Exception:
 		print("/search error:")
 		traceback.print_exc()
 		return ["error"]
