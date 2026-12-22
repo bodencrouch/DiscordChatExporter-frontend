@@ -12,6 +12,7 @@
     import { copyLinkMenuItem, messageLinkMenuItems, openInNewTabItem, pastedPermalinkMenuItems } from './linkActions'
     import Menu from './components/menu/Menu.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
+    import { withMessageNavigationFocus } from './historyNavigation'
 
     const guild = getGuildState()
     const recent = readRecentConversations()
@@ -160,13 +161,18 @@
         }
     })
 
-    function close() { archive.panel = '' }
+    function close(event?: Event) {
+        event?.preventDefault()
+        dialog.close()
+        archive.panel = ''
+    }
 
     function open(item: ArchiveDestination, event?: MouseEvent) {
         if (event && (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return
         event?.preventDefault()
         close()
-        void openArchiveDestination(item)
+        const navigate = () => openArchiveDestination(item)
+        return item.channel && item.id ? withMessageNavigationFocus(item.channel, item.id, navigate) : navigate()
     }
 
     function navigate(event: KeyboardEvent) {
@@ -180,10 +186,15 @@
         } else if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
             event.preventDefault()
             input?.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true}))
-        } else if (!permalink && rows.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+        } else if (!permalink && !event.altKey && !event.ctrlKey && !event.metaKey &&
+            ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp'].includes(event.key)) {
             event.preventDefault()
-            const direction = event.key === 'ArrowDown' ? 1 : -1
-            const index = (active + direction + rows.length) % rows.length
+            const direction = event.key.endsWith('Down') ? 1 : -1
+            const rowHeight = list.children[active]?.getBoundingClientRect().height ?? list.clientHeight
+            const visibleRows = Math.max(1, Math.floor(list.clientHeight / Math.max(1, rowHeight)))
+            const index = event.key.startsWith('Page')
+                ? Math.max(0, Math.min(rows.length - 1, active + direction * Math.max(1, visibleRows - 1)))
+                : (active + direction + rows.length) % rows.length
             selectedKey = key(rows[index])
             list.children[index]?.scrollIntoView({ block: 'nearest' })
         }
