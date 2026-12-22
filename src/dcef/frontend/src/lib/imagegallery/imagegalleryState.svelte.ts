@@ -31,6 +31,7 @@ let imagePlayback = $state<Record<number, boolean>>({})
 let opener: HTMLElement | null = null;
 let pagination = $state<GalleryPagination>();
 const playbackByAsset = new Map<number, VideoPlayback>()
+let openingImage: { key: number; restore: (playing: boolean) => void } | undefined
 let openingVideo: { key: number; restore: (playback: VideoPlayback) => void } | undefined
 
 function showMultipleAssets(newAssets: Asset[], assetToShow: Asset, trigger?: HTMLElement,
@@ -47,6 +48,7 @@ function showMultipleAssets(newAssets: Asset[], assetToShow: Asset, trigger?: HT
     assetKeys = assets.map(() => nextKey++)
     animatedKeys = []
     imagePlayback = {}
+    openingImage = undefined
     playbackByAsset.clear()
     openingVideo = undefined
     if (videoHandoff) {
@@ -93,6 +95,11 @@ function addEntries(entries: GalleryEntry[], direction: GalleryDirection) {
 }
 
 function closeGallery() {
+    if (openingImage) {
+        const playback = imagePlayback[openingImage.key]
+        if (playback !== undefined) openingImage.restore(playback)
+    }
+    openingImage = undefined
     if (openingVideo) {
         const playback = playbackByAsset.get(openingVideo.key)
         if (playback) openingVideo.restore({
@@ -138,9 +145,11 @@ export function getImagegalleryState() {
         },
         get imagePlayback() { return imagePlayback[assetKeys[shownAssetIndex]] },
         rememberImagePlayback(playing: boolean) { imagePlayback[assetKeys[shownAssetIndex]] = playing },
-        markAnimatedImage() {
+        handoffImagePlayback(animated: boolean, playing: boolean | undefined, restore: (playing: boolean) => void) {
             const key = assetKeys[shownAssetIndex]
-            if (!animatedKeys.includes(key)) animatedKeys.push(key)
+            if (animated && !animatedKeys.includes(key)) animatedKeys.push(key)
+            if (playing !== undefined) imagePlayback[key] = playing
+            openingImage = {key, restore}
         },
         isAssetRevealed(index: number) { return revealedKeys.includes(assetKeys[index]) },
         revealAsset() {

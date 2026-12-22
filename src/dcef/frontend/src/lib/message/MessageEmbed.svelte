@@ -142,10 +142,10 @@
         {#if $reducedMotion}
             <MessageVideo attachment={video} {galleryAssets} />
         {:else}
-            <div class="gif-preview">
+            <div class="gif-preview" data-archive-animation>
                 <video class="videogif" src={checkUrl(video, $online)} autoplay loop muted playsinline
                     bind:this={loopingVideo} bind:paused={loopPaused} aria-label={title} onerror={() => gifFailed = true}></video>
-                <button class="gif-playback" type="button" onclick={() => { if (loopingVideo) void toggleVideoPlayback(loopingVideo) }}>
+                <button class="gif-playback" type="button" data-context data-archive-animation-control onclick={() => { if (loopingVideo) void toggleVideoPlayback(loopingVideo) }}>
                     {loopPaused ? 'Play animation' : 'Pause animation'}
                 </button>
             </div>

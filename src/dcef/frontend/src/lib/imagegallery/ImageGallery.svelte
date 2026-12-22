@@ -47,6 +47,7 @@
     let still = $state<{url: string; frame?: string}>();
     const animated = $derived(!video && gallery.assetHasAnimation(gallery.shownAssetIndex));
     const playing = $derived(!animated || (gallery.imagePlayback ?? !$reducedMotion));
+    const animationAction = $derived(playing ? 'Stop animation' : 'Play animation');
     const imageSource = $derived(playing ? url : still?.url === url ? still.frame : undefined);
     let canZoom = $derived(!video && !concealed && !!imageSource && loadedUrl === imageSource && failedUrl !== url &&
         !!previewWidth && !!previewHeight &&
@@ -377,11 +378,12 @@
             if (reveal) showMenu(event, [{name: 'Reveal Spoiler', action: () => reveal.click()}], reveal)
             return
         }
-        if (video || concealed || (event.target !== image && event.target !== imageViewport)) return;
+        if (video || concealed || !(event.target instanceof Node) || !imageViewport?.contains(event.target)) return;
         const selected = asset;
         const items = imageMenuItems({url, filename, image, original: originalMediaUrl(selected)}, status => {
             if (gallery.isGalleryShown && selected === asset) copyStatus = status;
         })
+        if (animated && url) items.unshift({name: animationAction, action: toggleAnimation})
         if (source) items.push(...mediaMessageMenuItems(source, jumpToSource))
         showMenu(event, items, imageViewport)
     }
@@ -504,7 +506,7 @@
             <footer>
                 {#if !concealed && url}
                     {#if animated}
-                        <button type="button" onclick={toggleAnimation}>{playing ? 'Stop animation' : 'Play animation'}</button>
+                        <button type="button" onclick={toggleAnimation}>{animationAction}</button>
                     {/if}
                     {#if canZoom}
                         <button type="button" bind:this={zoomButton} data-context data-touch-context data-touch-suppress-click
