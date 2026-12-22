@@ -121,6 +121,7 @@
         { key: 'during', value: 'specific date', hidden: false },
         { key: 'after', value: 'specific date', hidden: false },
         { key: 'in', value: 'channel', hidden: false },
+        { key: 'is', value: 'pinned', hidden: false },
         { key: 'pinned', value: 'true or false', hidden: false },
         { key: 'deleted', value: 'true or false', hidden: false },
         { key: 'edited', value: 'true or false', hidden: false },
@@ -159,6 +160,7 @@
     ]
 
     let hasOptions: string[] = $state([])
+    const suggestPinned = $derived(!isKey && lastKey === 'is' && 'pinned'.startsWith(lastValue.toLowerCase()))
 
     let allDateOptions = $state([])
     let dateOptions = $state([])
@@ -630,6 +632,14 @@
                 </div>
                 <div class="item item-user" onclick={()=>selectFullSuggestion(`${lastKey}:false `)}>
                     <span class="key">false</span>
+                </div>
+            </div>
+        {/if}
+        {#if suggestPinned}
+            <hr>
+            <div class="list-group">
+                <div class="item item-user" onclick={() => selectFullSuggestion('is:pinned')}>
+                    <span class="key">pinned</span>
                 </div>
             </div>
         {/if}

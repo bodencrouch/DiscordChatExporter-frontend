@@ -3,6 +3,7 @@ import type { MessageLocation } from '../helpers'
 import type { Category, Channel, ConversationDestination, Emoji, Guild, Message } from "../interfaces";
 import type { PinsByChannel } from './pins.svelte'
 import type { SearchReaction } from './localReactions.svelte'
+import { archiveSearchPrompt } from '../../lib/search/searchQuery'
 
 export async function fetchMutualGuilds(userId: string, viewerId: string, signal: AbortSignal): Promise<string[]> {
     const params = new URLSearchParams({user_id: userId, viewer_id: viewerId})
@@ -116,7 +117,7 @@ function requestSearch(path: string, params: URLSearchParams, signal: AbortSigna
 export async function fetchSearch(guildId: string, prompt: string,
     direction: "before" | "after", cursor: string, limit: number, signal: AbortSignal,
     {relevance = false, browserState}: {relevance?: boolean; browserState?: BrowserSearchState} = {}): Promise<SearchPage> {
-    const params = new URLSearchParams({ guild_id: guildId, prompt, limit: String(limit) })
+    const params = new URLSearchParams({ guild_id: guildId, prompt: archiveSearchPrompt(prompt), limit: String(limit) })
     if (relevance) params.set("relevance", "true")
     params.set(direction === "before" ? "prev_page_cursor" : "next_page_cursor", cursor)
     const response = await requestSearch('/api/guild/search', params, signal, browserState)
@@ -127,7 +128,7 @@ export async function fetchSearch(guildId: string, prompt: string,
 }
 
 export async function fetchSearchCount(guildId: string, prompt: string, signal: AbortSignal, browserState?: BrowserSearchState): Promise<number> {
-    const params = new URLSearchParams({ guild_id: guildId, prompt })
+    const params = new URLSearchParams({ guild_id: guildId, prompt: archiveSearchPrompt(prompt) })
     const response = await requestSearch('/api/guild/search/count', params, signal, browserState)
     if (!response.ok) throw new Error(`Search count request failed (${response.status})`)
     const count = await response.json()
