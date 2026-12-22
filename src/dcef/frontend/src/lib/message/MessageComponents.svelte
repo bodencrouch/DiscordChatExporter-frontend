@@ -21,6 +21,7 @@
         attachments?: Asset[]
         context?: Partial<Pick<Message, 'guildId' | 'mentions' | 'emotes' | 'roles' | 'channels'>>
     } = $props()
+    let selectedOptions = $state<Record<string, string[]>>({})
 
     const aliases: Record<string, string> = dceToTwemoji
     const filenames: Record<string, string> = twemojiToFilename
@@ -40,6 +41,26 @@
     function accent(value: unknown) {
         return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0xffffff
             ? '#' + value.toString(16).padStart(6, '0') : undefined
+    }
+
+    function selectKey(component: MessageComponent) {
+        return component.custom_id || component.placeholder ||
+            (component.options ?? []).map(option => option.label || '').join('|')
+    }
+
+    function selectedLabels(component: MessageComponent) {
+        return selectedOptions[selectKey(component)] ?? (component.options ?? []).filter(option => option.default).flatMap(option =>
+            typeof option.label === 'string' ? [option.label] : [])
+    }
+
+    function toggleOption(component: MessageComponent, label: string) {
+        const key = selectKey(component)
+        const current = selectedLabels(component)
+        const multiple = Number(component.max_values ?? 1) > 1
+        const next = multiple
+            ? current.includes(label) ? current.filter(value => value !== label) : [...current, label]
+            : [label]
+        selectedOptions = {...selectedOptions, [key]: next}
     }
 </script>
 
@@ -115,15 +136,21 @@
                 {/if}
             </span>
         {:else if kind >= 3 && kind <= 8 && kind !== 4}
+            {@const selected = selectedLabels(component)}
+            {@const multiple = Number(component.max_values ?? 1) > 1}
             <details class="select">
-                <summary>{component.placeholder || 'Archived choices'}</summary>
+                <summary>{selected.length ? selected.join(', ') : component.placeholder || 'Archived choices'}</summary>
                 {#if Array.isArray(component.options) && component.options.length}
                     <ul>
                         {#each component.options as option}
                             {#if option && typeof option.label === 'string'}
                                 {@const icon = controlEmoji(option.emoji)}
-                                <li><span class="option-label">{#if icon}{@render emojiIcon(icon)}{/if}{option.label}</span>{#if option.default}<small>Default</small>{/if}
+                                {@const active = selected.includes(option.label)}
+                                <li><button type="button" class="option" aria-pressed={active}
+                                        onclick={() => toggleOption(component, option.label!)}>
+                                    <span class="option-label">{#if icon}{@render emojiIcon(icon)}{/if}{option.label}</span>{#if active}<small>Selected</small>{:else if option.default}<small>Default</small>{/if}
                                     {#if option.description}<small>{option.description}</small>{/if}
+                                </button>
                                 </li>
                             {/if}
                         {/each}
@@ -215,6 +242,8 @@
     summary { cursor: pointer; }
     .select ul { display: grid; gap: 5px; list-style: none; padding: 0; margin: 8px 0 2px; }
     .select li { display: flex; flex-wrap: wrap; gap: 3px 6px; }
+    .option { display: flex; flex-wrap: wrap; gap: 3px 6px; width: 100%; padding: 4px; border-radius: 4px; text-align: start; }
+    .option:hover, .option[aria-pressed="true"] { background: var(--surface-selected); }
     .select small, .select p, .unavailable { color: var(--muted); font-size: 13px; }
     .select p { margin: 6px 0 0; }
     .separator { height: 4px; }
