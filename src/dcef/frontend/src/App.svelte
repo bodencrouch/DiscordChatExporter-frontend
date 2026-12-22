@@ -298,7 +298,7 @@
     }
 
     import MenuCategories from "./lib/menuchannels/MenuCategories.svelte";
-    import ChannelSidebarResize from './lib/menuchannels/ChannelSidebarResize.svelte'
+    import PanelWidthSeparator from './lib/PanelWidthSeparator.svelte'
     import Guilds from "./lib/Guilds.svelte";
     import HeaderMain from "./lib/HeaderMain.svelte";
     import SearchResults from "./lib/search/SearchResults.svelte";
@@ -364,28 +364,58 @@
     const maximumSidebarWidth = $derived(Math.min(420, Math.floor(layoutState.windowWidth *
       (layoutState.searchshown || layoutState.threadshown ? 0.28 : 0.36))))
     const defaultSidebarWidth = $derived(Math.max(225, Math.min(288, Math.round(layoutState.windowWidth * 0.19))))
-    let preferredSidebarWidth = $state(readSidebarWidth())
+    let preferredSidebarWidth = $state(readWidth(sidebarWidthKey, minimumSidebarWidth, 420))
     let previewSidebarWidth = $state<number | null>(null)
     const sidebarWidth = $derived(Math.max(minimumSidebarWidth, Math.min(maximumSidebarWidth,
       previewSidebarWidth ?? preferredSidebarWidth ?? defaultSidebarWidth)))
 
-    function readSidebarWidth() {
-      try {
-        const value = Number(localStorage.getItem(sidebarWidthKey))
-        return Number.isInteger(value) && value >= minimumSidebarWidth && value <= 420 ? value : null
-      } catch {
-        return null
-      }
+    const minimumPanelWidth = 240
+    const minimumConversationWidth = 260
+    const largestPanelWidth = 720
+    const availablePanelSpace = $derived(layoutState.windowWidth - 72 - sidebarWidth)
+    const maximumPanelWidth = $derived(Math.max(minimumPanelWidth, Math.min(largestPanelWidth,
+      availablePanelSpace - minimumConversationWidth)))
+    const sidePanelWidthKeys = { search: 'dcef.searchPanelWidth.v1', thread: 'dcef.threadPanelWidth.v1' }
+    type SidePanel = keyof typeof sidePanelWidthKeys
+    const preferredPanelWidths = $state({
+        search: readWidth(sidePanelWidthKeys.search, minimumPanelWidth, largestPanelWidth),
+        thread: readWidth(sidePanelWidthKeys.thread, minimumPanelWidth, largestPanelWidth),
+    })
+    let previewPanelWidth = $state<{ panel: SidePanel; width: number } | null>(null)
+    const searchWidth = $derived(sidePanelWidth('search', Math.min(layoutState.windowWidth * 0.38, 420)))
+    const threadWidth = $derived(sidePanelWidth('thread', availablePanelSpace / 2))
+
+    function sidePanelWidth(panel: SidePanel, fallback: number) {
+        const width = previewPanelWidth?.panel === panel ? previewPanelWidth.width : preferredPanelWidths[panel] ?? fallback
+        return Math.max(minimumPanelWidth, Math.min(maximumPanelWidth, Math.round(width)))
     }
 
-    function saveSidebarWidth(width: number | null) {
-      preferredSidebarWidth = width
+    function previewSidePanelWidth(panel: SidePanel, width: number | null) {
+        if (width !== null) previewPanelWidth = {panel, width}
+        else if (previewPanelWidth?.panel === panel) previewPanelWidth = null
+    }
+
+    function saveSidePanelWidth(panel: SidePanel, width: number | null) {
+        preferredPanelWidths[panel] = width
+        saveWidth(sidePanelWidthKeys[panel], width)
+    }
+
+    function readWidth(key: string, minimum: number, maximum: number) {
       try {
-        if (width === null) localStorage.removeItem(sidebarWidthKey)
-        else localStorage.setItem(sidebarWidthKey, String(width))
-      } catch {
-        // Retain the width for this session if browser storage is unavailable.
-      }
+            const value = Number(localStorage.getItem(key))
+            return Number.isInteger(value) && value >= minimum && value <= maximum ? value : null
+        } catch {
+            return null
+        }
+    }
+
+    function saveWidth(key: string, width: number | null) {
+        try {
+            if (width === null) localStorage.removeItem(key)
+            else localStorage.setItem(key, String(width))
+        } catch {
+            // Keep the width in memory when browser storage is unavailable.
+        }
     }
 
 </script>
@@ -416,14 +446,20 @@
     class:threadshown={layoutState.threadshown} class:threadhidden={!layoutState.threadshown}
     class:mobilesearchopen={layoutState.mobileSearchOpen}
     style:--channel-sidebar-width={sidebarWidth + 'px'}
+    style:--search-panel-width={searchWidth + 'px'}
+    style:--thread-panel-width={threadWidth + 'px'}
     style:--search-suggestions-height={layoutState.searchSuggestionsHeight + 'px'}
     >
       <div id="archive-server-list" data-keyboard-section class="guilds" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><Guilds /></div>
       <div id="archive-channel-list" data-keyboard-section class="channels" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}>
         <MenuCategories />
         {#if !layoutState.mobile}
-          <ChannelSidebarResize width={sidebarWidth} minimum={minimumSidebarWidth} maximum={maximumSidebarWidth}
-            onPreview={width => previewSidebarWidth = width} onSave={saveSidebarWidth} />
+          <PanelWidthSeparator panelId="archive-channel-list" label="Channel sidebar width" resetLabel="Reset Channel Sidebar Width"
+            width={sidebarWidth} minimum={minimumSidebarWidth} maximum={maximumSidebarWidth}
+            onPreview={width => previewSidebarWidth = width} onSave={width => {
+                preferredSidebarWidth = width
+                saveWidth(sidebarWidthKey, width)
+            }} />
         {/if}
       </div>
       <div class="header-main" data-keyboard-section={layoutState.mobile ? '' : undefined}
@@ -435,8 +471,22 @@
           {#key JSON.stringify([guildState.guildId, conversationId])}<Authors {conversationId} />{/key}
         {/if}
       </div>
-      <div data-keyboard-section class="search-results"><SearchResults /></div>
-      <div data-keyboard-section class="thread"><Thread /></div>
+      <div id="archive-search-results" data-keyboard-section class="search-results">
+        {#if !layoutState.mobile && layoutState.searchshown}
+          <PanelWidthSeparator panelId="archive-search-results" label="Search results width" resetLabel="Reset Search Results Width"
+            edge="start" width={searchWidth} minimum={minimumPanelWidth} maximum={maximumPanelWidth}
+            onPreview={width => previewSidePanelWidth('search', width)} onSave={width => saveSidePanelWidth('search', width)} />
+        {/if}
+        <SearchResults />
+      </div>
+      <div id="archive-thread" data-keyboard-section class="thread">
+        {#if !layoutState.mobile && layoutState.threadshown && !layoutState.searchshown}
+          <PanelWidthSeparator panelId="archive-thread" label="Thread panel width" resetLabel="Reset Thread Panel Width"
+            edge="start" width={threadWidth} minimum={minimumPanelWidth} maximum={maximumPanelWidth}
+            onPreview={width => previewSidePanelWidth('thread', width)} onSave={width => saveSidePanelWidth('thread', width)} />
+        {/if}
+        <Thread />
+      </div>
     </main>
   <div class="settings" class:settingsshown={layoutState.settingsshown}><Settings /></div>
   <ContextMenu />
@@ -478,13 +528,12 @@
   }
   .search-results {
     grid-area: search-results;
+    position: relative;
     background-color: var(--sidebar);
-    overflow: hidden;
   }
   .thread {
     grid-area: thread;
-
-
+    position: relative;
   }
 
   /*Grid items have an initial size of min-width: auto and min-height: auto, prevent overflow*/
@@ -492,6 +541,7 @@
   .channels,
   .header-main,
   .channel,
+  .search-results,
   .thread {
     min-width: 0;
     min-height: 0;
@@ -532,7 +582,7 @@
     grid-template-areas:
     "guilds channels header-main    thread"
     "guilds channels        channel thread";
-    grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr) var(--thread-panel-width);
     grid-template-rows: 47px 1fr;
   }
   main.desktop.searchhidden.threadshown .search-results {
@@ -547,7 +597,7 @@
     "guilds channels header-main    header-main   "
     "guilds channels        channel search-results";
 
-    grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr) min(38vw, 420px);
+    grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr) var(--search-panel-width);
     grid-template-rows: 47px 1fr;
   }
   main.desktop.searchshown.threadshown .search-results,

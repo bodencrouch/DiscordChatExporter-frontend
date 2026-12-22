@@ -172,7 +172,6 @@
     .thread-search { color: var(--muted); padding: 4px; border-radius: 5px; display: grid; place-items: center; cursor: pointer; }
     .thread-search:hover { background: var(--hover); color: var(--text); }
     .pin-wrapper {
-        position: relative;
         .pin-btn {
             cursor: pointer;
             color: var(--muted);
@@ -185,13 +184,12 @@
         }
         .pin-messages {
             position: absolute;
-            top: 30px;
-            right: 0px;
-
-            width: min(400px, 94vw);
+            top: 100%;
+            right: 8px;
+            width: min(400px, calc(100% - 16px));
             z-index: 500;
 
-            @media (max-width: 799px) { position: fixed; top: 46px; right: 3vw; }
+            @media (max-width: 799px) { position: fixed; top: 46px; right: 3vw; width: min(400px, 94vw); }
         }
     }
 
@@ -209,6 +207,7 @@
         z-index: 101;
     }
     .header-main {
+        position: relative;
         height: 47px; flex: none;
         display: flex;
         flex-direction: row;
