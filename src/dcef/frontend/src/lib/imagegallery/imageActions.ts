@@ -1,4 +1,5 @@
-import { copyTextToClipboard, isDiscordUrl } from '../../js/helpers'
+import { allowedMediaUrl, copyTextToClipboard } from '../../js/helpers'
+import type { Asset } from '../../js/interfaces'
 import { notify } from '../../js/stores/archive.svelte'
 import type { MenuItem } from '../../js/stores/menuStore'
 
@@ -40,41 +41,38 @@ export async function copyImage(image: HTMLImageElement, original?: string) {
     }
 }
 
-export function imageMenuItems(image: HTMLImageElement, filename: string, report = notify): MenuItem[] {
-    const source = image.currentSrc || image.src
-    const items = imageSourceMenuItems(source, filename, report)
-    return withImageCopy(items, image, report)
+function originalHttpUrl(value: string | undefined) {
+    if (!value || !/^https?:\/\//i.test(value)) return undefined
+    try {
+        const url = new URL(value)
+        if (!url.username && !url.password) return value
+    } catch { /* Some exports contain local paths or invalid source URLs. */ }
 }
 
-function withImageCopy(items: MenuItem[], image: HTMLImageElement | undefined, report: typeof notify, original?: string) {
-    if (items.length && image && canCopyImage(image, original)) {
-        items.unshift({
+export function originalImageUrl(asset: Asset | undefined) {
+    return originalHttpUrl(asset?.remotePath) ?? originalHttpUrl(asset?.originalPath)
+}
+
+export function imageMenuItems(
+    { url, filename, image, original }: { url?: string; filename: string; image?: HTMLImageElement; original?: string },
+    report = notify
+): MenuItem[] {
+    const source = url && allowedMediaUrl(url, true) ? new URL(url, window.location.href).href : undefined
+    const originalUrl = originalHttpUrl(original)
+    const items: MenuItem[] = []
+    if (source && image && canCopyImage(image, source)) {
+        items.push({
             name: 'Copy Image', icon: 'copy', action: async () =>
-                report(await copyImage(image, original) ? 'Image copied' : 'Could not copy image')
+                report(await copyImage(image, source) ? 'Image copied' : 'Could not copy image')
         })
     }
-    return items
-}
-
-export function contextImageMenuItems(target: Element | null, report = notify): MenuItem[] {
-    const control = target?.closest<HTMLElement>('[data-archive-image-control][data-archive-image-url]')
-    const url = control?.dataset.archiveImageUrl
-    if (url) {
-        const source = new URL(url, window.location.origin).href
-        const items = imageSourceMenuItems(source, control.dataset.archiveImage || 'Archived image', report)
-        return withImageCopy(items, control.querySelector('img') ?? undefined, report, source)
-    }
-    const image = contextImage(target)
-    return image ? imageMenuItems(image, image.dataset.archiveImage || image.alt, report) : []
-}
-
-function imageSourceMenuItems(source: string, filename: string, report: typeof notify): MenuItem[] {
-    if (!/^https?:\/\//i.test(source) || isDiscordUrl(source)) return []
-    const items: MenuItem[] = []
-    items.push({
-        name: 'Copy Image Link', icon: 'link', action: async () =>
-            report(await copyTextToClipboard(source) ? 'Link copied' : 'Could not copy link')
+    const copy = (name: string, value: string): MenuItem => ({
+        name, icon: 'link', action: async () =>
+            report(await copyTextToClipboard(value) ? 'Link copied' : 'Could not copy link')
     })
+    if (source) items.push(copy('Copy Image Link', source))
+    if (originalUrl && new URL(originalUrl).href !== source) items.push(copy('Copy Original Image Link', originalUrl))
+    if (!source) return items
     if (new URL(source).origin === window.location.origin) {
         items.push({
             name: 'Save Image', icon: 'media', action: () => {
@@ -85,12 +83,18 @@ function imageSourceMenuItems(source: string, filename: string, report: typeof n
             }
         })
     }
-    items.push({ name: 'Open Image', icon: 'link', action: () => {
-        if (new URL(source, window.location.href).origin === window.location.origin) {
-            window.location.assign(source)
-        } else {
-            window.open(source, '_blank', 'noopener,noreferrer')
-        }
-    } })
+    items.push({name: 'Open Image', icon: 'link', action: () => window.open(source, '_blank', 'noopener,noreferrer')})
     return items
+}
+
+export function contextImageMenuItems(target: Element | null, report = notify): MenuItem[] {
+    const control = target?.closest<HTMLElement>('[data-archive-image-control][data-archive-image-url]')
+    const image = contextImage(target)
+    if (!control && !image) return []
+    return imageMenuItems({
+        url: control?.dataset.archiveImageUrl ?? (image?.currentSrc || image?.src),
+        filename: control?.dataset.archiveImage || image?.dataset.archiveImage || image?.alt || 'Archived image',
+        image,
+        original: control?.dataset.archiveImageOriginal ?? image?.dataset.archiveImageOriginal
+    }, report)
 }
