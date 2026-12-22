@@ -1,6 +1,7 @@
 import re
 
 from ..common.enrich_messages import enrich_messages_with_referenced
+from .text_fields import TEXT_PATHS, as_array, embed_field_text
 
 
 def _match_count(field, pattern):
@@ -8,7 +9,7 @@ def _match_count(field, pattern):
     return {
         "$sum": {
             "$map": {
-                "input": {"$cond": [{"$isArray": path}, path, [path]]},
+                "input": as_array(path),
                 "as": "value",
                 "in": {
                     "$cond": [
@@ -22,23 +23,19 @@ def _match_count(field, pattern):
     }
 
 
-def relevance_page(collection, query, terms, previous, following, limit, guild_id):
+def relevance_page(collection, query, patterns, previous, following, limit, guild_id):
     """Rank filtered matches by literal occurrences, then by newest message."""
     if previous and following:
         raise ValueError("Provide one relevance cursor")
     cursor = previous or following
     backward = previous is not None
     limit = max(1, min(int(limit), 100))
-    fields = (
-        "content.content", "forwardedMessage.content", "embeds.title", "embeds.description",
-        "componentText", "forwardedMessage.componentText",
-    )
-    patterns = [re.escape(term) for term in dict.fromkeys(term.lower() for term in terms)]
-    counts = [_match_count(field, pattern) for pattern in patterns for field in fields]
-    pipeline = [
-        {"$match": query},
-        {"$project": {"score": {"$add": counts} if counts else {"$literal": 0}}},
-    ]
+    fields = (*TEXT_PATHS, "_embedFieldText")
+    counts = [_match_count(field, pattern) for pattern in dict.fromkeys(patterns) for field in fields]
+    pipeline = [{"$match": query}]
+    if counts:
+        pipeline.append({"$set": {"_embedFieldText": embed_field_text()}})
+    pipeline.append({"$project": {"score": {"$add": counts} if counts else {"$literal": 0}}})
     if cursor and cursor != "0":
         match = re.fullmatch(r"(\d{1,12}):(\d{24})", cursor)
         if not match:

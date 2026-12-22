@@ -5,6 +5,7 @@
     import { gifs, online, reducedMotion } from '../../js/stores/settingsStore.svelte';
     import MediaSpoiler from "./MediaSpoiler.svelte";
     import MessageMarkdown from "./MessageMarkdown.svelte";
+    import HighlightedText from "../search/HighlightedText.svelte";
     import { renderTimestamp } from "../../js/time";
     import MessageTiledImages from "./MessageTiledImages.svelte";
     import Image from "../imagegallery/Image.svelte";
@@ -157,9 +158,9 @@
                             {#if authorHref}
                                 <a href={authorHref} data-original-discord-link={authorHref !== embed.author.url ? embed.author.url : undefined}
                                     target={new URL(authorHref, window.location.href).origin === window.location.origin ? undefined : '_blank'}
-                                    rel="noopener noreferrer">{embed.author.name}</a>
+                                    rel="noopener noreferrer"><HighlightedText text={embed.author.name ?? ''} /></a>
                             {:else}
-                                {embed.author.name}
+                                <HighlightedText text={embed.author.name ?? ''} />
                             {/if}
                         </div>
                     {/if}
@@ -169,9 +170,9 @@
                             {#if embedHref}
                                 <a href={embedHref} data-original-discord-link={embedHref !== embed.url ? embed.url : undefined}
                                     target={new URL(embedHref, window.location.href).origin === window.location.origin ? undefined : '_blank'}
-                                    rel="noopener noreferrer">{title}</a>
+                                    rel="noopener noreferrer"><HighlightedText text={title} /></a>
                             {:else}
-                                {title}
+                                <HighlightedText text={title} />
                             {/if}
                         </div>
                     {/if}
@@ -186,7 +187,7 @@
                             {#each fieldGroups as group}
                                 {#each group as field}
                                     <div class="field field-{group.length}" class:inlinefield={field.isInline}>
-                                        <div class="field-name">{field.name}</div>
+                                        <div class="field-name"><HighlightedText text={field.name} /></div>
                                         <div class="field-value"><MessageMarkdown content={field.value} {channels} {roles} {mentions} {roleGuildId} /></div>
                                     </div>
                                 {/each}
@@ -248,7 +249,7 @@
                         {#if footerIcon}
                             <img class="footer-icon" src={checkUrl(footerIcon, $online)} alt="" width="20" height="20" onerror={e => e.currentTarget.setAttribute('hidden', '')} />
                         {/if}
-                        <span class="footer-text">{embed.footer?.text}</span>{#if embed.timestamp}<span class="footer-separator">•</span><span class="footer-timestamp">{renderTimestamp(embed.timestamp)}</span>{/if}
+                        <span class="footer-text"><HighlightedText text={embed.footer.text ?? ''} /></span>{#if embed.timestamp}<span class="footer-separator">•</span><span class="footer-timestamp">{renderTimestamp(embed.timestamp)}</span>{/if}
                     </div>
                 </div>
             {/if}
