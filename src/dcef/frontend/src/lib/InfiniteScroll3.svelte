@@ -101,17 +101,20 @@
             } else if (target !== 'first') {
                 const row = id ? scrollContainer.querySelector<HTMLElement>(`:scope > [data-messageid="${CSS.escape(id)}"]`) : null
                 if (row) {
-                    if (anchor?.id === id) {
-                        // Resolve the row's fonts before applying the saved pixel offset.
-                        row.getBoundingClientRect()
+                    const savedOffset = anchor && anchor.id === id ? anchor.offset : undefined
+                    const destination = savedOffset === undefined ? row.querySelector<HTMLElement>(messageKeyboardItem) ?? row : row
+                    if (savedOffset !== undefined || id === requestedMessage || date) {
+                        // Measure after the destination has loaded the fonts it uses.
+                        destination.getBoundingClientRect()
                         await document.fonts.ready
                         if (!mounted) return
                     }
-                    const top = row.getBoundingClientRect().top - scrollContainer.getBoundingClientRect().top
-                    const offset = anchor && anchor.id === id ? anchor.offset : (scrollContainer.clientHeight - row.offsetHeight) / 2
+                    const bounds = destination.getBoundingClientRect()
+                    const top = bounds.top - scrollContainer.getBoundingClientRect().top
+                    const offset = savedOffset ?? Math.max(0, (scrollContainer.clientHeight - bounds.height) / 2)
                     scrollContainer.scrollTop += top - offset
                     if (((date && !historyPosition) || id === requestedMessage) &&
-                        (shouldFocus || canFocusLinkedDestination(initialFocus, !!date))) focusMessageRow(row)
+                        (focusSource ? focusStayedWithSource(focusSource) : canFocusLinkedDestination(initialFocus, !!date))) focusMessageRow(row)
                 }
             }
             if (shouldFocus && (target === 'first' || target === 'last')) {
