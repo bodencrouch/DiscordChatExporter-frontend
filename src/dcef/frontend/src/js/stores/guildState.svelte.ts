@@ -257,10 +257,11 @@ export function getGuildState() {
 		await pushState()
 	}
 
-	function changeChannelId(newChannelId: string | null, newChannelMessageId: string | null) {
+	function changeChannelId(newChannelId: string | null, newChannelMessageId: string | null, reuseTimeline = false) {
+		const keepTimeline = reuseTimeline && channelId === newChannelId
 		if (guildId === null && newChannelId) setDirectMessageClosed(newChannelId, false)
 		if (channelId === newChannelId && channelMessageId === newChannelMessageId) {
-			if (newChannelId && (newChannelMessageId || restoredArchiveReadingPosition(guildId, newChannelId))) channelMessageRevision++
+			if (!keepTimeline && newChannelId && (newChannelMessageId || restoredArchiveReadingPosition(guildId, newChannelId))) channelMessageRevision++
 			return;
 		}
 
@@ -273,7 +274,7 @@ export function getGuildState() {
 
 		if (channelMessageId !== newChannelMessageId) {
 			channelMessageId = newChannelMessageId
-			channelMessageRevision++
+			if (!keepTimeline) channelMessageRevision++
 		}
 
 		if (!newChannelId) {
@@ -283,9 +284,10 @@ export function getGuildState() {
 	}
 
 
-	function changeThreadId(newThreadId: string | null, newThreadMessageId: string | null) {
+	function changeThreadId(newThreadId: string | null, newThreadMessageId: string | null, reuseTimeline = false) {
+		const keepTimeline = reuseTimeline && threadId === newThreadId
 		if (threadId === newThreadId && threadMessageId === newThreadMessageId) {
-			if (newThreadId && (newThreadMessageId || restoredArchiveReadingPosition(guildId, newThreadId))) threadMessageRevision++
+			if (!keepTimeline && newThreadId && (newThreadMessageId || restoredArchiveReadingPosition(guildId, newThreadId))) threadMessageRevision++
 			return;
 		}
 
@@ -297,7 +299,7 @@ export function getGuildState() {
 
 		if (threadMessageId !== newThreadMessageId) {
 			threadMessageId = newThreadMessageId
-			threadMessageRevision++
+			if (!keepTimeline) threadMessageRevision++
 		}
 
 		if (newThreadId && guildId) {

@@ -4,6 +4,7 @@ import { getGuildState } from './guildState.svelte'
 import { getLayoutState } from './layoutState.svelte'
 import { getSearchState } from '../../lib/search/searchState.svelte'
 import { isConversationScopedSearch } from '../../lib/search/searchQuery'
+import { prepareLoadedMessageJump } from '../../lib/historyNavigation'
 import { directMessagesId } from '../channelGroups'
 import { archiveLink, importedConversationLink } from '../helpers'
 
@@ -100,6 +101,7 @@ export function openArchiveLink(anchor: HTMLAnchorElement, destination: ArchiveD
 export async function openArchiveDestination(item: ArchiveDestination, preserveDesktopSearch = false) {
     const guild = getGuildState()
     const layout = getLayoutState()
+    const focusSource = document.activeElement
     const server = item.guild === directMessagesId ? null : item.guild
     if (!preserveDesktopSearch || layout.mobile) getSearchState().hideSearch()
     if (!item.channel) return guild.selectServer(server)
@@ -123,13 +125,19 @@ export async function openArchiveDestination(item: ArchiveDestination, preserveD
         const search = getSearchState()
         if (isConversationScopedSearch(search.submittedSearchPrompt)) search.hideSearch()
     }
+    const sameConversation = guild.channelId === parentId && (!thread || guild.threadId === item.channel)
+    const jump = sameConversation && cursor ? prepareLoadedMessageJump(item.channel, cursor, focusSource) : undefined
     layout.hideChannelPinned()
     layout.hideThreadPinned()
     if (!thread) guild.changeThreadId(null, null)
     if (!thread || guild.channelId !== parentId) {
-        guild.changeChannelId(parentId, thread ? null : cursor)
+        guild.changeChannelId(parentId, thread ? null : cursor, !!jump)
     }
-    if (thread) guild.changeThreadId(item.channel, cursor)
+    if (thread) guild.changeThreadId(item.channel, cursor, !!jump)
     layout.hideSidePanel()
     await guild.pushState()
+    if (jump) {
+        await tick()
+        if (isCurrent()) jump()
+    }
 }
