@@ -11,6 +11,7 @@
     import Image from "../imagegallery/Image.svelte";
     import Icon from "../icons/Icon.svelte";
     import MessageVideo from "./MessageVideo.svelte";
+    import { toggleVideoPlayback } from '../videoActions'
 
     interface MyProps {
         embed: Embed;
@@ -52,6 +53,8 @@
     let closeButton = $state<HTMLButtonElement>()
     let thumbnailFailed = $state(false)
     let gifFailed = $state(false)
+    let loopingVideo = $state<HTMLVideoElement>()
+    let loopPaused = $state(true)
 
     const embedHref = $derived(archiveHref(embed.url))
     const authorHref = $derived(archiveHref(embed.author?.url))
@@ -139,7 +142,13 @@
         {#if $reducedMotion}
             <MessageVideo attachment={video} {galleryAssets} />
         {:else}
-            <video class="videogif" src={checkUrl(video, $online)} autoplay loop muted playsinline aria-label={title} onerror={() => gifFailed = true}></video>
+            <div class="gif-preview">
+                <video class="videogif" src={checkUrl(video, $online)} autoplay loop muted playsinline
+                    bind:this={loopingVideo} bind:paused={loopPaused} aria-label={title} onerror={() => gifFailed = true}></video>
+                <button class="gif-playback" type="button" onclick={() => { if (loopingVideo) void toggleVideoPlayback(loopingVideo) }}>
+                    {loopPaused ? 'Play animation' : 'Pause animation'}
+                </button>
+            </div>
         {/if}
     {:else if video && !hasThumbnail && !title && !embed.description && !embed.fields?.length}
         <MessageVideo attachment={video} {galleryAssets} />
@@ -259,7 +268,10 @@
 </MediaSpoiler>
 
 <style>
-    .videogif { max-width: 550px; width: 100%; }
+    .gif-preview { position: relative; max-width: 550px; }
+    .videogif { display: block; width: 100%; }
+    .gif-playback { position: absolute; inset: auto 6px 6px auto; padding: 5px 8px; border-radius: 4px; background: #15151be8; color: white; font-size: 12px; cursor: pointer; }
+    .gif-playback:hover { box-shadow: inset 0 0 0 1px currentColor; }
     .player { margin-top: 12px; }
     .player iframe {
         display: block;

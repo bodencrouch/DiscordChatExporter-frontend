@@ -47,7 +47,8 @@ export function imageMenuItems(
     const items = mediaFileMenuItems('Image', {url, filename, original}, report)
     if (url && image && canCopyImage(image, new URL(url, window.location.href).href)) {
         items.unshift({
-            name: 'Copy Image', icon: 'copy', action: async () =>
+            name: (image.currentSrc || image.src).startsWith('data:image/png;') ? 'Copy Still Preview' : 'Copy Image',
+            icon: 'copy', action: async () =>
                 report(await copyImage(image, new URL(url, window.location.href).href) ? 'Image copied' : 'Could not copy image')
         })
     }
