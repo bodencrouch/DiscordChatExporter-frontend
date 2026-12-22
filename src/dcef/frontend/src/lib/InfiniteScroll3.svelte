@@ -163,16 +163,8 @@
         if (ensureVisible) row.scrollIntoView({block: 'nearest'})
     }
 
-    function rememberPosition() {
-        if (!initialized || !scrollContainer?.clientHeight || !messages.length) return
-        const { scrollTop, scrollHeight, clientHeight, children } = scrollContainer
-        awayFromLatest = scrollHeight - scrollTop - clientHeight > 160
-        if (!nextPage && scrollHeight - scrollTop - clientHeight <= 2) {
-            saveReadingPosition('last')
-            return
-        }
-
-        const top = scrollContainer.getBoundingClientRect().top
+    function firstVisibleRow(top: number) {
+        const { children } = scrollContainer
         // The rows are in vertical order. Locate the first visible row without
         // measuring every message on each scroll event.
         let start = children.length - messages.length
@@ -182,7 +174,20 @@
             if (children[middle].getBoundingClientRect().bottom <= top) start = middle + 1
             else end = middle
         }
-        const row = children[start] as HTMLElement | undefined
+        return children[start] as HTMLElement | undefined
+    }
+
+    function rememberPosition() {
+        if (!initialized || !scrollContainer?.clientHeight || !messages.length) return
+        const { scrollTop, scrollHeight, clientHeight } = scrollContainer
+        awayFromLatest = scrollHeight - scrollTop - clientHeight > 160
+        if (!nextPage && scrollHeight - scrollTop - clientHeight <= 2) {
+            saveReadingPosition('last')
+            return
+        }
+
+        const top = scrollContainer.getBoundingClientRect().top
+        const row = firstVisibleRow(top)
         const id = row?.dataset.messageid
         if (id) saveReadingPosition({ id, offset: row.getBoundingClientRect().top - top })
     }
@@ -224,10 +229,25 @@
             if (edge === 'before') {
                 const offset = scrollContainer.scrollTop
                 const height = scrollContainer.scrollHeight
+                const row = firstVisibleRow(scrollContainer.getBoundingClientRect().top)
+                // The old first message can lose its date separator or author header.
+                const anchor = row?.querySelector('.message-accessories') ?? row
+                const anchorTop = anchor?.getBoundingClientRect().top
                 messages = [...added, ...messages]
                 prevPage = page.prevPage === cursor ? null : page.prevPage
                 await tick()
-                if (mounted) scrollContainer.scrollTop = offset + scrollContainer.scrollHeight - height
+                if (!mounted) return
+                if (anchor?.isConnected && anchorTop !== undefined) {
+                    scrollContainer.scrollTop += anchor.getBoundingClientRect().top - anchorTop
+                    const restoredOffset = scrollContainer.scrollTop
+                    // The newly visible channel intro can load additional fonts.
+                    await document.fonts.ready
+                    if (mounted && anchor.isConnected && scrollContainer.scrollTop === restoredOffset) {
+                        scrollContainer.scrollTop += anchor.getBoundingClientRect().top - anchorTop
+                    }
+                } else {
+                    scrollContainer.scrollTop = offset + scrollContainer.scrollHeight - height
+                }
             } else {
                 messages = [...messages, ...added]
                 nextPage = page.nextPage === cursor ? null : page.nextPage
