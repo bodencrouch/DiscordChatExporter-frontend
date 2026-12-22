@@ -166,6 +166,11 @@
 
     function handleKeys(event: KeyboardEvent) {
         if ($contextMenu || event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+        if (canZoom && event.target === imageViewport && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault();
+            if (!event.repeat) void toggleZoom();
+            return;
+        }
         const thumbnail = event.target instanceof HTMLButtonElement && thumbnails?.contains(event.target) ? event.target : undefined;
         if (thumbnail && (event.key === 'Home' || event.key === 'End')) {
             event.preventDefault();
@@ -227,24 +232,34 @@
         }
     }
 
-    async function clickPreview(event: MouseEvent) {
-        if (!image || event.target !== image || !imageViewport || !canZoom || suppressPreviewClick) return;
+    function clickPreview(event: MouseEvent) {
+        if (image && event.target === image && !suppressPreviewClick) void toggleZoom(event);
+    }
+
+    async function toggleZoom(point?: MouseEvent, returnToButton = false) {
+        if (!image || !imageViewport || !canZoom) return;
+        const zoomedImage = image;
         if (zoomed) {
             fullSize = false;
             await tick();
-            zoomButton?.focus({preventScroll: true});
+            if (image === zoomedImage && gallery.isGalleryShown) {
+                const destination = point || returnToButton ? zoomButton : imageViewport;
+                destination?.focus({preventScroll: true});
+            }
             return;
         }
-        const zoomedImage = image;
         const fit = image.getBoundingClientRect();
-        const pointX = (event.clientX - fit.left) / fit.width;
-        const pointY = (event.clientY - fit.top) / fit.height;
+        if (!fit.width || !fit.height) return;
+        const clientX = point?.clientX ?? fit.left + fit.width / 2;
+        const clientY = point?.clientY ?? fit.top + fit.height / 2;
+        const pointX = (clientX - fit.left) / fit.width;
+        const pointY = (clientY - fit.top) / fit.height;
         fullSize = true;
         await tick();
         if (image !== zoomedImage || !zoomed || !imageViewport) return;
         const enlarged = image.getBoundingClientRect();
-        imageViewport.scrollBy({ left: enlarged.left + pointX * enlarged.width - event.clientX,
-            top: enlarged.top + pointY * enlarged.height - event.clientY });
+        imageViewport.scrollBy({ left: enlarged.left + pointX * enlarged.width - clientX,
+            top: enlarged.top + pointY * enlarged.height - clientY });
         imageViewport.focus({preventScroll: true});
     }
 
@@ -379,6 +394,7 @@
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex (Expose image actions and zoomed scrolling to keyboard users.) -->
                 <div class="imgbox" class:zoomed class:zoomable={canZoom} class:dragging data-context role={imageActionsAvailable ? 'region' : undefined}
                     aria-label={imageActionsAvailable ? (zoomed ? 'Full size image' : 'Image preview') : undefined}
+                    aria-keyshortcuts={canZoom ? 'Enter Space' : undefined}
                     tabindex={imageActionsAvailable ? 0 : undefined}
                     bind:this={imageViewport} bind:clientWidth={viewportWidth} bind:clientHeight={viewportHeight}
                     style:--gallery-video-height={viewportHeight > 44 ? (viewportHeight - 44) + 'px' : undefined}>
@@ -441,7 +457,7 @@
                 {#if !concealed && url}
                     {#if canZoom}
                         <button type="button" bind:this={zoomButton} data-context data-touch-context data-touch-suppress-click
-                            onclick={() => fullSize = !fullSize}>{zoomed ? 'Fit to window' : 'View full size'}</button>
+                            onclick={() => toggleZoom(undefined, true)}>{zoomed ? 'Fit to window' : 'View full size'}</button>
                     {/if}
                     {#if failedUrl !== url}
                         <a href={url} target="_blank" rel="noopener noreferrer">Open original</a>
@@ -573,7 +589,7 @@
     }
 
     .imgbox.zoomed {
-        grid-template: minmax(100%, max-content) / minmax(100%, max-content);
+        grid-template: minmax(max-content, 100%) / minmax(max-content, 100%);
         overscroll-behavior: contain;
         overflow: auto;
         touch-action: pan-x pan-y pinch-zoom;
