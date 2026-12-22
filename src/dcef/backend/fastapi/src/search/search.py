@@ -205,7 +205,7 @@ def parse_prompt(prompt: str, zone: datetime.tzinfo = datetime.timezone.utc):
 							search["containing_embeds"] = True
 						elif word == "poll":
 							search["containing_polls"] = True
-						elif word == "file":
+						elif word in {"file", "attachment", "attachments"}:
 							search["containing_attachments"] = True
 						elif word == "video":
 							search["attachment_is_video"] = True
