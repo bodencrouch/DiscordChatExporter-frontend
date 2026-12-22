@@ -1,5 +1,5 @@
 import type { Asset } from "../../js/interfaces";
-import { attachmentKind } from '../../js/attachment'
+import { attachmentKind, isAnimatedImage } from '../../js/attachment'
 import { checkUrl } from '../../js/helpers'
 import type { MediaMessageSource } from '../message/messageMenuItems'
 import type { VideoPlayback } from '../videoActions'
@@ -26,6 +26,8 @@ let shownAsset = $derived(assets[shownAssetIndex] ?? null);
 let assetKeys: number[] = $state([])
 let nextKey = 0
 let revealedKeys: number[] = $state([])
+let animatedKeys: number[] = $state([])
+let imagePlayback = $state<Record<number, boolean>>({})
 let opener: HTMLElement | null = null;
 let pagination = $state<GalleryPagination>();
 const playbackByAsset = new Map<number, VideoPlayback>()
@@ -43,6 +45,8 @@ function showMultipleAssets(newAssets: Asset[], assetToShow: Asset, trigger?: HT
     pagination = Array.isArray(sources) ? pages : undefined;
     shownAssetIndex = Math.max(0, match);
     assetKeys = assets.map(() => nextKey++)
+    animatedKeys = []
+    imagePlayback = {}
     playbackByAsset.clear()
     openingVideo = undefined
     if (videoHandoff) {
@@ -98,6 +102,7 @@ function closeGallery() {
     openingVideo = undefined
     playbackByAsset.clear()
     isGalleryShown = false;
+    imagePlayback = {}
     const trigger = opener;
     opener = null;
     sources = undefined;
@@ -127,6 +132,16 @@ export function getImagegalleryState() {
         },
         get isRevealed() { return revealedKeys.includes(assetKeys[shownAssetIndex]) },
         assetKey(index: number) { return assetKeys[index] },
+        assetHasAnimation(index: number) {
+            const asset = assets[index]
+            return !!asset && (animatedKeys.includes(assetKeys[index]) || isAnimatedImage(asset))
+        },
+        get imagePlayback() { return imagePlayback[assetKeys[shownAssetIndex]] },
+        rememberImagePlayback(playing: boolean) { imagePlayback[assetKeys[shownAssetIndex]] = playing },
+        markAnimatedImage() {
+            const key = assetKeys[shownAssetIndex]
+            if (!animatedKeys.includes(key)) animatedKeys.push(key)
+        },
         isAssetRevealed(index: number) { return revealedKeys.includes(assetKeys[index]) },
         revealAsset() {
             const key = assetKeys[shownAssetIndex]

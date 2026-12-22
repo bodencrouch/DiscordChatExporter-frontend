@@ -2,7 +2,8 @@
     import { tick } from 'svelte'
     import { checkUrl, copyTextToClipboard, isSpoilerAttachment } from '../../js/helpers';
     import { online, hideSpoilers, reducedMotion } from '../../js/stores/settingsStore.svelte';
-    import { attachmentKind, isAnimatedImage } from '../../js/attachment'
+    import { attachmentKind } from '../../js/attachment'
+    import { localImageStillFrame } from '../../js/imageStillFrame'
     import { archive, openSharedItems } from '../../js/stores/archive.svelte'
     import { openArchiveDestination } from '../../js/stores/archiveNavigation'
     import { contextMenu, showMenu } from '../../js/stores/menuStore';
@@ -43,7 +44,11 @@
     let concealed = $derived($hideSpoilers && isSpoilerAttachment(asset) && !gallery.isRevealed);
     let failedUrl = $state('');
     let retryingUrl = $state('');
-    let canZoom = $derived(!video && !concealed && !!url && loadedUrl === url && failedUrl !== url &&
+    let still = $state<{url: string; frame?: string}>();
+    const animated = $derived(!video && gallery.assetHasAnimation(gallery.shownAssetIndex));
+    const playing = $derived(!animated || (gallery.imagePlayback ?? !$reducedMotion));
+    const imageSource = $derived(playing ? url : still?.url === url ? still.frame : undefined);
+    let canZoom = $derived(!video && !concealed && !!imageSource && loadedUrl === imageSource && failedUrl !== url &&
         !!previewWidth && !!previewHeight &&
         (fullSize || previewWidth > viewportWidth || previewHeight > viewportHeight));
     let zoomed = $derived(canZoom && fullSize);
@@ -62,6 +67,21 @@
     let dragging = $state(false);
     let suppressPreviewClick = false;
     let startedOnBackdrop = false;
+
+    $effect(() => {
+        const source = url;
+        if (!source || playing || concealed || !gallery.isGalleryShown) return;
+        let active = true;
+        void localImageStillFrame(source).then(frame => { if (active) still = {url: source, frame}; });
+        return () => { active = false; };
+    });
+
+    function toggleAnimation() {
+        gallery.rememberImagePlayback(!playing);
+        loadedUrl = '';
+        failedUrl = '';
+        fullSize = false;
+    }
 
     $effect(() => {
         if (!dialog) return;
@@ -281,7 +301,7 @@
     async function copyPixels() {
         if (!image || concealed) return;
         const copying = image;
-        const ok = await copyImage(copying);
+        const ok = await copyImage(copying, new URL(url, window.location.href).href);
         if (gallery.isGalleryShown && copying === image) copyStatus = ok ? 'Image copied' : 'Could not copy image';
     }
 
@@ -303,9 +323,29 @@
 
     function previewFailed(event: Event) {
         if (!(event.currentTarget instanceof HTMLImageElement)) return;
-        failedUrl = event.currentTarget.getAttribute('src') ?? '';
+        failedUrl = url;
         fullSize = false;
         if (retryingUrl === failedUrl) retryingUrl = '';
+    }
+
+    function loadStillThumbnail(element: HTMLImageElement, source: string) {
+        const button = element.parentElement;
+        if (!button) return;
+        let active = true;
+        const observer = new IntersectionObserver(entries => {
+            if (!entries.some(entry => entry.isIntersecting)) return;
+            observer.disconnect();
+            void localImageStillFrame(source, true).then(frame => {
+                if (!active || !frame) return;
+                element.src = frame;
+                element.hidden = false;
+            });
+        }, {root: thumbnails});
+        observer.observe(button);
+        return {destroy() {
+            active = false;
+            observer.disconnect();
+        }};
     }
 
     function showImageActions(event: MouseEvent) {
@@ -407,16 +447,16 @@
                             aspectRatio={asset.width && asset.height ? asset.width / asset.height : 1}>
                             {#if video}
                                 <MessageVideo attachment={asset} inGallery playback={gallery.videoPlayback} {source} onJump={jumpToSource} />
-                            {:else if url && failedUrl !== url}
-                                <img src={url} alt={filename} width={asset.width || undefined} height={asset.height || undefined}
+                            {:else if imageSource && failedUrl !== url}
+                                <img src={imageSource} alt={filename} width={asset.width || undefined} height={asset.height || undefined}
                                     style:width={zoomed ? `${previewWidth}px` : undefined}
                                     style:height={zoomed ? `${previewHeight}px` : undefined}
                                     bind:this={image} draggable="false"
                                     onload={previewLoaded} onerror={previewFailed}>
                             {:else}
                                 <div class="missing">
-                                    <p role="status">Image preview unavailable.</p>
-                                    {#if url}
+                                    <p role="status">{!playing && failedUrl !== url ? 'Animation stopped.' : 'Image preview unavailable.'}</p>
+                                    {#if url && (playing || failedUrl === url)}
                                         <button type="button" onclick={retryPreview}>Retry preview</button>
                                     {/if}
                                 </div>
@@ -436,7 +476,7 @@
                     {#each gallery.assets as item, index (gallery.assetKey(index))}
                         {@const kind = attachmentKind(item) === 'video' ? 'Video' : 'Image'}
                         {@const hidden = $hideSpoilers && isSpoilerAttachment(item) && !gallery.isAssetRevealed(index)}
-                        {@const preview = kind === 'Video' || hidden || ($reducedMotion && isAnimatedImage(item)) ? '' : checkUrl(item)}
+                        {@const preview = kind === 'Video' || hidden ? '' : checkUrl(item)}
                         {@const label = hidden ? 'Spoiler ' + kind.toLowerCase() : item.filenameWithoutHash || 'Archived media'}
                         {@const selected = index === gallery.shownAssetIndex}
                         <button type="button" class="thumbnail" data-context data-thumbnail-index={index}
@@ -447,8 +487,13 @@
                             {:else}<ArchiveIcon name="media" size={18} />{/if}
                             {#if preview}
                                 {#key preview}
-                                    <img src={preview} alt="" loading="lazy" decoding="async" draggable="false"
-                                        onerror={event => event.currentTarget.setAttribute('hidden', '')} />
+                                    {#if gallery.assetHasAnimation(index)}
+                                        <img alt="" hidden draggable="false" use:loadStillThumbnail={preview}
+                                            onerror={event => event.currentTarget.setAttribute('hidden', '')} />
+                                    {:else}
+                                        <img src={preview} alt="" loading="lazy" decoding="async" draggable="false"
+                                            onerror={event => event.currentTarget.setAttribute('hidden', '')} />
+                                    {/if}
                                 {/key}
                             {/if}
                         </button>
@@ -458,6 +503,9 @@
 
             <footer>
                 {#if !concealed && url}
+                    {#if animated}
+                        <button type="button" onclick={toggleAnimation}>{playing ? 'Stop animation' : 'Play animation'}</button>
+                    {/if}
                     {#if canZoom}
                         <button type="button" bind:this={zoomButton} data-context data-touch-context data-touch-suppress-click
                             onclick={() => toggleZoom(undefined, true)}>{zoomed ? 'Fit to window' : 'View full size'}</button>
@@ -469,8 +517,8 @@
                         {/if}
                     {/if}
                     <button type="button" onclick={copyLink}>Copy {itemLabel} link</button>
-                    {#if failedUrl !== url && loadedUrl === url && canCopyImage(image)}
-                        <button type="button" onclick={copyPixels}>Copy image</button>
+                    {#if imageSource && failedUrl !== url && loadedUrl === imageSource && canCopyImage(image, new URL(url, window.location.href).href)}
+                        <button type="button" onclick={copyPixels}>{playing ? 'Copy image' : 'Copy still preview'}</button>
                     {/if}
                 {/if}
                 {#if source}

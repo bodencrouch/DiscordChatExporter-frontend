@@ -9,7 +9,8 @@
     let url = $derived(checkUrl(asset, $online))
     let failedUrl = $state('')
     let player = $state.raw<AnimationItem>()
-    let playing = $state(false)
+    let playback = $state<{url: string; playing: boolean}>()
+    const playing = $derived(playback?.url === url ? playback.playing : !$reducedMotion)
 
     $effect(() => {
         if (!element || !url) return
@@ -30,19 +31,16 @@
     })
 
     $effect(() => {
-        if (!$reducedMotion || playing) player?.play()
+        if (playing) player?.play()
         else player?.pause()
     })
 
-    $effect(() => {
-        if (!$reducedMotion) playing = false
-    })
 </script>
 
 {#if url && failedUrl !== url}
     <div class="lottie" role="img" aria-label={name} bind:this={element}></div>
-    {#if $reducedMotion && player}
-        <button type="button" class="playback" onclick={() => playing = !playing}>
+    {#if player}
+        <button type="button" class="playback" onclick={() => playback = {url, playing: !playing}}>
             {playing ? 'Pause sticker' : 'Play sticker'}
         </button>
     {/if}
