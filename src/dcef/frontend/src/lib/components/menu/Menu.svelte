@@ -2,6 +2,7 @@
     import { onMount, tick, untrack } from 'svelte'
     import { contextMenu, type MenuItem } from '../../../js/stores/menuStore'
     import ArchiveIcon from '../../ArchiveIcon.svelte'
+    import ReactionEmoji from '../../message/ReactionEmoji.svelte'
 
     let { menu }: { menu: {items: MenuItem[]; x: number; y: number; trigger: HTMLElement | null} } = $props()
     const trigger = untrack(() => menu.trigger)
@@ -9,6 +10,8 @@
     let compact = $state(compactLayout.matches)
     const edgeMargin = 6
     const branchGap = 4
+    const rowSelector = '[role=menuitem], [role=menuitemcheckbox]'
+    const reactionCount = $derived(menu.items.filter(item => item.reaction).length)
     type RowPointer = { x: number; y: number; index: number }
     let root = $state<HTMLDivElement>()
     let submenu = $state<HTMLDivElement>()
@@ -81,14 +84,14 @@
         const next = (index + size) % size
         if (child) activeChild = next
         else active = next
-        const button = (child ? submenu : root)?.querySelectorAll<HTMLButtonElement>('[role=menuitem]')[next]
+        const button = (child ? submenu : root)?.querySelectorAll<HTMLButtonElement>(rowSelector)[next]
         button?.focus({preventScroll: true})
         if (scroll) button?.scrollIntoView({block: 'nearest'})
     }
 
     function positionBranch() {
         if (compact || !root || !submenu) return
-        const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('[role=menuitem]'))
+        const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>(rowSelector))
         const anchor = buttons[branch]
         if (!anchor) return
         const rect = anchor.getBoundingClientRect()
@@ -233,7 +236,7 @@
         const top = Math.max(viewportTop, handleBottom)
         const fullyVisible: number[] = []
         const partiallyVisible: number[] = []
-        panel.querySelectorAll('[role=menuitem]').forEach((button, index) => {
+        panel.querySelectorAll(rowSelector).forEach((button, index) => {
             const row = button.getBoundingClientRect()
             if (row.top >= top - 0.5 && row.bottom <= viewportBottom + 0.5) fullyVisible.push(index)
             else if (row.bottom > top && row.top < viewportBottom) partiallyVisible.push(index)
@@ -261,6 +264,9 @@
         if (e.key === 'Escape') {
             if (branch >= 0) void closeBranch(true)
             else close(true)
+        } else if (!child && items[index]?.reaction && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+            const step = e.key === 'ArrowLeft' ? -1 : 1
+            move((index + step + reactionCount) % reactionCount)
         } else if (e.key === 'ArrowLeft' && child) void closeBranch(true)
         else if (e.key === 'ArrowRight' && !child && items[index]?.children?.length) {
             if (!resumeAtVisibleRow(index, child, 1, visibleMenuRows(panel))) void openBranch(index, true)
@@ -271,7 +277,10 @@
                 if (e.key.startsWith('Page')) {
                     const page = index + Math.max(1, visible.length - 1) * step
                     move(Math.max(0, Math.min(items.length - 1, page)), child)
-                } else move(index + step, child)
+                } else if (!child && step === 1 && index < reactionCount) move(reactionCount)
+                else if (!child && step === 1 && index === items.length - 1) move(reactionCount)
+                else if (!child && step === -1 && index < reactionCount) move(items.length - 1)
+                else move(index + step, child)
             }
         }
         else if (e.key === 'Home') move(0, child)
@@ -334,7 +343,7 @@
         positionRoot()
 
         if (branch >= 0 && (childFocused || compact)) {
-            if (!compact) root.querySelectorAll('[role=menuitem]')[branch]?.scrollIntoView({block: 'nearest'})
+            if (!compact) root.querySelectorAll(rowSelector)[branch]?.scrollIntoView({block: 'nearest'})
             positionBranch()
             if (branch >= 0) move(activeChild, true)
         } else {
@@ -346,7 +355,7 @@
     onMount(() => {
         if (!root) return
         positionRoot()
-        move(0, false, false)
+        move(reactionCount, false, false)
         const controller = new AbortController()
         const options = { capture: true, signal: controller.signal }
         window.addEventListener('keydown', keyboard, options)
@@ -367,16 +376,22 @@
 {#snippet row(item: MenuItem, i: number, child: boolean)}
     {@const selected = (child ? activeChild : active) === i}
     {#if item.divider && i > 0}<hr />{/if}
-    <button role="menuitem" tabindex={selected ? 0 : -1}
+    <button role={item.reaction ? 'menuitemcheckbox' : 'menuitem'} tabindex={selected ? 0 : -1}
+        aria-checked={item.reaction?.checked} aria-label={item.reaction ? item.name : undefined}
+        title={item.reaction ? item.name : undefined} class:reaction={!!item.reaction}
         class:active={selected || (!child && branch === i)}
         aria-haspopup={item.children ? 'menu' : undefined}
         aria-expanded={item.children ? branch === i : undefined}
         onfocus={() => { if (child) activeChild = i; else active = i }}
         onpointermove={event => hover(event, i, child)}
         onclick={event => { event.stopPropagation(); choose(item, i) }}>
-        {item.name}
-        {#if item.children}<span class="chevron" aria-hidden="true">›</span>
-        {:else if item.icon}<ArchiveIcon name={item.icon} size={17} />{/if}
+        {#if item.reaction}
+            <ReactionEmoji emoji={item.reaction.emoji} />
+        {:else}
+            {item.name}
+            {#if item.children}<span class="chevron" aria-hidden="true">›</span>
+            {:else if item.icon}<ArchiveIcon name={item.icon} size={17} />{/if}
+        {/if}
     </button>
 {/snippet}
 
@@ -395,7 +410,12 @@
     style:--sheet-offset={sheetOffset + 'px'}
     hidden={compact && branch >= 0} onscroll={positionBranch} oncontextmenu={event => event.preventDefault()}>
     {@render sheetHandle()}
-    {#each menu.items as item, i}{@render row(item, i, false)}{/each}
+    {#if reactionCount}
+        <div class="reaction-row" role="group" aria-label="Quick reactions" style:--reaction-count={reactionCount}>
+            {#each menu.items.slice(0, reactionCount) as item, i}{@render row(item, i, false)}{/each}
+        </div>
+    {/if}
+    {#each menu.items.slice(reactionCount) as item, i}{@render row(item, i + reactionCount, false)}{/each}
 </div>
 {#if branch >= 0}
     <div class="context submenu" tabindex="-1" role="menu" aria-label={menu.items[branch].name}
@@ -409,6 +429,13 @@
     .scrim { display: none; }
     .context { position: fixed; left: 0; top: 0; width: min(232px, calc(100vw - 12px)); max-height: calc(100dvh - 12px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 6px; background: var(--sidebar); border: 1px solid var(--edge); border-radius: 10px; box-shadow: 0 8px 24px #0006, 0 2px 6px #0004; z-index: 100000; }
     button { display: flex; align-items: center; justify-content: space-between; width: 100%; box-sizing: border-box; min-height: 32px; padding: 6px 9px; border-radius: 5px; color: var(--text-normal); font-weight: 500; font-size: 14px; cursor: pointer; user-select: none; }
+    .reaction-row {
+        display: grid; grid-template-columns: repeat(var(--reaction-count), minmax(0, 1fr)); gap: 4px;
+        padding: 3px 2px 7px; margin-bottom: 4px; border-bottom: 1px solid var(--edge);
+    }
+    button.reaction { justify-content: center; font-size: 19px; padding-inline: 4px; background: var(--surface-raised); }
+    button.reaction[aria-checked=true] { box-shadow: inset 0 0 0 2px var(--link); }
+    button.reaction :global(span) { max-width: 100%; }
     button .chevron { font-size: 21px; line-height: 1; }
     button.active { color: white; background: #4752c4; outline: none; }
     hr { height: 1px; border: 0; background: #ffffff18; margin: 5px 4px; }
