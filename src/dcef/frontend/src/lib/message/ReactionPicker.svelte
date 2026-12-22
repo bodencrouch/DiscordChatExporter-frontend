@@ -19,6 +19,7 @@
     let before = $state<string | null>(null)
     let loading = $state(false)
     let failed = $state(false)
+    let paging = $state<HTMLButtonElement>()
     let positioned = $state(false)
     let request: AbortController | undefined
     let opener: HTMLElement | null = null
@@ -108,6 +109,7 @@
             if (current.signal.aborted) return
             archived = cursor ? [...archived, ...page.emojis] : page.emojis
             before = page.before && page.before !== cursor ? page.before : null
+            return true
         } catch {
             if (!current.signal.aborted) failed = true
         } finally {
@@ -130,12 +132,41 @@
         }
     })
 
-    function loadMore() {
-        if (target && !loading) void loadArchived(target.message.guildId, term, before)
+    async function loadMore(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+        if (!target || loading) return
+        const button = event.currentTarget
+        const known = new Set(archivedChoices.map(reactionKey))
+        paging = button
+        const loaded = await loadArchived(target.message.guildId, term, before)
+        await tick()
+        if (paging !== button) return
+        if (loaded && dialog.open && document.activeElement === button) {
+            const added = archivedChoices.findIndex(emoji => !known.has(reactionKey(emoji)))
+            const section = results.querySelector('[data-emoji-group="archived"]')
+            const buttons = section?.querySelectorAll<HTMLButtonElement>('.choice')
+            if (added >= 0) buttons?.[added]?.focus()
+            else if (!before) {
+                const fallback = buttons?.[buttons.length - 1] ?? searchInput
+                fallback.focus()
+            }
+        }
+        paging = undefined
+    }
+
+    async function showMoreStandard(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
+        const button = event.currentTarget
+        const keepFocus = document.activeElement === button
+        const firstAdded = limit
+        limit += 64
+        await tick()
+        const stillFocused = document.activeElement === button || (!button.isConnected && document.activeElement === document.body)
+        if (!keepFocus || !dialog.open || !stillFocused) return
+        results.querySelectorAll<HTMLButtonElement>('[data-emoji-group="standard"] .choice')[firstAdded]?.focus()
     }
 
     async function onClose() {
         reactionPicker.target = null
+        paging = undefined
         positioned = false
         dialog.style.removeProperty('--picker-left')
         dialog.style.removeProperty('--picker-top')
@@ -236,16 +267,16 @@
                 {@render emojiGrid(quick)}
             </section>
         {/if}
-        {#if archivedChoices.length || loading || failed || before}
+        {#if archivedChoices.length || loading || failed || before || paging}
             <section aria-labelledby="archived-emoji-heading" data-emoji-group="archived">
                 <h3 id="archived-emoji-heading" tabindex="-1">Archived emoji</h3>
                 {@render emojiGrid(archivedChoices)}
-                {#if failed}
-                    <button type="button" class="more" onclick={loadMore}>Could not load archived emoji. Retry</button>
+                {#if failed || before || paging}
+                    <button type="button" class="more" aria-disabled={loading} onclick={loadMore}>
+                        {loading ? 'Loading more archived emoji…' : failed ? 'Could not load archived emoji. Retry' : 'Show more archived emoji'}
+                    </button>
                 {:else if loading}
                     <p role="status">Loading archived emoji…</p>
-                {:else if before}
-                    <button type="button" class="more" onclick={loadMore}>Show more archived emoji</button>
                 {/if}
             </section>
         {/if}
@@ -254,7 +285,7 @@
                 <h3 id="standard-emoji-heading" tabindex="-1">Standard emoji</h3>
                 {@render emojiGrid(standardChoices.slice(0, limit))}
                 {#if standardChoices.length > limit}
-                    <button type="button" class="more" onclick={() => limit += 64}>Show more standard emoji</button>
+                    <button type="button" class="more" onclick={showMoreStandard}>Show more standard emoji</button>
                 {/if}
             </section>
         {/if}
