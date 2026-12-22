@@ -9,7 +9,7 @@
     import Authors from './lib/Authors.svelte'
     import RoleMembers from './lib/RoleMembers.svelte'
     import { archive, closeAuthors, markGuildRead, markRead } from './js/stores/archive.svelte'
-    import { closeArchiveThread, followArchiveLink, openArchiveDestination } from './js/stores/archiveNavigation'
+    import { closeArchiveThread, followArchiveLink, jumpToUnread, openArchiveDestination } from './js/stores/archiveNavigation'
 
     import { getImagegalleryState } from './lib/imagegallery/imagegalleryState.svelte'
     import { getViewUserState } from './lib/viewuser/viewUserState.svelte'
@@ -206,7 +206,8 @@
             } else if (!showInSidebar(guild, id, id === current)) {
                 continue
             }
-            await openArchiveDestination({guild, channel: id}, !unreadOnly)
+            if (unreadOnly) await jumpToUnread(id)
+            else await openArchiveDestination({guild, channel: id}, true)
             return
         }
     }
@@ -250,6 +251,12 @@
         } else if (key === 'f6' && !mod && !event.altKey) {
             event.preventDefault()
             jumpSection(event.shiftKey ? -1 : 1)
+        } else if (!mod && !event.altKey && event.shiftKey && key === 'pageup' && !isTextControl(event.target)) {
+            const conversation = guildState.threadId ?? guildState.channelId
+            if (conversation && archive.unread[conversation]) {
+                event.preventDefault()
+                if (!event.repeat) await jumpToUnread(conversation)
+            }
         } else if (!mod && !event.altKey && (key === 'pageup' || key === 'pagedown') && !isTextControl(event.target)) {
             const focusedScroller = document.activeElement?.closest('.scroll-container')
             const activePanel = layoutState.searchshown ? '.search-results' : layoutState.threadshown ? 'main > .thread' : 'main > .channel'

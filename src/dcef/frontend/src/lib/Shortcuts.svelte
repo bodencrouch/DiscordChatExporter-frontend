@@ -22,6 +22,7 @@
             ['Search current conversation', mod, 'F'],
             ['Previous or next message', '↑ / ↓'],
             ['Scroll messages', 'PgUp / PgDn'],
+            ['Jump to first unread message', 'Shift', 'PgUp'],
             ['Oldest or latest message', mod, 'Home / End'],
             ['Copy focused message', mod, 'C'],
             ['Mark a message as unread', alt, 'Click'],

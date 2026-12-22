@@ -1,7 +1,7 @@
 <script lang="ts">
     import { tick } from 'svelte'
     import { archive, markRead } from '../js/stores/archive.svelte'
-    import { changeMessageId } from '../js/stores/guildState.svelte'
+    import { jumpToUnread } from '../js/stores/archiveNavigation'
     import { timestampFormat } from '../js/stores/settingsStore.svelte'
     import { renderTimestamp, snowflakeToDate } from '../js/time'
     import { messageKeyboardItem } from './message/messageKeyboard'
@@ -40,7 +40,7 @@
 {#if marker}
     <div class="unread-bar" role="group" aria-label="Unread messages">
         <button type="button" class="jump" data-unread-jump aria-label="Jump to unread" title="Jump to unread"
-            onclick={() => changeMessageId(channelId, marker.message)}>
+            aria-keyshortcuts="Shift+PageUp" onclick={() => jumpToUnread(channelId, true)}>
             {#if validDate}
                 <span>New messages since</span>
                 {#key $timestampFormat}<time datetime={validDate.toISOString()}>{renderTimestamp(validDate)}</time>{/key}

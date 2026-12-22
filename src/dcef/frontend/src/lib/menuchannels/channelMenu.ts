@@ -1,4 +1,4 @@
-import { muteMenuItem } from '../../js/stores/mutedConversations.svelte'
+import { muteMenuItem, unreadIndicator } from '../../js/stores/mutedConversations.svelte'
 import { tick } from 'svelte'
 import { isDirectMessageClosed, setDirectMessageClosed } from '../../js/stores/closedDirectMessages.svelte'
 import { archiveLink, archiveMessageLink, originalDiscordChannelLink, originalDiscordMessageLink } from '../../js/helpers'
@@ -7,6 +7,7 @@ import { archive, markRead, openChannelDetails, openSharedItems, openThreads, to
 import { findChannel, getGuildState } from '../../js/stores/guildState.svelte'
 import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
+import { jumpToUnread } from '../../js/stores/archiveNavigation'
 import { focusConversationSearch } from '../search/focusConversationSearch'
 import { getSearchState } from '../search/searchState.svelte'
 import { copyLinkMenuItem, openInNewTabItem } from '../linkActions'
@@ -109,6 +110,12 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
     if (conversations.some(conversation => archive.unread[conversation])) {
         items.unshift({name: 'Mark as Read', action: () => markConversationRead(conversations, opener)})
     }
+    const unreadConversation = archive.unread[channel._id] ? channel._id :
+        parent?.threads.find(child => unreadIndicator(child.guildId, child._id))?._id
+    if (unreadConversation) items.unshift({name: 'Jump to Unread', action: () => {
+        if (opener?.closest('dialog')) archive.panel = ''
+        return jumpToUnread(unreadConversation)
+    }})
     if (!thread && /^0+$/.test(channel.guildId) && opener && !isDirectMessageClosed(channel._id)) {
         items.push({name: 'Close DM', action: () => closeDirectMessage(channel, opener)})
     }
