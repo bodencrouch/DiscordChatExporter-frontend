@@ -1,13 +1,10 @@
 <script lang="ts">
     import { archiveMessageLink, checkUrl, originalDiscordMessageLink, referencedArchiveMessage, referencedMessageLocation } from "../../js/helpers";
-    import { componentAssets, componentText, remainingAttachments } from '../../js/messageComponents'
-    import { attachmentKind, voicePlayback } from '../../js/attachment'
     import type { Message } from "../../js/interfaces";
     import UnavailableMessageActions from './UnavailableMessageActions.svelte'
     import MessageAuthorName from "./MessageAuthorName.svelte";
-    import MessageMarkdown from "./MessageMarkdown.svelte";
+    import MessageExcerpt from "./MessageExcerpt.svelte";
     import { messageKind } from "./messageEnums"
-    import { buildPoll } from './messagePollData'
     import { loadReplyPreview } from './replyPreviews'
     import Icon from "../icons/Icon.svelte";
 
@@ -17,8 +14,9 @@
     const referenceLocation = $derived(quoted == null ? referencedMessageLocation(message) : null);
     const unquotedLocation = $derived(quoted === undefined ? referenceLocation : null);
     const source = $derived(quoted?._id && quoted.channelId ? quoted : unquotedLocation);
-    let loaded = $state.raw<{ location: NonNullable<typeof unquotedLocation>; message?: Message }>();
+    let loaded = $state.raw<{ location: NonNullable<typeof unquotedLocation>; message: Message | null | undefined }>();
     const original = $derived(quoted ?? (loaded && loaded.location === unquotedLocation ? loaded.message : undefined));
+    const missing = $derived(original === null);
 
     $effect(() => {
         const location = unquotedLocation;
@@ -29,29 +27,8 @@
         });
         return () => { current = false; };
     });
-    let preview = $derived(original?.content?.[0]?.content?.trim() || componentText(original?.components).trim());
-    let poll = $derived(!preview && original ? buildPoll(original) : null);
-    let media = $derived(!preview && !poll && original ? mediaLabel(original) : '');
-    let embed = $derived(original?.embeds?.find(item => item.title?.trim() || item.description?.trim()));
     let location = $derived(original?.channelName && original.channelId !== message.channelId
         ? (original.guildId && !/^0+$/.test(original.guildId) ? '#' : '') + original.channelName : '');
-
-    function mediaLabel(source: Message) {
-        const attachments = source.attachments ?? [];
-        const assets = [
-            ...remainingAttachments(source.components, attachments),
-            ...Array.from(componentAssets(source.components, attachments), entry => entry.asset)
-        ];
-        if (!assets.length) return '';
-        if (assets.some(asset => voicePlayback(asset, source.flags))) return 'Voice message';
-        const kinds = new Set(assets.map(attachmentKind));
-        if (kinds.size === 1) {
-            if (kinds.has('image')) return assets.length === 1 ? 'Image' : 'Images';
-            if (kinds.has('video')) return assets.length === 1 ? 'Video' : 'Videos';
-            if (kinds.has('audio')) return 'Audio attachment';
-        }
-        return assets.length === 1 ? 'Attachment' : 'Attachments';
-    }
 </script>
 
 {#if source}
@@ -64,36 +41,18 @@
                 <MessageAuthorName {author} avatar={avatar.startsWith('/input/') || avatar.startsWith(window.location.origin + '/') ? avatar : undefined} />
             </span>
         {/if}
-        <a class="referenced-content jump-to-original" href={archiveMessageLink(source)} data-message-source
+        <a class="referenced-content jump-to-original" href={archiveMessageLink(source)} data-context data-message-source
             data-original-discord-link={originalDiscordMessageLink(source) ?? undefined}
             aria-describedby={excerptId}
             aria-label={original ? `Jump to original message${original.author ? ' from ' + (original.author.nickname || original.author.name) : ''}${location ? ' in ' + location : ''}` : undefined}>
             {#if location}<span class="referenced-location">{location}</span>{/if}
             <span id={excerptId} class="referenced-excerpt">
-                {#if !original}
-                    Jump to referenced message
-                {:else if preview}
-                    <MessageMarkdown content={preview} emotes={original.emotes ?? []} mentions={original.mentions ?? []}
-                        roles={original.roles ?? []} channels={original.channels ?? []} plainPreview />
-                {:else if poll}
-                    Poll · {poll.question}
-                {:else if media}
-                    <span class="attachment-preview"><Icon name="reply/attachment" width={15} /> {media}</span>
-                {:else if original.stickers?.length}
-                    Sticker
-                {:else if original.forwardedMessage}
-                    Forwarded message
-                {:else if embed}
-                    {#if embed.title?.trim()}
-                        {embed.title}
-                    {:else}
-                        <MessageMarkdown content={embed.description} emotes={embed.emotes ?? []}
-                            channels={original.channels ?? []} plainPreview />
-                    {/if}
-                {:else if original.embeds?.length}
-                    Embed
+                {#if missing}
+                    Original message unavailable in this export
+                {:else if original}
+                    <MessageExcerpt message={original} />
                 {:else}
-                    Original message
+                    Jump to referenced message
                 {/if}
             </span>
         </a>
@@ -184,12 +143,6 @@
 
     .jump-to-original:focus-visible {
         outline-offset: -2px;
-    }
-
-    .attachment-preview {
-        display: inline-flex;
-        gap: 5px;
-        align-items: center;
     }
 
     @media (max-width: 500px) {
