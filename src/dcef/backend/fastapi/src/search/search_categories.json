@@ -38,7 +38,7 @@
 	{
 		"key": "before",
 		"description": "specific date",
-		"description2": "in format YYYY-MM-DD, YYYY-MM or YYYY (UTC)",
+		"description2": "YYYY-MM-DD, YYYY-MM or YYYY in your local time",
 		"type": "date",
 		"multiple": true,
 		"mapTo": "before",
@@ -47,7 +47,7 @@
 	{
 		"key": "during",
 		"description": "specific date",
-		"description2": "in format YYYY-MM-DD, YYYY-MM or YYYY (UTC)",
+		"description2": "YYYY-MM-DD, YYYY-MM or YYYY in your local time",
 		"type": "date",
 		"multiple": true,
 		"mapTo": "during",
@@ -56,7 +56,7 @@
 	{
 		"key": "after",
 		"description": "specific date",
-		"description2": "in format YYYY-MM-DD, YYYY-MM or YYYY (UTC)",
+		"description2": "YYYY-MM-DD, YYYY-MM or YYYY in your local time",
 		"type": "date",
 		"multiple": true,
 		"mapTo": "after",
