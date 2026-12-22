@@ -27,8 +27,10 @@
     }
 </script>
 
-{#snippet channelStartSnippet(message)}
-    <ChannelStart channelName={message.channelName} isThread={false} messageAuthor={message.author} />
+{#snippet channelStartSnippet()}
+    {#if guildState.channel}
+        <ChannelStart channelName={guildState.channel.name} channel={guildState.channel} />
+    {/if}
 {/snippet}
 
 {#snippet renderMessageSnippet2(message, previousMessage)}
