@@ -18,7 +18,9 @@
         back: 'M19 12H5m6-6-6 6 6 6',
         forward: 'M5 12h14m-6-6 6 6-6 6',
         search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
-        info: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6m0-10v.5'
+        info: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v6m0-10v.5',
+        mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3m-7 9a7 7 0 0 0 14 0m-7 7v4m-4 0h8',
+        headphones: 'M4 14v-2a8 8 0 0 1 16 0v2m-16 0v4a2 2 0 0 0 2 2h1v-6H6a2 2 0 0 0-2 2m16-2v4a2 2 0 0 1-2 2h-1v-6h1a2 2 0 0 1 2 2'
     }
     let { name, size = 20, filled = false }: {name: keyof typeof paths, size?: number, filled?: boolean} = $props()
 </script>
