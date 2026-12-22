@@ -4,7 +4,7 @@ import { getGuildState } from './guildState.svelte'
 import { getLayoutState } from './layoutState.svelte'
 import { getSearchState } from '../../lib/search/searchState.svelte'
 import { isConversationScopedSearch } from '../../lib/search/searchQuery'
-import { prepareLoadedMessageJump } from '../../lib/historyNavigation'
+import { prepareLoadedMessageJump, withMessageNavigationFocus } from '../../lib/historyNavigation'
 import { directMessagesId } from '../channelGroups'
 import { archiveLink, importedConversationLink } from '../helpers'
 
@@ -96,6 +96,14 @@ export function followArchiveLink(event: MouseEvent) {
 export function openArchiveLink(anchor: HTMLAnchorElement, destination: ArchiveDestination) {
     if (archive.panel && anchor.closest('dialog')) archive.panel = ''
     return openArchiveDestination(destination)
+}
+
+export function jumpToUnread(channel: string, preserveDesktopSearch = false) {
+    const marker = archive.unread[channel]
+    if (!marker) return
+    const id = marker.message.padStart(24, '0')
+    return withMessageNavigationFocus(channel, id, () =>
+        openArchiveDestination({guild: marker.guild, channel, id}, preserveDesktopSearch))
 }
 
 export async function openArchiveDestination(item: ArchiveDestination, preserveDesktopSearch = false) {
