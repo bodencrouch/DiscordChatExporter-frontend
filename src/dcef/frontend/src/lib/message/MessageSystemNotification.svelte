@@ -36,11 +36,22 @@
     let components = $derived(componentList(message.components))
     let attachments = $derived(remainingAttachments(components, message.attachments ?? []))
     let embedSpoiler = $derived(embedSpoilerForText(content))
-    let member = $derived(message.mentions?.[0])
-    let memberName = $derived(member?.nickname || member?.name)
-    let namedMember = $derived(member && memberName && /^\d+$/.test(member._id) && !/^0+$/.test(member._id)
-        ? mentionAuthor(member) : null)
-    let leftGroup = $derived(!!member?._id && message.author?._id?.padStart(24, '0') === member._id.padStart(24, '0'))
+    let groupMembers = $derived.by(() => {
+        if (kind !== 'RecipientAdd' && kind !== 'RecipientRemove') return []
+        const seen = new Set<string>()
+        return (message.mentions ?? []).flatMap(mention => {
+            const name = mention?.nickname || mention?.name
+            const id = typeof mention?._id === 'string' && /^\d{1,24}$/.test(mention._id) && !/^0+$/.test(mention._id)
+                ? mention._id.padStart(24, '0') : null
+            if ((!id && !name) || (id && seen.has(id))) return []
+            if (id) seen.add(id)
+            return [{ id, name: name || 'someone', author: id && name ? mentionAuthor(mention) : null }]
+        })
+    })
+    let leftGroup = $derived(groupMembers.length === 1 &&
+        groupMembers[0].id === message.author?._id?.padStart(24, '0'))
+    let renamedChannel = $derived(kind === 'ChannelNameChange'
+        ? content.replace(/^Changed the channel name:\s*/i, '').trim() : '')
     let call = $derived(kind === 'Call' ? callDetails(message.timestamp, message.callEndedTimestamp) : null)
     let showCallTimes = $derived(expandedCall === message._id)
     let reference = $derived(message.reference)
@@ -54,7 +65,7 @@
         if (kind !== 'ChannelPinnedMessage') return null
         const source = referencedArchiveMessage(message)
         if (source?._id && source.channelId) return source
-        return source === undefined ? referencedMessageLocation(message) : null
+        return referencedMessageLocation(message)
     })
 
     function callDetails(started: string, ended: string | null) {
@@ -84,13 +95,11 @@
     }
 </script>
 
-{#snippet groupMember()}
-    {#if namedMember}
-        {@const author = namedMember}
-        <MessageAuthorName {author} />
-    {:else}
-        <strong>{memberName || 'someone'}</strong>
-    {/if}
+{#snippet groupMemberList()}
+    {#each groupMembers as { name, author }, index}
+        {#if index > 0}{index === groupMembers.length - 1 ? (index === 1 ? ' and ' : ', and ') : ', '}{/if}
+        <span class="group-member">{#if author}<MessageAuthorName {author} />{:else}<strong>{name}</strong>{/if}</span>
+    {/each}
 {/snippet}
 
 <div class="system-message-row">
@@ -100,17 +109,17 @@
             {#if kind !== 'ThreadStarterMessage' && event.showActor !== false && message.author}
                 <MessageAuthorName author={message.author} />
             {/if}
-            {#if kind === 'RecipientAdd' && memberName}
-                added {@render groupMember()} to the group.
-            {:else if kind === 'RecipientRemove' && member}
+            {#if kind === 'RecipientAdd' && groupMembers.length}
+                added {@render groupMemberList()} to the group.
+            {:else if kind === 'RecipientRemove' && groupMembers.length}
                 {#if leftGroup}left the group.
-                {:else}removed {@render groupMember()} from the group.{/if}
+                {:else}removed {@render groupMemberList()} from the group.{/if}
             {:else if call}
                 started a call that lasted
                 <button type="button" class="call-duration" aria-expanded={showCallTimes} aria-controls={callTimesId}
                     onclick={() => expandedCall = showCallTimes ? null : message._id}>{call.duration}</button>.
-            {:else if kind === 'ChannelNameChange' && content}
-                {content.charAt(0).toLowerCase() + content.slice(1)}
+            {:else if kind === 'ChannelNameChange' && renamedChannel && !/^changed the channel name\.?$/i.test(renamedChannel)}
+                changed the channel name to <strong>{renamedChannel}</strong>.
             {:else if kind === 'ChannelPinnedMessage'}
                 pinned
                 {#if pinnedLocation}
@@ -171,6 +180,7 @@
     .system-message-icon { justify-self: center; color: var(--muted); padding-top: 3px; }
     .system-message-content { min-width: 0; overflow-wrap: anywhere; }
     .system-message-text { color: var(--muted); }
+    .group-member { display: inline-flex; align-items: baseline; }
     .call-duration { font-weight: 500; }
     .call-times { margin: 4px 0; color: var(--muted); font-size: 0.875rem; }
     .call-times div { display: flex; flex-wrap: wrap; column-gap: 8px; }
