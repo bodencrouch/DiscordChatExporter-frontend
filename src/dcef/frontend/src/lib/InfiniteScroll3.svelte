@@ -8,7 +8,7 @@
     import type { Message } from '../js/interfaces'
     import { rememberArchiveReadingPosition, restoredArchiveReadingPosition } from '../js/stores/archiveHistory.svelte'
     import { archiveDayFromCursor, localDay, renderDate, snowflakeToDate } from '../js/time'
-    import { jumpToHistoryEdge, takeMessageNavigationFocus } from './historyNavigation'
+    import { jumpToHistoryEdge, registerTimelineJump, takeMessageNavigationFocus } from './historyNavigation'
     import { messageArrow, messageKeyboardItem } from './message/messageKeyboard'
     import UnavailableMessageActions from './message/UnavailableMessageActions.svelte'
 
@@ -109,10 +109,7 @@
                         await document.fonts.ready
                         if (!mounted) return
                     }
-                    const bounds = destination.getBoundingClientRect()
-                    const top = bounds.top - scrollContainer.getBoundingClientRect().top
-                    const offset = savedOffset ?? Math.max(0, (scrollContainer.clientHeight - bounds.height) / 2)
-                    scrollContainer.scrollTop += top - offset
+                    positionMessage(destination, savedOffset)
                     if (((date && !historyPosition) || id === requestedMessage) &&
                         (focusSource ? focusStayedWithSource(focusSource) : canFocusLinkedDestination(initialFocus, !!date))) focusMessageRow(row)
                 }
@@ -164,6 +161,30 @@
         if (!isVisibleDestination(row)) return
         row.querySelector<HTMLElement>(messageKeyboardItem)?.focus({preventScroll: true})
         if (ensureVisible) row.scrollIntoView({block: 'nearest'})
+    }
+
+    function positionMessage(destination: HTMLElement, savedOffset?: number) {
+        const bounds = destination.getBoundingClientRect()
+        const top = bounds.top - scrollContainer.getBoundingClientRect().top
+        const offset = savedOffset ?? Math.max(0, (scrollContainer.clientHeight - bounds.height) / 2)
+        scrollContainer.scrollTop += top - offset
+    }
+
+    function prepareMessageJump(cursor: string, initialFocus: Element | null) {
+        if (!initialized || loading || failed || !scrollContainer || !/^\d{1,24}$/.test(cursor)) return
+        const row = scrollContainer.querySelector<HTMLElement>(`:scope > [data-messageid="${CSS.escape(cursor)}"]`)
+        if (!row) return
+        const source = takeMessageNavigationFocus(conversationId, cursor) ?? initialFocus
+        rememberPosition()
+        unavailableMessage = false
+        dateGap = ''
+        highlightedDateMessage = undefined
+        return () => {
+            if (!mounted || !row.isConnected) return
+            positionMessage(row.querySelector<HTMLElement>(messageKeyboardItem) ?? row)
+            if (focusStayedWithSource(source)) focusMessageRow(row)
+            rememberPosition()
+        }
     }
 
     function firstVisibleRow(top: number) {
@@ -303,6 +324,7 @@
 
     onMount(() => {
         mounted = true
+        const unregisterJump = registerTimelineJump(conversationId, prepareMessageJump)
         historyPosition = restoredArchiveReadingPosition(guildId, conversationId)
         const resize = new ResizeObserver(() => {
             if (!loading) rememberPosition()
@@ -311,6 +333,7 @@
         initialize()
         return () => {
             mounted = false
+            unregisterJump()
             resize.disconnect()
             requests.abort()
         }
