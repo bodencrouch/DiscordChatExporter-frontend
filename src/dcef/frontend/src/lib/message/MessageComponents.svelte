@@ -249,8 +249,12 @@
     button.button[data-style="1"] { background: #4350ca; color: #fff; }
     button.button[data-style="3"] { background: #176845; color: #fff; }
     button.button[data-style="4"] { background: #ab2f38; color: #fff; }
-    .select { padding: 6px 9px; background: var(--surface-selected); border-radius: 5px; width: min(100%, 265px); overflow-wrap: anywhere; }
-    summary { cursor: pointer; }
+    .select { width: min(100%, 265px); overflow-wrap: anywhere; border: 1px solid var(--edge); border-radius: 6px; background: var(--surface-selected); }
+    summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; padding: 6px 9px; cursor: pointer; font-weight: 500; }
+    summary::after { content: '⌄'; color: var(--muted); font-size: 16px; line-height: 1; }
+    .select[open] summary { background: var(--hover); color: var(--text); }
+    .select[open] summary::after { content: '⌃'; color: var(--text); }
+    summary::-webkit-details-marker { display: none; }
     .select ul { display: grid; gap: 5px; list-style: none; padding: 0; margin: 8px 0 2px; }
     .select li { display: flex; flex-wrap: wrap; gap: 3px 6px; }
     .option { display: flex; flex-wrap: wrap; gap: 3px 6px; width: 100%; padding: 4px; border-radius: 4px; text-align: start; }
