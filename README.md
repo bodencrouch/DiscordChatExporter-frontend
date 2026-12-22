@@ -66,6 +66,7 @@ Press **Ctrl + /** or choose **Keyboard Shortcuts** from the server name menu to
 | Move between sections | F6 or Shift + F6 |
 | Move focus within a list | ↑ or ↓ |
 | Scroll messages | Page Up or Page Down |
+| Jump to the first unread message | Shift + Page Up |
 | Return to previous channel | Ctrl + B or Alt + → |
 | Copy a focused message | Ctrl + C |
 | Toggle archived authors | Ctrl + U |
