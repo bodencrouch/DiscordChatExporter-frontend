@@ -3,7 +3,7 @@
     import type { Channel, Message } from '../../js/interfaces'
     import { showMessageLinkMenu } from '../linkActions'
     import ChannelStart from './ChannelStart.svelte'
-    import MessageMarkdown from './MessageMarkdown.svelte'
+    import MessageExcerpt from './MessageExcerpt.svelte'
     import { messageKind } from './messageEnums'
     import { loadReplyPreview } from './replyPreviews'
 
@@ -12,7 +12,7 @@
     const snapshot = $derived(isStarterNotice ? referencedArchiveMessage(firstMessage) : undefined)
     const target = $derived(parent && parent.type !== 'GuildForum' && !isStarterNotice && firstMessage._id !== thread._id
         ? { guildId: parent.guildId, channelId: parent._id, _id: thread._id } : null)
-    let loaded = $state.raw<{ target: NonNullable<typeof target>; message?: Message }>()
+    let loaded = $state.raw<{ target: NonNullable<typeof target>; message: Message | null | undefined }>()
     const source = $derived(loaded && loaded.target === target ? loaded.message : undefined)
     const starter = $derived(snapshot?.author ?? source?.author ??
         (!isStarterNotice && firstMessage._id === thread._id ? firstMessage.author : undefined))
@@ -29,14 +29,15 @@
 </script>
 
 <ChannelStart channelName={thread.name} isThread messageAuthor={firstMessage.author} {starter}>
-    {#if source}
-        <a class="thread-source" data-context href={archiveMessageLink(source)}
-            data-original-discord-link={originalDiscordMessageLink(source) ?? undefined}
+    {#if target && source !== undefined}
+        <a class="thread-source" data-context href={archiveMessageLink(target)}
+            data-original-discord-link={originalDiscordMessageLink(target) ?? undefined}
             oncontextmenu={event => showMessageLinkMenu(event, event.currentTarget)}>
             <strong>Original message</strong>
-            {#if source.content?.[0]?.content}
-                <span><MessageMarkdown content={source.content[0].content} mentions={source.mentions ?? []}
-                    channels={source.channels ?? []} emotes={source.emotes ?? []} roles={source.roles ?? []} plainPreview /></span>
+            {#if source}
+                <span><MessageExcerpt message={source} fallback="" /></span>
+            {:else}
+                <span>Original message unavailable in this export</span>
             {/if}
         </a>
     {/if}

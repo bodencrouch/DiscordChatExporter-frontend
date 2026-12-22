@@ -19,6 +19,7 @@
     import { textSelectionMenuItem } from './selectionActions'
     import { spoilerTextMenuItem } from './message/spoilerTextActions'
     import MessageMarkdown from './message/MessageMarkdown.svelte'
+    import MessageExcerpt from './message/MessageExcerpt.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
 
     type Mention = Pick<Message, '_id' | 'guildId' | 'timestamp' | 'channelId' | 'channelName' | 'content' | 'mentions' |
@@ -399,18 +400,12 @@
                         oncontextmenu={event => unreadMenu(event, location, preview)}>
                         <div class="source"><strong>{row.name}</strong><span>{row.server}{row.muted ? ' · Muted' : ''}</span></div>
                         {#if preview}
-                            {@const text = preview.content?.[0]?.content || componentText(preview.components)}
                             <div class="byline">
                                 <strong>{preview.author?.nickname || preview.author?.name || 'Unknown author'}</strong>
                                 <time datetime={preview.timestamp}>{renderTimestamp(preview.timestamp)}</time>
                             </div>
                             <div class="excerpt unread-excerpt">
-                                {#if text.trim()}
-                                    <MessageMarkdown content={text} mentions={preview.mentions ?? []} roles={preview.roles ?? []}
-                                        channels={preview.channels ?? []} emotes={preview.emotes ?? []} plainPreview />
-                                {:else if preview.forwardedMessage}<span>Forwarded message</span>
-                                {:else if preview.attachments?.length}<span>Attachment</span>
-                                {:else if preview.stickers?.length}<span>Sticker</span>{/if}
+                                <MessageExcerpt message={preview} fallback="" />
                             </div>
                         {:else if preview === null || !validMessageLocation(location)}
                             <p class="state">This unread message is unavailable in this archive.</p>

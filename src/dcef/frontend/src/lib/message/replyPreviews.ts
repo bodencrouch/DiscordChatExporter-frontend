@@ -2,8 +2,10 @@ import type { MessageLocation } from '../../js/helpers'
 import type { Message } from '../../js/interfaces'
 import { archiveMessageBatchSize, fetchArchiveMessagePreviews, messageLocationKey } from '../../js/stores/api'
 
-const previews = new Map<string, Promise<Message | undefined>>()
-const pending = new Map<string, { location: MessageLocation; resolve: (message?: Message) => void }>()
+// null is a confirmed missing source; undefined is a retryable lookup failure.
+type ReplyPreview = Message | null | undefined
+const previews = new Map<string, Promise<ReplyPreview>>()
+const pending = new Map<string, { location: MessageLocation; resolve: (message: ReplyPreview) => void }>()
 const cacheLimit = 500
 let loading = false
 
@@ -12,7 +14,7 @@ export function loadReplyPreview(location: MessageLocation) {
     const cached = previews.get(key)
     if (cached) return cached
 
-    const preview = new Promise<Message | undefined>(resolve => pending.set(key, { location, resolve }))
+    const preview = new Promise<ReplyPreview>(resolve => pending.set(key, { location, resolve }))
     previews.set(key, preview)
     if (!loading) {
         loading = true
@@ -28,11 +30,11 @@ async function loadPendingPreviews() {
         try {
             const messages = await fetchArchiveMessagePreviews(batch.map(([, item]) => item.location), AbortSignal.timeout(10000))
             const found = new Map(messages.map(message => [messageLocationKey(message), message]))
-            for (const [key, item] of batch) item.resolve(found.get(key))
+            for (const [key, item] of batch) item.resolve(found.get(key) ?? null)
         } catch {
             for (const [key, item] of batch) {
                 previews.delete(key)
-                item.resolve()
+                item.resolve(undefined)
             }
         }
     }
