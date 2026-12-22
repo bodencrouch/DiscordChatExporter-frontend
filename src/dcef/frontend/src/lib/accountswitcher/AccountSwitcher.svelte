@@ -6,8 +6,11 @@
     import Icon from "../icons/Icon.svelte";
     import AutocompleteUser from "./AutocompleteUser.svelte";
     import UserSelectionModal from "./UserSelectionModal.svelte";
+    import ArchiveIcon from '../ArchiveIcon.svelte'
 
     let modal: UserSelectionModal;
+    let muted = $state(false)
+    let deafened = $state(false)
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
@@ -20,14 +23,22 @@
             archive.choosingUser = true;
         }}/>
     </div>
-    <button title="User Settings" id="settings" on:click={layoutState.showSettings}>
+    <button type="button" class:active={muted} aria-pressed={muted} title={muted ? 'Unmute' : 'Mute'}
+        onclick={() => muted = !muted}>
+        <ArchiveIcon name="mic" size={18} />
+    </button>
+    <button type="button" class:active={deafened} aria-pressed={deafened} title={deafened ? 'Undeafen' : 'Deafen'}
+        onclick={() => deafened = !deafened}>
+        <ArchiveIcon name="headphones" size={18} />
+    </button>
+    <button title="User Settings" id="settings" onclick={layoutState.showSettings}>
         <Icon name="other/settings" width={20} />
     </button>
 </div>
 <UserSelectionModal bind:this={modal} bind:showModal={archive.choosingUser} guildId={guildState.guildId}/>
 
 <style>
-    #settings {
+    #bottom-bar > button {
         display: grid;
         place-items: center;
         width: 32px;
@@ -36,8 +47,10 @@
         cursor: pointer;
     }
 
-    #settings:hover {
-        background-color: #3d3e45;
+    #bottom-bar > button:hover,
+    #bottom-bar > button.active {
+        background-color: var(--hover);
+        color: var(--text);
     }
 
     #bottom-bar {
