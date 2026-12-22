@@ -124,7 +124,7 @@ def parse_prompt(prompt: str, zone: datetime.tzinfo = datetime.timezone.utc):
 		"attachment_is_image": None,     # boolean (None means both) (or in group attachment_is)
 		"attachment_is_video": None,     # boolean (None means both) (or in group attachment_is)
 		"containing_links": None,        # boolean (None means both)
-		"containing_attachments": None,  # TODO: implement
+		"containing_attachments": None,
 		"containing_embeds": None,
 		"containing_polls": None,
 		"containing_stickers": None,
