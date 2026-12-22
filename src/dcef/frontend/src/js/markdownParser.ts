@@ -1,4 +1,3 @@
-// TODO: external links should be opened in a new tab
 
 import SimpleMarkdown from 'simple-markdown';
 import { formatDiscordTimestamp, formatTimestampTitle, type DiscordTimestampStyle } from './discordTimestamp';
@@ -256,7 +255,9 @@ const markdownLink = {
                 ...actionTarget
             })
         }
-        return SimpleMarkdown.defaultRules.link.html(node, output, linkState)
+        return SimpleMarkdown.htmlTag('a', output(node.content, linkState), {
+            href: node.target, title: node.title, target: '_blank', rel: 'noopener noreferrer'
+        })
     },
 }
 
@@ -536,9 +537,9 @@ export const rules = {
     messageLink: messageLink,
     oldEmoji: oldEmoji,
     newEmoji: newEmoji,
-    autolink: SimpleMarkdown.defaultRules.autolink,
+    autolink: {...SimpleMarkdown.defaultRules.autolink, html: markdownLink.html},
     mailto: SimpleMarkdown.defaultRules.mailto,
-    url: SimpleMarkdown.defaultRules.url,
+    url: {...SimpleMarkdown.defaultRules.url, html: markdownLink.html},
     link: markdownLink,
     bareInvite,
     image: markdownImage,
