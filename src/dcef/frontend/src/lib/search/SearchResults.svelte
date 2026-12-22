@@ -406,6 +406,7 @@
     }
 
     .channel-wrapper {
+        container: search-panel / inline-size;
         height: 100%;
         display: flex;
         flex-direction: column;
@@ -427,6 +428,15 @@
     .sort-controls {
         display: flex;
         gap: 2px;
+    }
+    .search-header { flex-wrap: wrap; }
+
+    @container search-panel (max-width: 300px) {
+        .searchresult-message-wrapper { margin-inline: 8px; --message-heading-spacing: 8px; }
+        .searchresult-message-wrapper :global(.message.jumpable) { padding-inline: 10px; }
+        .searchresult-message-wrapper :global(.avatar-row:not(.compact)) { grid-template-columns: 32px minmax(0, 1fr); gap: 8px; }
+        .searchresult-message-wrapper :global(.avatar-row > .avatar) { width: 32px; height: 32px; }
+        .searchresult-message-wrapper :global(.avatar-row.compact) { grid-template-columns: 3.7rem minmax(0, 1fr); gap: 6px; }
     }
 
     .sort-controls button, .pagination button, .retry {
