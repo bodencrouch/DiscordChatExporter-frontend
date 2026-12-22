@@ -177,10 +177,33 @@ def get_thread_page(guild_id, parent_id, parent_types, sort, query, offset, limi
 		criteria["$and"] = matches_tags(tags)
 	content_text = {"$ifNull": [{"$arrayElemAt": ["$content.content", 0]}, ""]}
 	forwarded_text = {"$ifNull": ["$forwardedMessage.content", ""]}
+	def preview_array(field, limit):
+		return {"$slice": [{"$cond": [{"$isArray": field}, field, []]}, limit]}
+
+	def preview_embeds(field):
+		return {"$map": {
+			"input": preview_array(field, 4),
+			"as": "embed",
+			"in": {
+				"url": "$$embed.url",
+				"images": preview_array("$$embed.images", 4),
+				"image": "$$embed.image",
+				"thumbnail": "$$embed.thumbnail",
+				"video": {"spoiler": "$$embed.video.spoiler", "filenameWithoutHash": "$$embed.video.filenameWithoutHash"},
+			},
+		}}
+
 	preview_fields = {
 		"author.name": 1, "author.nickname": 1, "author.avatar": 1,
 		"content": {"$cond": [{"$ne": [content_text, ""]}, content_text, forwarded_text]},
-		"attachments": {"$slice": [{"$ifNull": ["$attachments", []]}, 6]},
+		"attachments": preview_array("$attachments", 6),
+		"embeds": preview_embeds("$embeds"),
+		"embedSourceText": content_text,
+		"forwardedMedia": {"$cond": [{"$eq": [{"$type": "$forwardedMessage"}, "object"]}, {
+			"attachments": preview_array("$forwardedMessage.attachments", 6),
+			"embeds": preview_embeds("$forwardedMessage.embeds"),
+			"embedSourceText": forwarded_text,
+		}, "$$REMOVE"]},
 	}
 
 	def preview_lookup(direction, name, projection, match=visible):

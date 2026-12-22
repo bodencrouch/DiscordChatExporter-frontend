@@ -1,13 +1,13 @@
 <script module lang="ts">
     import type { Asset, Message, Reaction } from '../js/interfaces'
+    import { postImages, type PostImage, type PostMedia } from './postMedia'
 
     type Sort = 'activity' | 'newest' | 'messages'
     type Layout = 'list' | 'gallery'
-    type PostMessage = {
+    type PostMessage = PostMedia & {
         _id?: string
         content?: string
         author?: { name?: string; nickname?: string; avatar?: Asset }
-        attachments?: Asset[]
         reactions?: Reaction[]
     }
     type Preview = {
@@ -68,8 +68,8 @@
     import { withMessageNavigationFocus } from './historyNavigation'
     import { channelMenu } from './menuchannels/channelMenu'
     import type { Channel } from '../js/interfaces'
-    import { checkUrl, isSpoilerAttachment } from '../js/helpers'
-    import { attachmentKind } from '../js/attachment'
+    import { checkUrl } from '../js/helpers'
+    import PostThumbnail from './PostThumbnail.svelte'
     import { parseMarkdown } from '../js/markdownParser'
     import { renderDate } from '../js/time'
     import { getGuildState } from '../js/stores/guildState.svelte'
@@ -80,7 +80,7 @@
         author: string
         avatar?: string
         content: string
-        image: string
+        images: PostImage[]
         lastActivity?: string
         firstMessageId?: string
         latestMessageId?: string
@@ -127,7 +127,7 @@
             return posts.filter(post => post.name.toLowerCase().includes(filter.trim().toLowerCase()) &&
                 selectedTags.every(id => post.appliedForumTagIds?.includes(id)))
                 .sort((a, b) => sort === 'messages' ? b.msg_count - a.msg_count : b._id.localeCompare(a._id))
-                .map((post): Card => ({ post, author: '', content: '', image: '' }))
+                .map((post): Card => ({ post, author: '', content: '', images: [] }))
         }
         return previews.flatMap(record => {
             const post = postIndex.get(record._id)
@@ -139,14 +139,12 @@
                 reactions: (record.preview?.reactions ?? []).filter(reaction =>
                     reaction?.emoji?.name && Number.isSafeInteger(reaction.count) && reaction.count > 0)
             } : undefined
-            const image = preview?.attachments?.find(asset => attachmentKind(asset) === 'image' &&
-                !isSpoilerAttachment(asset) && checkUrl(asset).startsWith('/input/'))
             const avatar = checkUrl(preview?.author?.avatar)
             return [{
                 post, author: preview?.author?.nickname || preview?.author?.name || '',
                 avatar: avatar.startsWith('/input/') ? avatar : undefined,
                 content: previewText(preview?.content, record.match ? filter : ''),
-                image: checkUrl(image), lastActivity: record.lastActivity, matchId: record.match?._id,
+                images: postImages(preview), lastActivity: record.lastActivity, matchId: record.match?._id,
                 firstMessageId: starterId, latestMessageId: record.latestMessageId, starter
             }]
         })
@@ -379,7 +377,7 @@
     {/if}
 
     <div class="posts" bind:this={postList} class:grid aria-busy={loading}>
-        {#each cards as { post, author, avatar, content, image, lastActivity, matchId, firstMessageId, latestMessageId, starter } (post._id)}
+        {#each cards as { post, author, avatar, content, images, lastActivity, matchId, firstMessageId, latestMessageId, starter } (post._id)}
             {@const unread = unreadIndicator(post.guildId, post._id)}
             {@const muted = conversationMuted(post.guildId, post._id)}
             {@const reactions = starter ? reactionEntries(visibleReactions(starter).slice(0, 5)) : []}
@@ -394,10 +392,7 @@
                     aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined}
                     class:selected={guild.threadId === post._id}
                     onclick={() => openPost(post, matchId)}>
-                    {#if image}
-                        <img class="thumbnail" src={image} alt="" loading="lazy" decoding="async"
-                            onerror={(event) => { if (event.currentTarget instanceof HTMLImageElement) event.currentTarget.hidden = true }} />
-                    {/if}
+                    <PostThumbnail {images} />
                     <span class="body">
                         <strong id={titleId}>{post.name}</strong>
                         {#if tags.length && post.appliedForumTagIds?.length}
@@ -485,8 +480,8 @@
     .posts.grid { grid-template-columns: repeat(auto-fill, minmax(min(205px, 100%), 1fr)); }
     .post-card { min-width: 0; position: relative; display: grid; grid-template-rows: 1fr auto; background: var(--surface-raised); border-radius: 9px; border: 1px solid var(--edge); }
     .post { display: flex; flex-direction: row-reverse; align-items: start; justify-content: space-between; gap: 12px; width: 100%; height: 100%; box-sizing: border-box; padding: 12px 46px 12px 12px; background: transparent; border-radius: 8px; text-align: left; }
-    .grid .post { flex-direction: column; justify-content: start; padding-right: 12px; }
-    .grid .post:not(:has(> .thumbnail:not([hidden]))) .body { padding-right: 34px; }
+    .grid .post { flex-direction: column; justify-content: start; padding-right: 12px; --thread-thumbnail-width: 100%; --thread-thumbnail-ratio: 16 / 9; }
+    .grid .post:not(:has(> :global(.thread-preview-thumbnail))) .body { padding-right: 34px; }
     .post-actions { position: absolute; top: 7px; right: 7px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 6px; background: var(--surface-raised); color: var(--text-normal); }
     .post-actions:hover, .post-actions:focus-visible { background: var(--hover); color: var(--text); }
     .post-card:has(> .post:is(:hover, .selected)) { border-color: #8993ff; }
@@ -503,7 +498,5 @@
     small { display: flex; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
     .post.muted:not(.selected):not(:hover) strong { color: var(--muted); }
     .post.unread small::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: #e5e5ee; align-self: center; }
-    .thumbnail { width: min(30%, 94px); aspect-ratio: 1; object-fit: cover; border-radius: 6px; flex: none; }
-    .grid .thumbnail { width: 100%; aspect-ratio: 16 / 9; }
     .load, p { margin: 10px 0 0; }
 </style>
