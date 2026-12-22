@@ -14,7 +14,7 @@
     import { getImagegalleryState, type GalleryDirection } from './imagegalleryState.svelte';
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import MessageVideo from '../message/MessageVideo.svelte'
-    import { videoMenuItems } from '../videoActions'
+    import { readVideoPlayback, videoMenuItems } from '../videoActions'
     import { mediaFileMenuItems, originalMediaUrl } from '../mediaFileActions'
 
     const gallery = getImagegalleryState();
@@ -81,6 +81,7 @@
     });
 
     function onClose() {
+        saveCurrentVideo();
         if ($contextMenu?.trigger?.closest('dialog') === dialog) contextMenu.set(null);
         pageRequest?.abort()
         pageRequest = undefined
@@ -100,8 +101,16 @@
         gallery.closeGallery();
     }
 
+    function saveCurrentVideo() {
+        const player = imageViewport?.querySelector('video');
+        if (!video || !player) return;
+        if (player.readyState > 0) gallery.rememberVideoPlayback(readVideoPlayback(player));
+        player.pause();
+    }
+
     function select(index: number, focusThumbnail = false) {
         if (index === gallery.shownAssetIndex) return;
+        saveCurrentVideo();
         if (document.activeElement?.closest('.imgbox, footer')) closeButton?.focus({ preventScroll: true });
         copyStatus = '';
         pageStatus = ''
@@ -403,7 +412,7 @@
                             onReveal={gallery.revealAsset} label={'Reveal spoiler ' + itemLabel}
                             aspectRatio={asset.width && asset.height ? asset.width / asset.height : 1}>
                             {#if video}
-                                <MessageVideo attachment={asset} inGallery startAt={gallery.videoStart} {source} onJump={jumpToSource} />
+                                <MessageVideo attachment={asset} inGallery playback={gallery.videoPlayback} {source} onJump={jumpToSource} />
                             {:else if url && failedUrl !== url}
                                 <img src={url} alt={filename} width={asset.width || undefined} height={asset.height || undefined}
                                     style:width={zoomed ? `${previewWidth}px` : undefined}

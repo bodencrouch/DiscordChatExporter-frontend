@@ -2,6 +2,7 @@ import type { Asset } from "../../js/interfaces";
 import { attachmentKind } from '../../js/attachment'
 import { checkUrl } from '../../js/helpers'
 import type { MediaMessageSource } from '../message/messageMenuItems'
+import type { VideoPlayback } from '../videoActions'
 
 export const imageMessageContext = Symbol('image message location')
 export type GalleryEntry = {asset: Asset; message: MediaMessageSource}
@@ -27,10 +28,12 @@ let nextKey = 0
 let revealedKeys: number[] = $state([])
 let opener: HTMLElement | null = null;
 let pagination = $state<GalleryPagination>();
-let videoStart = $state(0)
+const playbackByAsset = new Map<number, VideoPlayback>()
+let openingVideo: { key: number; restore: (playback: VideoPlayback) => void } | undefined
 
 function showMultipleAssets(newAssets: Asset[], assetToShow: Asset, trigger?: HTMLElement,
-    locations?: MediaMessageSource | MediaMessageSource[], pages?: GalleryPagination, startAt = 0) {
+    locations?: MediaMessageSource | MediaMessageSource[], pages?: GalleryPagination,
+    videoHandoff?: { playback: VideoPlayback; restore: (playback: VideoPlayback) => void }) {
     if (!assetToShow) return;
     const index = newAssets.indexOf(assetToShow);
     const match = index >= 0 ? index : newAssets.findIndex(asset => asset._id === assetToShow._id);
@@ -38,9 +41,15 @@ function showMultipleAssets(newAssets: Asset[], assetToShow: Asset, trigger?: HT
     assets = match >= 0 ? newAssets : [assetToShow];
     sources = match < 0 && Array.isArray(locations) ? undefined : locations;
     pagination = Array.isArray(sources) ? pages : undefined;
-    videoStart = startAt
     shownAssetIndex = Math.max(0, match);
     assetKeys = assets.map(() => nextKey++)
+    playbackByAsset.clear()
+    openingVideo = undefined
+    if (videoHandoff) {
+        const key = assetKeys[shownAssetIndex]
+        playbackByAsset.set(key, videoHandoff.playback)
+        openingVideo = { key, restore: videoHandoff.restore }
+    }
     revealedKeys = trigger ? [assetKeys[shownAssetIndex]] : []
     if (!isGalleryShown) {
         opener = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -54,7 +63,6 @@ function showSingleAsset(asset: Asset, trigger?: HTMLElement, location?: MediaMe
 
 function selectAsset(index: number) {
     if (Number.isInteger(index) && index >= 0 && index < assets.length) {
-        videoStart = 0
         shownAssetIndex = index;
     }
 }
@@ -81,6 +89,14 @@ function addEntries(entries: GalleryEntry[], direction: GalleryDirection) {
 }
 
 function closeGallery() {
+    if (openingVideo) {
+        const playback = playbackByAsset.get(openingVideo.key)
+        if (playback) openingVideo.restore({
+            ...playback, playing: playback.playing && openingVideo.key === assetKeys[shownAssetIndex]
+        })
+    }
+    openingVideo = undefined
+    playbackByAsset.clear()
     isGalleryShown = false;
     const trigger = opener;
     opener = null;
@@ -105,7 +121,10 @@ export function getImagegalleryState() {
         get assets() { return assets; },
         get assetsCount() { return assets.length; },
         get pagination() { return pagination; },
-        get videoStart() { return videoStart },
+        get videoPlayback() { return playbackByAsset.get(assetKeys[shownAssetIndex]) },
+        rememberVideoPlayback(playback: VideoPlayback) {
+            playbackByAsset.set(assetKeys[shownAssetIndex], playback)
+        },
         get isRevealed() { return revealedKeys.includes(assetKeys[shownAssetIndex]) },
         assetKey(index: number) { return assetKeys[index] },
         isAssetRevealed(index: number) { return revealedKeys.includes(assetKeys[index]) },
