@@ -11,6 +11,7 @@ import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
 import { literalSearchPrompt } from '../search/searchQuery'
 import { getViewUserState } from '../viewuser/viewUserState.svelte'
+import { animationMenuItem } from '../animationActions'
 import { contextImageMenuItems } from '../imagegallery/imageActions'
 import { archivedDiscordLinkAction, contextLink, copyLinkMenuItem, downloadFileItem, linkMenuItems, messageLinkMenuItems, openInNewTabItem, showMessageLinkMenu } from '../linkActions'
 import { videoMenuItems } from '../videoActions'
@@ -197,6 +198,8 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
                 downloadFileItem('Download Sticker File', href, stickerFilename || 'sticker.json'))
         }
     }
+    const animation = animationMenuItem(target)
+    if (animation) items.push(animation)
     items.push(...contextImageMenuItems(target))
     const code = target?.closest('.message-code')?.querySelector('code')?.textContent
     if (code !== null && code !== undefined) items.push(copyItem('Copy Code', code))

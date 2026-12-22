@@ -66,8 +66,15 @@
         }
         if (assets) imagegalleryState.showMultipleAssets(assets, asset, event.currentTarget, sources ?? messageLocation?.(), pagination)
         else imagegalleryState.showSingleAsset(asset, event.currentTarget, messageLocation?.())
-        if (animated) imagegalleryState.markAnimatedImage()
-        if (hasAnimation && playback?.id === identity && playback.url === url) imagegalleryState.rememberImagePlayback(playing)
+        if (!hasAnimation) return
+        const id = identity
+        const source = url
+        const preference = playback?.id === id && playback.url === source ? playback.playing : undefined
+        imagegalleryState.handoffImagePlayback(animated, preference, playing => {
+            if (identity !== id || url !== source) return
+            failedUrl = ''
+            playback = {id, url: source, playing}
+        })
     }
     const imagegalleryState = getImagegalleryState();
 </script>
@@ -93,7 +100,7 @@
     </span>
 {/snippet}
 
-<div class="image-wrapper {divclass}">
+<div class="image-wrapper {divclass}" data-archive-animation={hasAnimation ? '' : undefined}>
     {#key asset?._id ?? asset?.path}
         <MediaSpoiler spoiler={isSpoiler} label="Reveal spoiler image" onReveal={() => revealedAsset = identity}
             aspectRatio={asset?.width && asset.height ? asset.width / asset.height : undefined}>
@@ -117,7 +124,7 @@
                 <span class="unavailable"><strong>{alt || filename}</strong></span>
             {/if}
             {#if hasAnimation}
-                <button type="button" class="animation-control"
+                <button type="button" class="animation-control" data-context data-archive-animation-control
                     onclick={togglePlayback}>{playing && !failed ? 'Stop animation' : 'Play animation'}</button>
             {/if}
         </MediaSpoiler>

@@ -16,7 +16,7 @@
         {@const localAnimation = animation && url.startsWith('/input/')}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex (Stickers without an image button need a keyboard target for their context menu.) -->
         <div class="sticker" class:image-sticker={!animation} role="group" aria-label={name ? name + ' sticker' : 'Sticker'}
-            data-context data-archive-sticker data-sticker-id={sticker._id} data-sticker-name={name}
+            data-context data-archive-animation={localAnimation ? '' : undefined} data-archive-sticker data-sticker-id={sticker._id} data-sticker-name={name}
             data-sticker-file={localAnimation ? url : undefined} data-sticker-filename={sticker.source?.filenameWithoutHash}
             tabindex={animation || !url ? 0 : undefined}>
             {#if animation && sticker.source}

@@ -40,7 +40,7 @@
 {#if url && failedUrl !== url}
     <div class="lottie" role="img" aria-label={name} bind:this={element}></div>
     {#if player}
-        <button type="button" class="playback" onclick={() => playback = {url, playing: !playing}}>
+        <button type="button" class="playback" data-context data-archive-animation-control onclick={() => playback = {url, playing: !playing}}>
             {playing ? 'Pause sticker' : 'Play sticker'}
         </button>
     {/if}

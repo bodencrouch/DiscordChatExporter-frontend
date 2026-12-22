@@ -16,6 +16,7 @@
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Image from './imagegallery/Image.svelte'
     import type { GalleryEntry, GalleryPagination } from './imagegallery/imagegalleryState.svelte'
+    import { animationMenuItem } from './animationActions'
     import { contextImageMenuItems } from './imagegallery/imageActions'
     import MediaSpoiler from './message/MediaSpoiler.svelte'
     import MessageVideo from './message/MessageVideo.svelte'
@@ -246,6 +247,8 @@
         items.push(...videoMenuItems(target), ...audioMenuItems(target))
         const textPreview = textPreviewMenuItem(target)
         if (textPreview) items.push(textPreview)
+        const animation = animationMenuItem(target)
+        if (animation) items.push(animation)
         items.push(...contextImageMenuItems(target, status => {
             if (trigger.isConnected && dialog?.open) imageStatus = status
         }))
