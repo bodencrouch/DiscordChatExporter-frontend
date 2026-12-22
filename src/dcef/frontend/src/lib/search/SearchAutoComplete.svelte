@@ -153,6 +153,7 @@
         'embed',
         'poll',
         'file',
+        'attachment',
         'video',
         'image',
         'sound',
