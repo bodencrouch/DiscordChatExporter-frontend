@@ -46,6 +46,7 @@
     let retryActions = $state<ReturnType<typeof UnavailableMessageActions>>()
     let awayFromLatest = $state(false)
     let pendingPage: { edge: Edge; done: Promise<void> } | undefined
+    let keyboardPaging = false
     let historyPosition: ReadingPosition | undefined
     let mounted = false
     const requests = new AbortController()
@@ -297,8 +298,55 @@
         return adjacent?.querySelector<HTMLElement>(messageKeyboardItem)
     }
 
+    async function moveMessagePage(target: HTMLElement, edge: Edge) {
+        if (keyboardPaging || !initialized) return
+        keyboardPaging = true
+        try {
+            const height = scrollContainer.clientHeight
+            if (!height) return
+            const top = scrollContainer.getBoundingClientRect().top
+            // Find the message at the same height in the new viewport.
+            const offset = Math.max(0, Math.min(height - 2, target.getBoundingClientRect().top - top))
+            const distance = height * (edge === 'before' ? -0.9 : 0.9)
+            const start = scrollContainer.scrollTop
+            scrollContainer.scrollTop += distance
+            const movement = scrollContainer.scrollTop - start
+            let moved = Math.abs(movement) > 2
+            const remaining = distance - movement
+            if (Math.abs(remaining) > 2 && (edge === 'before' ? prevPage : nextPage)) {
+                if (pendingPage && pendingPage.edge !== edge) await pendingPage.done
+                if (!mounted || document.activeElement !== target) return
+                await loadPage(edge)
+                if (!mounted || document.activeElement !== target) return
+                if (!failed) {
+                    // The page load preserves the reading position, so apply the distance left over.
+                    const restored = scrollContainer.scrollTop
+                    scrollContainer.scrollTop += remaining
+                    moved ||= Math.abs(scrollContainer.scrollTop - restored) > 2
+                }
+            }
+
+            const bounds = scrollContainer.getBoundingClientRect()
+            const atEnd = !moved && !(edge === 'before' ? prevPage : nextPage)
+            const point = atEnd ? (edge === 'before' ? bounds.top : bounds.bottom - 2) : bounds.top + offset
+            let row = firstVisibleRow(point) ?? scrollContainer.lastElementChild
+            const message = row?.querySelector(messageKeyboardItem)
+            if (message && message.getBoundingClientRect().top >= bounds.bottom) row = row?.previousElementSibling ?? row
+            if (row instanceof HTMLElement) focusMessageRow(row)
+        } finally {
+            keyboardPaging = false
+        }
+    }
+
     async function moveMessage(event: KeyboardEvent) {
         const target = event.target
+        if (!event.defaultPrevented && !event.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey &&
+            (event.key === 'PageUp' || event.key === 'PageDown') && target instanceof HTMLElement && target.matches(messageKeyboardItem) &&
+            target.closest('[data-messageid]')?.parentElement === scrollContainer) {
+            event.preventDefault()
+            await moveMessagePage(target, event.key === 'PageUp' ? 'before' : 'after')
+            return
+        }
         if (!event.defaultPrevented && !event.isComposing && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&
             (event.key === 'Home' || event.key === 'End') && target instanceof HTMLElement && target.matches(messageKeyboardItem) &&
             target.closest('[data-messageid]')?.parentElement === scrollContainer) {
