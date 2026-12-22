@@ -14,7 +14,7 @@
     import { getImagegalleryState, type GalleryDirection } from './imagegalleryState.svelte';
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import MessageVideo from '../message/MessageVideo.svelte'
-    import { readVideoPlayback, videoMenuItems } from '../videoActions'
+    import { readVideoPlayback } from '../videoActions'
     import { mediaFileMenuItems, originalMediaUrl } from '../mediaFileActions'
 
     const gallery = getImagegalleryState();
@@ -188,7 +188,7 @@
         }
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
         if (gallery.assetsCount < 2 && !paginating) return;
-        if (event.target instanceof HTMLVideoElement) return
+        if (event.target instanceof Element && event.target.closest('[data-video-stage]')) return
         if (zoomed && event.target instanceof Element && event.target.closest('.imgbox')) return;
         event.preventDefault();
         event.stopPropagation();
@@ -207,7 +207,7 @@
             return;
         }
         if (zoomed || event.pointerType !== 'touch' || !(target instanceof Element) ||
-            !target.closest('.imgbox') || target.closest('button, a, video')) return;
+            !target.closest('.imgbox') || target.closest('button, a, video, input, [data-video-stage]')) return;
         swipe = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
     }
 
@@ -335,12 +335,6 @@
         if (concealed && event.target instanceof Element) {
             const reveal = event.target.closest<HTMLButtonElement>(concealedSpoilerButton)
             if (reveal) showMenu(event, [{name: 'Reveal Spoiler', action: () => reveal.click()}], reveal)
-            return
-        }
-        if (video && event.target instanceof HTMLVideoElement) {
-            const items = videoMenuItems(event.target)
-            if (source) items.push(...mediaMessageMenuItems(source, jumpToSource))
-            showMenu(event, items, event.target)
             return
         }
         if (video || concealed || (event.target !== image && event.target !== imageViewport)) return;
@@ -503,7 +497,8 @@
         </section>
     {/if}
     {#key $contextMenu}
-        {#if $contextMenu && dialog && $contextMenu.trigger?.closest('dialog') === dialog}
+        {#if $contextMenu && dialog && $contextMenu.trigger?.closest('dialog') === dialog &&
+            !$contextMenu.trigger?.closest('[data-video-stage]:fullscreen')}
             <Menu menu={$contextMenu} />
         {/if}
     {/key}

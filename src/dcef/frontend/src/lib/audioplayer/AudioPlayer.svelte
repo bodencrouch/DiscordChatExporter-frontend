@@ -11,7 +11,7 @@
     import { mediaMessageMenuItems, type MediaMessageSource } from '../message/messageMenuItems'
     import { jumpToMessage } from '../message/messageRightClick'
     import { playbackRateItems, playbackRates } from '../playbackRates'
-    import { mediaKey, seekMediaBy } from '../mediaKeyboard'
+    import { formatMediaTime as formatTime, mediaKey, seekMediaBy } from '../mediaKeyboard'
     import { attachAudioPlaybackMenu } from './audioActions'
 
     let { src, attachment, voice, source, onJump }: {
@@ -43,14 +43,6 @@
     let displayDuration = $derived(canSeek ? duration : voice?.duration)
     let playLabel = $derived((atEnd ? 'Replay ' : paused ? 'Play ' : 'Pause ') + (voice ? 'voice message' : 'audio'))
     const progress = $derived(canSeek ? currentTime / duration : 0)
-
-    function formatTime(seconds: number) {
-        if (!Number.isFinite(seconds)) return '–:––'
-        const minutes = Math.floor(seconds / 60)
-        const rest = String(Math.floor(seconds % 60)).padStart(2, '0')
-        if (minutes < 60) return `${minutes}:${rest}`
-        return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}:${rest}`
-    }
 
     function atAudioEnd(time: number, length: number, didEnd: boolean) {
         // A paused seek can land just before the declared duration because of encoder padding.

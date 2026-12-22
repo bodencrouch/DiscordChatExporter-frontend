@@ -108,7 +108,7 @@
 </script>
 
 {#key $contextMenu}
-    {#if $contextMenu && !$contextMenu.trigger?.closest('dialog[data-context-host][open]')}
+    {#if $contextMenu && !$contextMenu.trigger?.closest('dialog[data-context-host][open], [data-video-stage]:fullscreen')}
         <Menu menu={$contextMenu} />
     {/if}
 {/key}

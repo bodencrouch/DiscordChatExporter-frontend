@@ -33,11 +33,11 @@ export function restoreVideoPlayback(video: HTMLVideoElement, playback: VideoPla
     else video.pause()
 }
 
-function canFullscreen(video: HTMLVideoElement) {
-    return document.fullscreenEnabled && typeof video.requestFullscreen === 'function'
+export function canFullscreen(target: HTMLElement) {
+    return document.fullscreenEnabled && typeof target.requestFullscreen === 'function'
 }
 
-async function togglePlayback(video: HTMLVideoElement) {
+export async function toggleVideoPlayback(video: HTMLVideoElement) {
     if (!video.paused) {
         video.pause()
         return
@@ -45,27 +45,27 @@ async function togglePlayback(video: HTMLVideoElement) {
     try { await video.play() } catch { notify('Could not play this video') }
 }
 
-async function toggleFullscreen(video: HTMLVideoElement) {
+export async function toggleFullscreen(target: HTMLElement) {
     try {
-        if (document.fullscreenElement === video) await document.exitFullscreen()
-        else await video.requestFullscreen()
+        if (document.fullscreenElement === target) await document.exitFullscreen()
+        else await target.requestFullscreen()
     } catch { notify('Full screen unavailable') }
 }
 
-export function videoKeyboard(event: KeyboardEvent & { currentTarget: HTMLVideoElement }) {
-    const video = event.currentTarget
+export function videoKeyboard(event: KeyboardEvent, video: HTMLVideoElement, fullscreen: HTMLElement) {
     const key = mediaKey(event)
-    // Keep the browser's Space and arrow behavior for its native media controls.
-    if (key === 'j' || key === 'l') {
-        if (seekMediaBy(video, key === 'j' ? -5 : 5)) event.preventDefault()
+    const focusedVideo = event.target === video
+    if (key === 'j' || key === 'l' || (focusedVideo && (key === 'arrowleft' || key === 'arrowright'))) {
+        if (seekMediaBy(video, key === 'j' || key === 'arrowleft' ? -5 : 5)) event.preventDefault()
         return
     }
-    if (key !== 'k' && key !== 'm' && (key !== 'f' || !canFullscreen(video))) return
+    const playback = key === 'k' || (focusedVideo && (key === ' ' || key === 'enter'))
+    if (!playback && key !== 'm' && (key !== 'f' || !canFullscreen(fullscreen))) return
     event.preventDefault()
     if (event.repeat) return
-    if (key === 'k') void togglePlayback(video)
+    if (playback) void toggleVideoPlayback(video)
     else if (key === 'm') video.muted = !video.muted
-    else void toggleFullscreen(video)
+    else void toggleFullscreen(fullscreen)
 }
 
 export function videoMenuItems(target: Element | null): MenuItem[] {
@@ -79,13 +79,14 @@ export function videoMenuItems(target: Element | null): MenuItem[] {
     })
     if (!video) return file
     const items: MenuItem[] = [
-        { name: video.paused ? 'Play Video' : 'Pause Video', action: () => togglePlayback(video) },
+        { name: video.paused ? 'Play Video' : 'Pause Video', action: () => toggleVideoPlayback(video) },
         { name: video.muted ? 'Unmute Video' : 'Mute Video', action: () => { video.muted = !video.muted } },
         { name: 'Playback Speed', children: playbackRateItems(video.playbackRate, rate => { video.playbackRate = rate }) }
     ]
-    if (canFullscreen(video)) {
-        items.push({ name: document.fullscreenElement === video ? 'Exit Full Screen' : 'Full Screen',
-            action: () => toggleFullscreen(video) })
+    const fullscreen = player.querySelector<HTMLElement>('[data-video-stage]') ?? video
+    if (canFullscreen(fullscreen)) {
+        items.push({ name: document.fullscreenElement === fullscreen ? 'Exit Full Screen' : 'Full Screen',
+            action: () => toggleFullscreen(fullscreen) })
     }
     if (document.pictureInPictureEnabled && video.requestPictureInPicture && video.readyState > 0) {
         items.push({
