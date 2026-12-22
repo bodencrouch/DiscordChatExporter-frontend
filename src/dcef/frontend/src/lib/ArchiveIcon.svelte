@@ -4,6 +4,8 @@
         inbox: 'M3 14l3-9h12l3 9v5H3zM3 14h5l2 3h4l2-3h5',
         media: 'M3 4h18v16H3zM3 17l5-5 4 4 3-3 6 6M16 8h.01',
         play: 'M8 5l12 7-12 7z',
+        fullscreen: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+        fullscreenExit: 'M3 9h6V3m6 0v6h6m0 6h-6v6m-6 0v-6H3',
         saved: 'M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4z',
         members: 'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M16 4a3.5 3.5 0 0 1 0 7m1 3a5 5 0 0 1 5 5v2',
         copy: 'M9 9h11v12H9zM15 6V3H4v12h2',
