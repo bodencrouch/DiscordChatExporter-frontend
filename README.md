@@ -42,6 +42,7 @@ Use `dcef-local-mongo7` in the run command above and replace `dcef_local_cache` 
 - Open **Archived authors** to find people who posted in the selected archive and search their messages. The export cannot show live presence or a complete membership list.
 - Hover over a message or tap **•••** to copy its text, copy a link to the archived message or save its location. The bookmark icon in the header opens saved messages. The browser stores IDs, author and channel names, and timestamps locally. Remove bookmarks on shared devices.
 - Use **Oldest**, **Latest** or a date to move through channel and thread history. Date jumps use local midnight and show nearby messages when that day is empty.
+- Search supports Discord-style filters such as `has:file`, `has:attachment`, `has:image`, `has:video`, `has:sound`, `has:embed`, `has:link`, `has:poll`, and `has:sticker`. Attachment aliases search archived attachments and component files, including forwarded messages.
 
 To pick up missing forum metadata, forwarded media or inline custom emoji from a previously imported export, import into a fresh cache volume. This keeps your existing cache available.
 
