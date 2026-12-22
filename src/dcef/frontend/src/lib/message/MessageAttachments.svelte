@@ -41,7 +41,7 @@
             aspectRatio={kind === 'video' && attachment.width && attachment.height ? attachment.width / attachment.height : undefined}>
 			{#if voice}
                 <div class="voice-attachment" data-archive-file-card>
-                    {#key url}<AudioPlayer src={url} {voice} />{/key}
+                    {#key url}<AudioPlayer src={url} {attachment} {voice} />{/key}
                     <AttachmentDownload {attachment} />
                 </div>
 			{:else if kind === 'video' && url}
@@ -83,7 +83,7 @@
 					</div>
 					{#if isAudio && url}
 						<div class="audio-attachment">
-							{#key url}<AudioPlayer src={url} />{/key}
+							{#key url}<AudioPlayer src={url} {attachment} />{/key}
 						</div>
 					{/if}
 

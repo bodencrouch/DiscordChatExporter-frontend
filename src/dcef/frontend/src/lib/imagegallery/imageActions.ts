@@ -1,5 +1,4 @@
-import { allowedMediaUrl, copyTextToClipboard } from '../../js/helpers'
-import type { Asset } from '../../js/interfaces'
+import { mediaFileMenuItems } from '../mediaFileActions'
 import { notify } from '../../js/stores/archive.svelte'
 import type { MenuItem } from '../../js/stores/menuStore'
 
@@ -41,49 +40,17 @@ export async function copyImage(image: HTMLImageElement, original?: string) {
     }
 }
 
-function originalHttpUrl(value: string | undefined) {
-    if (!value || !/^https?:\/\//i.test(value)) return undefined
-    try {
-        const url = new URL(value)
-        if (!url.username && !url.password) return value
-    } catch { /* Some exports contain local paths or invalid source URLs. */ }
-}
-
-export function originalImageUrl(asset: Asset | undefined) {
-    return originalHttpUrl(asset?.remotePath) ?? originalHttpUrl(asset?.originalPath)
-}
-
 export function imageMenuItems(
     { url, filename, image, original }: { url?: string; filename: string; image?: HTMLImageElement; original?: string },
     report = notify
 ): MenuItem[] {
-    const source = url && allowedMediaUrl(url, true) ? new URL(url, window.location.href).href : undefined
-    const originalUrl = originalHttpUrl(original)
-    const items: MenuItem[] = []
-    if (source && image && canCopyImage(image, source)) {
-        items.push({
+    const items = mediaFileMenuItems('Image', {url, filename, original}, report)
+    if (url && image && canCopyImage(image, new URL(url, window.location.href).href)) {
+        items.unshift({
             name: 'Copy Image', icon: 'copy', action: async () =>
-                report(await copyImage(image, source) ? 'Image copied' : 'Could not copy image')
+                report(await copyImage(image, new URL(url, window.location.href).href) ? 'Image copied' : 'Could not copy image')
         })
     }
-    const copy = (name: string, value: string): MenuItem => ({
-        name, icon: 'link', action: async () =>
-            report(await copyTextToClipboard(value) ? 'Link copied' : 'Could not copy link')
-    })
-    if (source) items.push(copy('Copy Image Link', source))
-    if (originalUrl && new URL(originalUrl).href !== source) items.push(copy('Copy Original Image Link', originalUrl))
-    if (!source) return items
-    if (new URL(source).origin === window.location.origin) {
-        items.push({
-            name: 'Save Image', icon: 'media', action: () => {
-                const link = document.createElement('a')
-                link.href = source
-                link.download = filename
-                link.click()
-            }
-        })
-    }
-    items.push({name: 'Open Image', icon: 'link', action: () => window.open(source, '_blank', 'noopener,noreferrer')})
     return items
 }
 

@@ -4,7 +4,7 @@
     import { checkUrl } from "../../js/helpers";
     import { contextMenu, showMenu } from '../../js/stores/menuStore'
     import { getImagegalleryState, imageMessageContext, type GalleryPagination } from '../imagegallery/imagegalleryState.svelte'
-    import { linkMenuItems } from '../linkActions'
+    import { originalMediaUrl } from '../mediaFileActions'
     import { mediaMessageMenuItems, type MediaMessageSource } from './messageMenuItems'
     import { videoKeyboard, videoMenuItems } from '../videoActions'
     import ArchiveIcon from '../ArchiveIcon.svelte'
@@ -24,6 +24,7 @@
         galleryPagination?: GalleryPagination
     } = $props();
     const url = $derived(checkUrl(attachment, $online))
+    const original = $derived(originalMediaUrl(attachment))
     const contextSource = getContext<(() => MediaMessageSource) | undefined>(imageMessageContext)
     const location = $derived(source ?? contextSource?.())
     let options = $state<HTMLButtonElement>()
@@ -63,11 +64,8 @@
     function showOptions(event: MouseEvent) {
         const control = event.currentTarget
         if (!(control instanceof HTMLButtonElement)) return
-        const wrapper = control.closest('[data-archive-video]')
-        const file = wrapper?.querySelector<HTMLAnchorElement>('a[data-archive-file]')
         const items = videoMenuItems(control)
         if (!inGallery && url) items.push({name: 'Open in Media Viewer', icon: 'media', action: () => openViewer(control)})
-        if (file) items.push(...linkMenuItems(file))
         const target = location
         if (target) {
             items.push(...mediaMessageMenuItems(target, () => onJump ? onJump() : jumpToMessage(target)))
@@ -76,7 +74,8 @@
     }
 </script>
 
-<div class="video-wrapper" class:in-gallery={inGallery} data-archive-file-card data-archive-video>
+<div class="video-wrapper" class:in-gallery={inGallery} data-archive-file-card data-archive-video
+    data-media-url={url || undefined} data-media-original={original} data-media-filename={attachment.filenameWithoutHash}>
     {#if url && !failed}
         <video class="message-video" controls playsinline {autoplay} preload="metadata" data-context tabindex="0"
             onkeydown={videoKeyboard} aria-keyshortcuts={document.fullscreenEnabled ? 'J K L M F' : 'J K L M'}
@@ -89,7 +88,7 @@
             {#if url}<button type="button" bind:this={retryButton} onclick={retryVideo}>Retry video preview</button>{/if}
         </div>
     {/if}
-    {#if url || location}
+    {#if url || original || location}
         <div class="video-actions">
             <AttachmentDownload {attachment} />
             {#if !inGallery && url}

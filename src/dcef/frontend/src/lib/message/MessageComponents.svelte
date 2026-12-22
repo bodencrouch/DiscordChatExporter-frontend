@@ -55,7 +55,7 @@
             {:else if !file && kind === 'video'}
                 <MessageVideo attachment={asset} galleryAssets={assets} />
             {:else if !file && kind === 'audio'}
-                <AudioPlayer src={url} />
+                <AudioPlayer src={url} attachment={asset} />
             {:else if file && isTextAttachment(asset)}
                 <MessageAttachmentTxt attachment={asset} />
             {:else}

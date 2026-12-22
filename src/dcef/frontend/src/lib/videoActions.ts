@@ -2,6 +2,7 @@ import { notify } from '../js/stores/archive.svelte'
 import type { MenuItem } from '../js/stores/menuStore'
 import { playbackRateItems } from './playbackRates'
 import { mediaKey, seekMediaBy } from './mediaKeyboard'
+import { mediaFileMenuItems } from './mediaFileActions'
 
 function canFullscreen(video: HTMLVideoElement) {
     return document.fullscreenEnabled && typeof video.requestFullscreen === 'function'
@@ -39,8 +40,15 @@ export function videoKeyboard(event: KeyboardEvent & { currentTarget: HTMLVideoE
 }
 
 export function videoMenuItems(target: Element | null): MenuItem[] {
-    const video = target?.closest('[data-archive-video]')?.querySelector('video')
-    if (!video) return []
+    const player = target?.closest<HTMLElement>('[data-archive-video]')
+    if (!player || target?.closest('a[data-archive-file]')) return []
+    const video = player.querySelector('video')
+    const file = mediaFileMenuItems('Video', {
+        url: player.dataset.mediaUrl,
+        original: player.dataset.mediaOriginal,
+        filename: player.dataset.mediaFilename || 'Archived video'
+    })
+    if (!video) return file
     const items: MenuItem[] = [
         { name: video.paused ? 'Play Video' : 'Pause Video', action: () => togglePlayback(video) },
         { name: video.muted ? 'Unmute Video' : 'Mute Video', action: () => { video.muted = !video.muted } },
@@ -63,5 +71,5 @@ export function videoMenuItems(target: Element | null): MenuItem[] {
             }
         })
     }
-    return items
+    return [...items, ...file]
 }

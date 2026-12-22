@@ -4,17 +4,19 @@
     import Icon from '../icons/Icon.svelte'
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import { getAudioplayerState } from './audioplayerState.svelte'
-    import { contextMenu, copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
+    import { contextMenu, showMenu, type MenuItem } from '../../js/stores/menuStore'
     import { imageMessageContext } from '../imagegallery/imagegalleryState.svelte'
-    import { linkMenuItems } from '../linkActions'
+    import { mediaFileMenuItems, originalMediaUrl } from '../mediaFileActions'
+    import type { Asset } from '../../js/interfaces'
     import { mediaMessageMenuItems, type MediaMessageSource } from '../message/messageMenuItems'
     import { jumpToMessage } from '../message/messageRightClick'
     import { playbackRateItems, playbackRates } from '../playbackRates'
     import { mediaKey, seekMediaBy } from '../mediaKeyboard'
     import { attachAudioPlaybackMenu } from './audioActions'
 
-    let { src, voice, source, onJump }: {
+    let { src, attachment, voice, source, onJump }: {
         src: string;
+        attachment: Asset;
         voice?: VoicePlayback;
         source?: MediaMessageSource;
         onJump?: () => void;
@@ -22,6 +24,7 @@
     const contextSource = getContext<(() => MediaMessageSource) | undefined>(imageMessageContext)
     const location = $derived(source ?? contextSource?.())
     const settings = getAudioplayerState()
+    const original = $derived(originalMediaUrl(attachment))
     let audio = $state<HTMLAudioElement>()
     let playButton = $state<HTMLButtonElement>()
     let retryButton = $state<HTMLButtonElement>()
@@ -132,15 +135,16 @@
         ]
     }
 
+    function playerItems(): MenuItem[] {
+        return [...playbackItems(), ...mediaFileMenuItems('Audio', {
+            url: src, original, filename: attachment.filenameWithoutHash || 'Archived audio'
+        })]
+    }
+
     function showOptions(event: MouseEvent) {
         const control = event.currentTarget
         if (!(control instanceof HTMLButtonElement)) return
-        const items = playbackItems()
-        const card = control.closest('[data-archive-file-card]')
-        const file = card?.querySelector<HTMLAnchorElement>('a[download][data-archive-file]')
-            ?? card?.querySelector<HTMLAnchorElement>('a[data-archive-file]')
-        if (file) items.push(...linkMenuItems(file))
-        else if (src) items.push(copyItem('Copy File Link', new URL(src, window.location.href).href))
+        const items = playerItems()
         const target = location
         if (target) {
             items.push(...mediaMessageMenuItems(target, () => onJump ? onJump() : jumpToMessage(target)))
@@ -150,7 +154,7 @@
 </script>
 
 {#snippet optionsButton()}
-    {#if src || location}
+    {#if src || original || location}
         <button type="button" class="audio-options" data-context data-touch-context bind:this={options}
             aria-label="Audio options" aria-haspopup="menu" aria-expanded={!!options && $contextMenu?.trigger === options}
             title="Audio options" onclick={showOptions} oncontextmenu={showOptions}>
@@ -173,7 +177,7 @@
 {:else}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Only the focused controls in this player receive the shortcuts.) -->
     <div class="audioplayer" class:voice role="group" data-archive-audio data-context
-        use:attachAudioPlaybackMenu={playbackItems} aria-label={voice ? 'Voice message' : 'Audio player'} onkeydown={audioKeyboard}>
+        use:attachAudioPlaybackMenu={playerItems} aria-label={voice ? 'Voice message' : 'Audio player'} onkeydown={audioKeyboard}>
         <button type="button" class="play" bind:this={playButton} aria-keyshortcuts="J K L M"
             aria-label={playLabel} title={playLabel} onclick={togglePlayback}>
             <Icon name={atEnd ? 'player/restart' : paused ? 'player/play' : 'player/pause'} width={22} />
