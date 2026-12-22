@@ -1,5 +1,6 @@
 import { writable } from 'svelte/store'
 import { copyTextToClipboard } from '../helpers'
+import type { Emoji } from '../interfaces'
 import { notify } from './archive.svelte'
 
 export const isMenuHidden = writable(false)
@@ -8,7 +9,8 @@ export type MenuItem = {
     name: string
     divider?: boolean
     icon?: 'copy' | 'link' | 'saved' | 'search' | 'members' | 'info' | 'media'
-} & ({ action: () => unknown; children?: never } | { children: MenuItem[]; action?: never })
+} & ({ action: () => unknown; children?: never; reaction?: { emoji: Emoji; checked: boolean } }
+    | { children: MenuItem[]; action?: never; reaction?: never })
 type Menu = { items: MenuItem[], x: number, y: number, trigger: HTMLElement | null }
 export const contextMenu = writable<Menu | null>(null)
 

@@ -213,10 +213,11 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     const viewReactions = row?.querySelector<HTMLButtonElement>('.message-view-reactions')
     items.push({name: 'Add Reaction', action: () => openReactionPicker(message, opener)})
     const selectedReactions = new Set(localEmoji(message._id).map(reactionKey))
-    items.push({name: 'Quick Reactions', children: quickReactions(message.guildId).map(emoji => ({
-        name: (selectedReactions.has(reactionKey(emoji)) ? 'Remove' : 'Add') + ` :${emoji.name}:`,
+    items.unshift(...quickReactions(message.guildId).map(emoji => ({
+        name: `React with :${emoji.name}:`,
+        reaction: { emoji, checked: selectedReactions.has(reactionKey(emoji)) },
         action: () => toggleLocalReaction(message, emoji)
-    }))})
+    })))
     if (viewReactions) items.push({name: 'View Reactions', action: () => viewReactions.click()})
     const startedThread = findThreadStartedByMessage(message)
     if (startedThread) {
