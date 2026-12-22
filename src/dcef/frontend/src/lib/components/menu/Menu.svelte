@@ -302,6 +302,17 @@
         if ((!root || !path.includes(root)) && (!submenu || !path.includes(submenu))) close()
     }
 
+    function touchMove(event: TouchEvent) {
+        if (!compact) {
+            outside(event)
+            return
+        }
+        const path = event.composedPath()
+        if ((root && path.includes(root)) || (submenu && path.includes(submenu))) return
+        // The touch that opened the sheet still targets the underlying row until release.
+        if (event.cancelable) event.preventDefault()
+    }
+
     function contextBehindScrim(event: MouseEvent) {
         event.preventDefault()
         event.stopPropagation()
@@ -359,9 +370,10 @@
         const controller = new AbortController()
         const options = { capture: true, signal: controller.signal }
         window.addEventListener('keydown', keyboard, options)
-        for (const type of ['pointerdown', 'wheel', 'touchmove', 'popstate']) {
+        for (const type of ['pointerdown', 'wheel', 'popstate']) {
             window.addEventListener(type, outside, options)
         }
+        window.addEventListener('touchmove', touchMove, {...options, passive: false})
         window.addEventListener('resize', resizeMenu, options)
         // Let the touch handler discard a duplicate native context event before closing the menu.
         window.addEventListener('contextmenu', outside, { signal: controller.signal })
@@ -440,7 +452,7 @@
     button.active { color: white; background: #4752c4; outline: none; }
     hr { height: 1px; border: 0; background: #ffffff18; margin: 5px 4px; }
     @media (hover:none), (max-width: 490px) {
-        .scrim { display: block; position: fixed; inset: 0; z-index: 99999; background: #0007; }
+        .scrim { display: block; position: fixed; inset: 0; z-index: 99999; background: #0007; touch-action: none; }
         .context { inset: auto 6px 6px 6px !important; width: auto; max-height: 80dvh; padding: 0 8px max(8px, env(safe-area-inset-bottom)); border-radius: 16px; box-shadow: 0 4px 24px #0008; scroll-padding-top: 32px; transform: translateY(var(--sheet-offset)); }
         .sheet-handle { position: sticky; top: 0; z-index: 1; display: grid; place-items: center; min-height: 32px; background: var(--sidebar); touch-action: none; }
         .sheet-handle span { width: 34px; height: 4px; border-radius: 4px; background: var(--muted); }
