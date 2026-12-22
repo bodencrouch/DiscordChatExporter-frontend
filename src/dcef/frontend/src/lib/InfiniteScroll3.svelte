@@ -32,6 +32,7 @@
     let prevPage = $state<string | null>(null)
     let nextPage = $state<string | null>(null)
     let loading = $state(true)
+    let loadingEdge = $state<Edge | null>(null)
     let initialized = $state(false)
     let unavailableMessage = $state(false)
     let unavailableNotice: HTMLDivElement | undefined = $state()
@@ -212,6 +213,7 @@
 
     async function appendPage(edge: Edge, cursor: string) {
         loading = true
+        loadingEdge = edge
         failed = false
         failedEdge = null
         try {
@@ -239,6 +241,7 @@
             }
         } finally {
             if (mounted) {
+                loadingEdge = null
                 loading = false
                 rememberPosition()
             }
@@ -318,6 +321,26 @@
                 </div>
             {/each}
         </div>
+        <div class="loading-status" role="status">
+            {#if loading && !initialized}
+                <span class="loading-label">Loading messages…</span>
+                <div class="message-placeholders" aria-hidden="true">
+                    {#each [62, 36, 78, 48, 66, 54] as width}
+                        <div class="placeholder-row">
+                            <span class="placeholder-avatar"></span>
+                            <div class="placeholder-body">
+                                <span class="placeholder-author"></span>
+                                <span class="placeholder-text" style:--line-width={width + '%'}></span>
+                            </div>
+                        </div>
+                    {/each}
+                </div>
+            {:else if loadingEdge}
+                <span class="loading-page" class:newer={loadingEdge === 'after'}>
+                    {loadingEdge === 'before' ? 'Loading older messages…' : 'Loading newer messages…'}
+                </span>
+            {/if}
+        </div>
         {#if initialized && !failed && messages.length && (nextPage || awayFromLatest)}
             <button type="button" class="jump-latest" onclick={() => jumpToHistoryEdge(conversationId, 'last')}>
                 Jump to latest messages <span aria-hidden="true">↓</span>
@@ -358,6 +381,44 @@
         min-height: 22px;
     }
     .target { background: #5865f225; box-shadow: inset 2px 0 #8893ff; }
+    .loading-status { position: absolute; inset: 0; pointer-events: none; }
+    .loading-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+    .message-placeholders {
+        display: grid;
+        align-content: space-evenly;
+        gap: 16px;
+        height: 100%;
+        box-sizing: border-box;
+        overflow: hidden;
+        padding: 16px;
+    }
+    .placeholder-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 15px; }
+    .placeholder-avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--surface-raised); }
+    .placeholder-body { display: grid; align-content: center; gap: 8px; }
+    .placeholder-author, .placeholder-text { border-radius: 4px; background: var(--surface-raised); }
+    .placeholder-author { height: 12px; width: min(112px, 45%); }
+    .placeholder-text { height: 10px; width: var(--line-width); }
+    .loading-page {
+        position: absolute;
+        inset: 8px auto auto 50%;
+        transform: translateX(-50%);
+        z-index: 3;
+        max-width: calc(100% - 36px);
+        padding: 5px 10px;
+        border-radius: 14px;
+        background: var(--surface-overlay);
+        color: var(--text-normal);
+        font-size: 13px;
+        white-space: nowrap;
+    }
+    .loading-page.newer { inset-block: auto 50px; }
     .retry-controls { display: flex; align-self: center; align-items: center; gap: 8px; }
     .retry { cursor: pointer; padding: 8px; border-radius: 6px; background: var(--hover); }
     .jump-latest {
