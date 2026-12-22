@@ -7,7 +7,7 @@
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Icon from './icons/Icon.svelte'
     import Message from './message/Message.svelte'
-    import { messageArrow, messageKeyboardItem } from './message/messageKeyboard'
+    import { focusVisibleMessage, messageArrow, messageKeyboardItem, messagePage, scrollMessagePage } from './message/messageKeyboard'
 
     let { channelId, id, onClose }: { channelId: string; id: string; onClose: () => void } = $props()
     const guild = getGuildState()
@@ -31,7 +31,7 @@
         return (messages.find(message => message._id < id) ?? messages.at(-1))?._id
     }
 
-    async function load(options: typeof retryOptions = {}) {
+    async function load(options: typeof retryOptions = {}, focusAdded = true) {
         activeRequest?.abort()
         const request = new AbortController()
         activeRequest = request
@@ -72,11 +72,12 @@
             messages = [...existing, ...added]
             loadedThrough = messages.at(-1)?._id
             older = next
-            if (options.before && added.length && (focused === initialFocus || focused === document.body)) {
+            if (focusAdded && options.before && added.length && (focused === initialFocus || focused === document.body)) {
                 await focusPin(added[0]._id, request)
             } else if (focusedId && !seen.has(focusedId)) {
                 await focusPin(nearestPin(focusedId), request)
             }
+            return request
         } catch {
             if (!request.signal.aborted) failed = true
         } finally {
@@ -93,12 +94,31 @@
         else closeButton?.focus({preventScroll: true})
     }
 
-    function keyboard(event: KeyboardEvent) {
+    async function keyboard(event: KeyboardEvent) {
         if (event.defaultPrevented) return
         if (event.key === 'Escape' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'p')) {
             event.preventDefault()
             event.stopPropagation()
             onClose()
+            return
+        }
+        const page = messagePage(event, list)
+        if (page) {
+            event.preventDefault()
+            if (loading) return
+            const {offset, moved, remaining} = scrollMessagePage(list, page.target, page.step)
+            if (remaining > 2 && older) {
+                focusVisibleMessage(list, offset)
+                const source = document.activeElement
+                const request = await load({before: older}, false)
+                if (!request || request.signal.aborted) return
+                await tick()
+                if (request !== activeRequest || request.signal.aborted || document.activeElement !== source) return
+                list.scrollTop += remaining
+                focusVisibleMessage(list, offset)
+            } else {
+                focusVisibleMessage(list, Math.abs(moved) > 2 ? offset : page.step < 0 ? 0 : list.clientHeight - 2)
+            }
             return
         }
         const arrow = messageArrow(event, list)
