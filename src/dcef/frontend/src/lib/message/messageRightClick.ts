@@ -214,6 +214,11 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
         : messageCopyText(message)
     if (text) items.push(copyItem('Copy Text', text, true))
     const viewReactions = row?.querySelector<HTMLButtonElement>('.message-view-reactions')
+    items.push(
+        {name: 'Reply', disabled: true, action: () => {}},
+        {name: 'Edit Message', disabled: true, action: () => {}},
+        {name: 'Delete Message', disabled: true, action: () => {}},
+    )
     items.push({name: 'Add Reaction', action: () => openReactionPicker(message, opener)})
     const selectedReactions = new Set(localEmoji(message._id).map(reactionKey))
     items.unshift(...quickReactions(message.guildId).map(emoji => ({
