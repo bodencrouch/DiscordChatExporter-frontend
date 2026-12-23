@@ -68,6 +68,7 @@
 </script>
 
 {#if visible.length || !category.channels.length}
+<div class="category-row">
 <button type="button" id={categoryButtonId} data-context data-keyboard-item class="category" class:muted
     aria-controls={`${categoryButtonId}-channels`}
     aria-expanded={isOpen} aria-describedby={unread ? 'archive-unread-status' : muted ? 'archive-muted-status' : undefined}
@@ -79,6 +80,9 @@
     <span class="icon-dropdown" class:rotate={!isOpen}><Icon name="other/dropdown" width={13} /></span>
     <span title={category.msg_count === undefined ? undefined : `${category.msg_count} messages`}>{category.name || 'Uncategorized'}</span>
 </button>
+<button type="button" class="category-add" disabled aria-label="Create channel unavailable in this archive"
+    title="Create channel unavailable in this archive"><Icon name="other/plus" width={16} /></button>
+</div>
 
 <div id={`${categoryButtonId}-channels`} role="group" aria-labelledby={categoryButtonId} data-sidebar-children>
     {#each visible as channel (channel._id)}
@@ -90,13 +94,14 @@
 {/if}
 
 <style>
+    .category-row { display: flex; align-items: center; margin: 12px 8px 3px; }
     .category {
         display: flex;
-        width: calc(100% - 16px);
+        width: auto;
+        flex: 1;
         box-sizing: border-box;
         align-items: center;
         gap: 4px;
-        margin: 12px 8px 3px;
         padding: 4px 3px;
         border-radius: 5px;
         color: var(--muted);
@@ -109,6 +114,9 @@
     }
     .category.muted:not(:hover) { color: var(--subtle); }
     .category:hover { color: var(--text-normal); }
+    .category-add { display: grid; place-items: center; width: 24px; height: 24px; margin-left: 2px; border-radius: 4px; color: var(--muted); opacity: 0; }
+    .category-row:hover .category-add, .category-row:focus-within .category-add { opacity: .65; }
+    .category-add:disabled { cursor: not-allowed; }
     .category.drop-before { box-shadow: inset 0 2px #8da0ff; }
     .category.drop-after { box-shadow: inset 0 -2px #8da0ff; }
     .icon-dropdown { display: grid; place-items: center; transition: transform .15s ease; }
