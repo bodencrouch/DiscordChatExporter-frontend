@@ -8,6 +8,7 @@ export const isMenuHidden = writable(false)
 export type MenuItem = {
     name: string
     divider?: boolean
+    disabled?: boolean
     icon?: 'copy' | 'link' | 'saved' | 'search' | 'members' | 'info' | 'media'
 } & ({ action: () => unknown; children?: never; reaction?: { emoji: Emoji; checked: boolean } }
     | { children: MenuItem[]; action?: never; reaction?: never })

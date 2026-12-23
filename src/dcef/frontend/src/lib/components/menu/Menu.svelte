@@ -148,7 +148,7 @@
     }
 
     function choose(item: MenuItem | undefined, index: number) {
-        if (!item) return
+        if (!item || item.disabled) return
         if (item === back) void closeBranch(true)
         else if (item.children?.length) void openBranch(index, true)
         else {
@@ -388,7 +388,7 @@
 {#snippet row(item: MenuItem, i: number, child: boolean)}
     {@const selected = (child ? activeChild : active) === i}
     {#if item.divider && i > 0}<hr />{/if}
-    <button role={item.reaction ? 'menuitemcheckbox' : 'menuitem'} tabindex={selected ? 0 : -1}
+    <button role={item.reaction ? 'menuitemcheckbox' : 'menuitem'} tabindex={selected ? 0 : -1} disabled={item.disabled}
         aria-checked={item.reaction?.checked} aria-label={item.reaction ? item.name : undefined}
         title={item.reaction ? item.name : undefined} class:reaction={!!item.reaction}
         class:active={selected || (!child && branch === i)}
@@ -441,6 +441,7 @@
     .scrim { display: none; }
     .context { position: fixed; left: 0; top: 0; width: min(232px, calc(100vw - 12px)); max-height: calc(100dvh - 12px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 6px; background: var(--sidebar); border: 1px solid var(--edge); border-radius: 10px; box-shadow: 0 8px 24px #0006, 0 2px 6px #0004; z-index: 100000; }
     button { display: flex; align-items: center; justify-content: space-between; width: 100%; box-sizing: border-box; min-height: 32px; padding: 6px 9px; border-radius: 5px; color: var(--text-normal); font-weight: 500; font-size: 14px; cursor: pointer; user-select: none; }
+    button:disabled { color: var(--muted); cursor: default; opacity: .55; }
     .reaction-row {
         display: grid; grid-template-columns: repeat(var(--reaction-count), minmax(0, 1fr)); gap: 4px;
         padding: 3px 2px 7px; margin-bottom: 4px; border-bottom: 1px solid var(--edge);
