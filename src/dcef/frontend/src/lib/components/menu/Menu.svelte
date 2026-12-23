@@ -79,9 +79,14 @@
     }
 
     function move(index: number, child = false, scroll = true) {
-        const size = (child ? childItems : menu.items).length
+        const items = child ? childItems : menu.items
+        const size = items.length
         if (!size) return
-        const next = (index + size) % size
+        let next = (index + size) % size
+        for (let offset = 0; offset < size && items[next]?.disabled; offset++) {
+            next = (next + 1) % size
+        }
+        if (items[next]?.disabled) return
         if (child) activeChild = next
         else active = next
         const button = (child ? submenu : root)?.querySelectorAll<HTMLButtonElement>(rowSelector)[next]
