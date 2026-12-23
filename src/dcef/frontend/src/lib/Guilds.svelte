@@ -247,6 +247,15 @@
             {@render serverButton(entry.servers[0], null)}
         {/if}
     {/each}
+    <hr class="rail-actions-divider">
+    <button type="button" class="guild rail-action" disabled aria-label="Add a server unavailable in this archive"
+        title="Add a server unavailable in this archive">
+        <span class="rail-action-icon"><Icon name="other/plus" width={22} /></span>
+    </button>
+    <button type="button" class="guild rail-action" disabled aria-label="Explore public servers unavailable in this archive"
+        title="Explore public servers unavailable in this archive">
+        <span class="rail-action-icon"><Icon name="other/magnifying-glass" width={20} /></span>
+    </button>
     </div>
 </div>
 </div>
@@ -353,6 +362,21 @@
 		background: #333;
 		margin: 5px 16px 5px 20px;
 	}
+
+    .rail-actions-divider { margin-top: 8px; }
+    .rail-action { cursor: not-allowed; }
+    .rail-action-icon {
+        display: grid;
+        place-items: center;
+        width: 42px;
+        height: 42px;
+        margin: 5px 5px 3px 2px;
+        border-radius: 50%;
+        background: var(--surface-raised);
+        color: var(--muted);
+    }
+    .rail-action:disabled { opacity: .82; }
+    .rail-action:disabled .rail-action-icon { background: var(--surface-raised); }
 
 	.guild {
         width: calc(100% - 10px);
