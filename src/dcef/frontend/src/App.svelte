@@ -433,7 +433,7 @@
 </svelte:head>
 
 <svelte:window on:keydown={shortcut} on:pointerdown={outsidePins} on:click={followArchiveLink} />
-{#if archive.panel === 'shortcuts'}<Shortcuts />{:else if archive.panel === 'switch'}<ArchiveSwitcher />{:else if archive.panel === 'inbox'}<Inbox />{:else if archive.panel === 'saved'}<SavedMessages />{:else if archive.panel === 'threads' && archive.threadsChannel}<ArchivedThreads channel={archive.threadsChannel} />{:else if archive.panel === 'shared' && archive.sharedChannel}<SharedItems channel={archive.sharedChannel} />{:else if archive.panel === 'details' && archive.detailsChannel}<ArchiveDialog channel={archive.detailsChannel} />{/if}
+{#if archive.panel === 'shortcuts'}<Shortcuts />{:else if archive.panel === 'switch' || archive.panel === 'direct-switch'}<ArchiveSwitcher directOnly={archive.panel === 'direct-switch'} />{:else if archive.panel === 'inbox'}<Inbox />{:else if archive.panel === 'saved'}<SavedMessages />{:else if archive.panel === 'threads' && archive.threadsChannel}<ArchivedThreads channel={archive.threadsChannel} />{:else if archive.panel === 'shared' && archive.sharedChannel}<SharedItems channel={archive.sharedChannel} />{:else if archive.panel === 'details' && archive.detailsChannel}<ArchiveDialog channel={archive.detailsChannel} />{/if}
 {#if archive.notice && !$contextMenu}<div role="status" class="toast">{archive.notice}</div>{/if}
 <span id="archive-unread-status" hidden>Unread messages</span>
 <span id="archive-muted-status" hidden>Muted</span>

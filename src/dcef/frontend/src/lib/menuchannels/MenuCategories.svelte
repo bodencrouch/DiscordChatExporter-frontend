@@ -10,10 +10,13 @@
     import { findChannel, findThread, getGuildState } from '../../js/stores/guildState.svelte'
     import { channelMenu } from './channelMenu'
     import ChannelIcon from './ChannelIcon.svelte'
+    import ArchiveIcon from '../ArchiveIcon.svelte'
+    import Icon from '../icons/Icon.svelte'
     import UnreadSidebarNavigation from './UnreadSidebarNavigation.svelte'
     import { revealSidebarItem } from './sidebarViewport'
 
     const guildState = getGuildState()
+    const direct = $derived(guildState.guildId === null)
     const visibleChannels = $derived(guildState.categories.some(category => category.channels.some(channel =>
         showInChannelList(guildState.guildId, channel._id, guildState.channelId === channel._id))))
     let switchButton = $state<HTMLButtonElement>()
@@ -42,12 +45,23 @@
 </script>
 
 <div class="categories-col">
-    <MenuGuildName />
-    <button bind:this={switchButton} class="switch" data-find-conversation onclick={() => archive.panel = 'switch'}>Find a conversation <kbd>Ctrl K</kbd></button>
+    {#if !direct}<MenuGuildName />{/if}
+    <button bind:this={switchButton} class="switch" class:direct data-find-conversation
+        onclick={() => archive.panel = direct ? 'direct-switch' : 'switch'}>
+        {direct ? 'Find a direct message' : 'Find a conversation'}
+        {#if !direct}<kbd>Ctrl K</kbd>{/if}
+    </button>
     <div class="channel-list">
         <UnreadSidebarNavigation {scroller} {content} />
         <div class="categories-wrapper" data-sidebar-scroll bind:this={scroller}>
             <div bind:this={content}>
+                {#if direct}
+                    <nav class="direct-navigation" aria-label="Direct message navigation">
+                        <button type="button" title="Friend lists are unavailable in this archive" disabled><ArchiveIcon name="members" /> Friends</button>
+                        <button type="button" title="Nitro is unavailable in this archive" disabled><ArchiveIcon name="premium" /> Nitro</button>
+                        <button type="button" title="The shop is unavailable in this archive" disabled><ArchiveIcon name="shop" /> Shop</button>
+                    </nav>
+                {/if}
                 {#if favorites.length}
                     <section aria-label="Favorites" class="favorites">
                         <h2>Favorites</h2>
@@ -67,7 +81,16 @@
                         {/each}
                     </section>
                 {/if}
-                {#if guildState.categories.length === 0}
+                {#if direct}
+                    <div class="direct-heading">
+                        <MenuGuildName compact />
+                        <button type="button" aria-label="Create DM" class="create-dm"
+                            title="Starting new direct messages is unavailable in this archive" disabled>
+                            <Icon name="other/plus" width={16} />
+                        </button>
+                    </div>
+                {/if}
+                {#if !direct && guildState.categories.length === 0}
                     <div class="error">No channels found</div>
                 {:else if !visibleChannels && !favorites.length}
                     <div class="error">{guildState.guildId === null ? 'No open conversations' : 'No visible channels'}</div>
@@ -85,6 +108,11 @@
 <style>
     .switch { display: flex; align-items: center; justify-content: space-between; cursor: pointer; background: var(--rail); border: 1px solid var(--edge); color: var(--muted); padding: 8px 10px; margin: 0 10px 8px; font-size: 14px; border-radius: 7px; }
     .switch:hover { color: var(--text); }
+    .switch.direct { min-height: 30px; margin-top: 8px; padding-block: 0; }
+    .direct-navigation { display: grid; gap: 2px; margin: 0 8px 12px; }
+    .direct-navigation button { display: flex; align-items: center; gap: 12px; min-height: 38px; padding-inline: 10px; color: var(--muted); opacity: .72; }
+    .direct-heading { display: flex; align-items: center; margin: 0 8px 4px; }
+    .create-dm { display: grid; place-items: center; width: 24px; height: 26px; color: var(--muted); opacity: .72; flex: none; }
     kbd { font: inherit; font-size: 11px; border-radius: 4px; background: var(--hover); padding: 2px 4px; }
     .favorites { display: grid; gap: 2px; padding: 5px 8px 8px; }
     .favorites h2 { font-size: 12px; color: var(--muted); text-transform: uppercase; margin: 0 6px 3px; }
