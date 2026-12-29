@@ -19,11 +19,14 @@
         profile?: Pick<Author, 'nickname' | 'color' | 'isBot' | 'roles'>
     }
     const guild = getGuildState()
-    let { roleScope, conversationId, onClose = closeAuthors }: {
+    let { roleScope, conversationId, inDialog = false, heading, onClose = closeAuthors }: {
         roleScope?: { guildId: string; role: Role }
         conversationId?: string
+        inDialog?: boolean
+        heading?: string
         onClose?: () => void
     } = $props()
+    const label = $derived(heading ?? (roleScope ? '@' + roleScope.role.name : conversationId ? 'Conversation authors' : 'Archived authors'))
     const layout = getLayoutState()
     const profileView = getViewUserState()
     let failedAvatars = $state<Record<string, string>>({})
@@ -122,6 +125,7 @@
     })
 
     onMount(() => {
+        if (inDialog) return
         if (layout.mobile) close?.focus({preventScroll: true})
         else if (!roleScope) input?.focus({preventScroll: true})
     })
@@ -155,10 +159,10 @@
     }
 </script>
 
-<aside id={roleScope ? undefined : 'archived-authors'} data-keyboard-section aria-label={conversationId ? 'Conversation authors' : 'Archived authors'}
-    class:role-members={!!roleScope} bind:this={panel}>
+<aside id={inDialog ? undefined : 'archived-authors'} data-keyboard-section aria-label={label}
+    class:in-dialog={inDialog} bind:this={panel}>
     <div class="author-controls">
-        <header>{roleScope ? '@' + roleScope.role.name : conversationId ? 'Conversation authors' : 'Archived authors'}
+        <header>{label}
             <button type="button" bind:this={close} aria-label={roleScope ? 'Close role members' : 'Close author list'}
                 onclick={onClose}><ArchiveIcon name="close" /></button>
         </header>
@@ -213,7 +217,7 @@
 <style>
     aside { box-sizing: border-box; width: min(248px, 100%); height: 100%; padding: 12px 8px; overflow: auto; background: var(--sidebar); border-left: 1px solid var(--edge); scrollbar-width: thin; }
     aside { scroll-padding-top: 123px; }
-    aside.role-members { width: 100%; border-left: 0; }
+    aside.in-dialog { width: 100%; border-left: 0; }
     .author-controls { position: sticky; top: -12px; z-index: 1; padding-top: 4px; background: var(--sidebar); }
     header, button { display: flex; align-items: center; }
     header { justify-content: space-between; font-size: 13px; font-weight: 600; padding: 0 8px; }

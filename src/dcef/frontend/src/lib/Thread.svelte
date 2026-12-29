@@ -127,6 +127,14 @@
         </div>
         {#if layoutState.mobile}<InboxButton />{/if}
         {#if guildState.thread}
+            {@const thread = guildState.thread}
+            <button type="button" id="thread-authors-toggle" class="thread-action"
+                aria-label="Thread members" title="Thread members" aria-haspopup="dialog"
+                onclick={event => archive.authorDialog = {
+                    kind: 'thread', conversationId: thread._id, name: thread.name, opener: event.currentTarget
+                }}>
+                <ArchiveIcon name="members" size={20} />
+            </button>
             <button type="button" class="thread-search thread-action" aria-label="Search thread" title="Search thread"
                 onclick={() => focusConversationSearch(apiThreadId)}>
                 <Icon name="other/magnifying-glass" width={20} />

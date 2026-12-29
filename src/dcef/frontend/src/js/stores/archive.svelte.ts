@@ -37,6 +37,11 @@ function readConversationIds(storageKey: string): string[] {
     }
 }
 
+export type AuthorDialogScope = { opener: HTMLElement } & (
+    { kind: 'role'; guildId: string; role: Role } |
+    { kind: 'thread'; conversationId: string; name: string }
+)
+
 type UnreadMarker = { message: string; guild: string | null; name?: string }
 const unreadKey = 'dcef.unread.v1'
 
@@ -62,7 +67,7 @@ export const archive = $state({
     detailsChannel: null as (Channel & { threads?: Channel[] }) | null,
     threadsChannel: null as (Channel & { threads: Channel[] }) | null,
     members: false,
-    roleMembers: null as { guildId: string; role: Role; opener: HTMLElement } | null,
+    authorDialog: null as AuthorDialogScope | null,
     bookmarks: readBookmarks(),
     favorites: readConversationIds(favoritesKey),
     followedThreads: readConversationIds(followedThreadsKey),

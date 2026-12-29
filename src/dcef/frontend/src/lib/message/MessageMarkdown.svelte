@@ -106,15 +106,15 @@
         if (roleButton && roleGuildId) {
             const role = roles.find(role => String(role._id).padStart(24, '0') === roleButton.dataset.roleMentionId)
             if (!role) return false
-            const scope = {guildId: roleGuildId, role, opener: roleButton}
+            const scope = {kind: 'role' as const, guildId: roleGuildId, role, opener: roleButton}
             if (event.type === 'contextmenu') {
                 showMenu(event, [
-                    {name: 'View Role Members', icon: 'members', action: () => { archive.roleMembers = scope }},
+                    {name: 'View Role Members', icon: 'members', action: () => { archive.authorDialog = scope }},
                     ...roleCopyItems(role)
                 ], roleButton)
             } else {
                 event.stopPropagation()
-                archive.roleMembers = scope
+                archive.authorDialog = scope
             }
             return true
         }
