@@ -1,9 +1,10 @@
 <script lang="ts">
     export let title: string;
     export let description: string | undefined = undefined;
+    export let settingId: string;
 </script>
 
-<p class="title">{title}</p>
+<p id={settingId} tabindex="-1" class="title">{title}</p>
 {#if description}
     <p class="description">{description}</p>
 {/if}

@@ -1,4 +1,5 @@
 <script>
+    import { tick } from 'svelte'
     import { nameRenderer, startingDayOfTheWeek, developerMode, online, gifs, channelScrollPosition, hideSpoilers, font, timestampFormat, dateFormat, timeFormat, locale, theme, messageDisplay, chatFontSize, messageGroupSpacing, motionPreference, roleColorDisplay } from '../../js/stores/settingsStore.svelte';
     import { dateFormats, timeFormats, formatMoment, browserLocales } from '../../js/time';
     import RadioButton from './RadioButton.svelte';
@@ -9,14 +10,73 @@
     import Icon from '../icons/Icon.svelte';
     let testDate = '2020-01-16T11:04:47.215+00:00';
     let selectedTab = 'appearance';
+    let settingsScroller
+    let searchResults
+    let settingsQuery = ''
+    const sectionNames = {
+        appearance: 'Appearance',
+        privacy: 'Privacy & Safety',
+        accessibility: 'Accessibility',
+        advanced: 'Advanced',
+    }
+    const settingsIndex = [
+        ['theme', 'Theme', 'appearance', 'dark light midnight system colors'],
+        ['message-display', 'Message display', 'appearance', 'cozy compact layout'],
+        ['chat-font-size', 'Chat font size', 'appearance', 'text zoom'],
+        ['message-spacing', 'Space between message groups', 'appearance', 'spacing density'],
+        ['name-format', 'Name format', 'appearance', 'display username nickname'],
+        ['start-of-week', 'Start of the week', 'appearance', 'calendar sunday monday'],
+        ['date-locale', 'Date locale', 'appearance', 'language'],
+        ['date-format', 'Date format', 'appearance', 'timestamp'],
+        ['time-format', 'Time format', 'appearance', 'clock timestamp'],
+        ['scroll-position', 'Default scroll position', 'appearance', 'history top bottom'],
+        ['online-mode', 'Online mode', 'privacy', 'offline remote media'],
+        ['tenor-gifs', 'Render Tenor GIFs', 'privacy', 'animation'],
+        ['spoilers', 'Hide/blur spoilers', 'privacy', 'reveal'],
+        ['reduced-motion', 'Reduced motion', 'accessibility', 'animation'],
+        ['role-colors', 'Role colors', 'accessibility', 'names mentions dots'],
+        ['discord-font', 'Discord font', 'accessibility', 'gg sans whitney arial'],
+        ['memory-usage', 'Show memory usage', 'advanced', 'developer'],
+    ]
+    $: terms = settingsQuery.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    $: matches = terms.length ? settingsIndex.filter(([, label, tab, keywords]) => {
+        const searchable = (label + ' ' + sectionNames[tab] + ' ' + keywords).toLowerCase()
+        return terms.every(term => searchable.includes(term))
+    }) : []
 
     function selectTab(tab) {
         selectedTab = tab;
         layoutState.hideSettingsSideMenu()
+        if (settingsScroller) settingsScroller.scrollTop = 0
     }
 
+    async function openSetting([id, , tab]) {
+        settingsQuery = ''
+        selectTab(tab)
+        await tick()
+        const target = document.getElementById('settings-' + id)
+        if (!target || !settingsScroller) return
+        target.focus({preventScroll: true})
+        settingsScroller.scrollTop += target.getBoundingClientRect().top - settingsScroller.getBoundingClientRect().top - 26
+    }
+
+    function handleSettingsSearch(event) {
+        if (!terms.length || event.isComposing) return
+        if (event.key === 'Escape') {
+            event.preventDefault()
+            event.stopPropagation()
+            settingsQuery = ''
+        } else if (event.key === 'Enter' && matches.length) {
+            event.preventDefault()
+            void openSetting(matches[0])
+        } else if (event.key === 'ArrowDown' && matches.length) {
+            event.preventDefault()
+            searchResults?.querySelector('button')?.focus()
+        }
+    }
 
     function closeBtn() {
+        settingsQuery = ''
         layoutState.hideSettings()
         layoutState.showSettingsSideMenu()
     }
@@ -32,6 +92,22 @@
 
 <div class="container" class:hidden={!layoutState.settingsshown} class:mobilemenuhidden={!layoutState.settingssidemenushown}>
     <nav class="tabs" aria-label="Settings sections" inert={narrow && !layoutState.settingssidemenushown}>
+        <div class="settings-search">
+            <Icon name="other/magnifying-glass" width={16} />
+            <input type="search" aria-label="Search settings" placeholder="Search settings" bind:value={settingsQuery} on:keydown={handleSettingsSearch} />
+        </div>
+        {#if terms.length}
+            <div class="search-results" role="group" aria-label="Matching settings" bind:this={searchResults}>
+                {#each matches as result (result[0])}
+                    <button type="button" class="tab search-result" on:click={() => openSetting(result)}>
+                        <span>{result[1]}</span>
+                        <small>{sectionNames[result[2]]}</small>
+                    </button>
+                {:else}
+                    <p role="status">No matching settings</p>
+                {/each}
+            </div>
+        {:else}
         <div class="category">App settings</div>
         <button type="button" class="tab" class:selected={selectedTab == "appearance"} on:click={() => selectTab("appearance")}>Appearance</button>
         <button type="button" class="tab" class:selected={selectedTab == "privacy"} on:click={() => selectTab("privacy")}>Privacy & Safety</button>
@@ -41,9 +117,10 @@
 
         <div class="category">Advanced settings</div>
         <button type="button" class="tab" class:selected={selectedTab == "advanced"} on:click={() => selectTab("advanced")}>Advanced</button>
+        {/if}
     </nav>
 
-    <div class="settings-scroller">
+    <div class="settings-scroller" bind:this={settingsScroller}>
         <MenuOpenOverlay leftOffset={233} />
 
         <div class="settings" inert={narrow && layoutState.settingssidemenushown}>
@@ -55,23 +132,23 @@
                     <div class="title">Appearance</div>
                 </div>
 
-                <RadioGroup title="Theme">
+                <RadioGroup title="Theme" settingId="settings-theme">
                     <RadioButton title="Light" name="theme" value="light" bind:group={$theme} />
                     <RadioButton title="Dark" name="theme" value="dark" bind:group={$theme} />
                     <RadioButton title="Midnight" name="theme" value="midnight" bind:group={$theme} />
                     <RadioButton title="Sync with device" name="theme" value="system" bind:group={$theme} />
                 </RadioGroup>
 
-                <RadioGroup title="Message display">
+                <RadioGroup title="Message display" settingId="settings-message-display">
                     <RadioButton title="Cozy" name="messageDisplay" value="cozy" bind:group={$messageDisplay} />
                     <RadioButton title="Compact" name="messageDisplay" value="compact" bind:group={$messageDisplay} />
                 </RadioGroup>
 
-                <label class="chat-setting">
+                <label id="settings-chat-font-size" tabindex="-1" class="chat-setting">
                     <span>Chat font size <output>{$chatFontSize}px</output></span>
                     <input aria-label="Chat font size" type="range" min="12" max="24" step="1" bind:value={$chatFontSize} />
                 </label>
-                <label class="chat-setting">
+                <label id="settings-message-spacing" tabindex="-1" class="chat-setting">
                     <span>Space between message groups <output>{$messageGroupSpacing}px</output></span>
                     <input aria-label="Space between message groups" type="range" min="0" max="24" step="1" bind:value={$messageGroupSpacing} />
                 </label>
@@ -80,6 +157,7 @@
 
                 <RadioGroup
                     title={"Name format"}
+                    settingId="settings-name-format"
                 >
                     <RadioButton
                         title={"Display name"}
@@ -107,6 +185,7 @@
 
                 <RadioGroup
                 title={"Start of the week"}
+                settingId="settings-start-of-week"
                 >
                     <RadioButton
                         title={"Sunday"}
@@ -128,6 +207,7 @@
 
                 <RadioGroup
                     title={"Date locale"}
+                    settingId="settings-date-locale"
                     description="Only affects date and time formats. This list is based on your browser's language settings."
                 >
                     {#each browserLocales as localeItem, i}
@@ -144,6 +224,7 @@
                 {#key $timestampFormat}
                     <RadioGroup
                         title={"Date format"}
+                        settingId="settings-date-format"
                         description={$dateFormat}
                     >
                         {#each dateFormats as dateFormatItem, i}
@@ -161,6 +242,7 @@
 
                 <RadioGroup
                     title={"Time format"}
+                    settingId="settings-time-format"
                     description={$timeFormat}
                 >
                     {#each timeFormats as timeFormatItem, i}
@@ -177,6 +259,7 @@
 
                 <RadioGroup
                     title={"Default scroll position"}
+                    settingId="settings-scroll-position"
                     description={"For channels/threads/forum posts"}
                 >
                     <RadioButton
@@ -205,6 +288,7 @@
 
                 <RadioGroup
                     title={"Online mode"}
+                    settingId="settings-online-mode"
                     description={"If enabled, this will allow you to view emojis, stickers, attachments, embeds, etc. that you don't have downloaded"}
                 >
                     <RadioButton
@@ -225,6 +309,7 @@
 
                 <RadioGroup
                     title={"Render tenor gifs"}
+                    settingId="settings-tenor-gifs"
                     description={"If enabled, this option will render remote tenor gif instead of showing a thumbnail. Requires online mode to be enabled."}
                 >
                     <RadioButton
@@ -245,6 +330,7 @@
 
                 <RadioGroup
                     title={"Hide/blur spoilers"}
+                    settingId="settings-spoilers"
                 >
                     <RadioButton
                         title={"Yes"}
@@ -271,7 +357,7 @@
                     <div class="title">Accessibility</div>
                 </div>
 
-                <RadioGroup title="Reduced motion" description="Use still emoji previews, reduce interface transitions, and pause animated attachments and stickers until you open or play them.">
+                <RadioGroup title="Reduced motion" settingId="settings-reduced-motion" description="Use still emoji previews, reduce interface transitions, and pause animated attachments and stickers until you open or play them.">
                     <RadioButton title="Sync with device" name="motionPreference" value="system" bind:group={$motionPreference} />
                     <RadioButton title="Reduce motion" name="motionPreference" value="reduce" bind:group={$motionPreference} />
                     <RadioButton title="Allow motion" name="motionPreference" value="allow" bind:group={$motionPreference} />
@@ -279,7 +365,7 @@
 
                 <hr>
 
-                <RadioGroup title="Role colors" description="Choose how role colors appear on names and role mentions.">
+                <RadioGroup title="Role colors" settingId="settings-role-colors" description="Choose how role colors appear on names and role mentions.">
                     <RadioButton title="Show colors in names" name="roleColorDisplay" value="name" bind:group={$roleColorDisplay} />
                     <RadioButton title="Show colors next to names" name="roleColorDisplay" value="dot" bind:group={$roleColorDisplay} />
                     <RadioButton title="Hide role colors" name="roleColorDisplay" value="none" bind:group={$roleColorDisplay} />
@@ -290,6 +376,7 @@
 
                 <RadioGroup
                     title={"Discord font"}
+                    settingId="settings-discord-font"
                 >
                     <RadioButton
                         title={"gg sans (new discord font)"}
@@ -339,6 +426,7 @@
 
                 <RadioGroup
                     title={"Show memory usage"}
+                    settingId="settings-memory-usage"
                 >
                     <RadioButton
                         title={"Disabled"}
@@ -396,10 +484,21 @@
         padding-left: 30px;
         padding-right: 10px;
         align-items: flex-end;
+        overflow-y: auto;
     }
 
+    .settings-search, .search-results { box-sizing: border-box; width: min(210px, 100%); }
+    .settings-search { display: flex; align-items: center; gap: 8px; padding: 0 8px; margin-bottom: 15px;
+        min-height: 34px; background: var(--rail); color: var(--muted); border-radius: 6px; }
+    .settings-search input { flex: 1; min-width: 0; color: var(--text-normal); font-size: 14px; }
+    .settings-search:focus-within { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+    .settings-search input:focus-visible { outline: none; }
+    .search-result { display: grid; gap: 2px; padding-inline: 10px; }
+    .search-result small, .search-results p { color: var(--muted); font-size: 12px; }
+    .search-results p { padding-inline: 8px; }
     .tab {
-        width: 200px;
+        box-sizing: border-box;
+        width: min(210px, 100%);
         border-radius: 5px;
         cursor: pointer;
 
@@ -430,7 +529,7 @@
     }
 
     .tabs .category {
-        width: 200px;
+        width: min(210px, 100%);
         color:var(--subtle);
         font-weight: 700;
         text-transform: uppercase;
