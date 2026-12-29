@@ -6,6 +6,7 @@
     import SharedItems from './lib/SharedItems.svelte'
     import Inbox from './lib/Inbox.svelte'
     import ArchiveSwitcher from './lib/ArchiveSwitcher.svelte'
+    import UserSelectionModal from './lib/accountswitcher/UserSelectionModal.svelte'
     import Authors from './lib/Authors.svelte'
     import RoleMembers from './lib/RoleMembers.svelte'
     import { archive, closeAuthors, markGuildRead, markRead } from './js/stores/archive.svelte'
@@ -213,7 +214,7 @@
     }
 
     async function shortcut(event: KeyboardEvent) {
-        if (event.defaultPrevented || event.isComposing || $contextMenu || $manualLinkCopy || archive.panel || archive.roleMembers) return
+        if (event.defaultPrevented || event.isComposing || $contextMenu || $manualLinkCopy || archive.panel || archive.roleMembers || archive.choosingUser) return
         const key = event.key.toLowerCase()
         const mod = event.ctrlKey || event.metaKey
         if (gallery.isGalleryShown || document.fullscreenElement) return
@@ -503,6 +504,7 @@
       oncancel={event => { event.preventDefault(); layoutState.hideSettings() }}>
       <Settings active={layoutState.settingsshown} />
   </dialog>
+  <UserSelectionModal bind:showModal={archive.choosingUser} guildId={guildState.guildId} />
   <ContextMenu />
 </div>
 

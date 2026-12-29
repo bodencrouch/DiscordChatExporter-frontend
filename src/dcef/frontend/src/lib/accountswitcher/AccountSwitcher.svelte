@@ -1,25 +1,21 @@
 <script lang="ts">
     import { archive } from "../../js/stores/archive.svelte";
-    import { getGuildState } from "../../js/stores/guildState.svelte";
     import { getLayoutState } from "../../js/stores/layoutState.svelte";
     import { currentUserName1, currentUserName2, currentUserPhoto } from "../../js/stores/settingsStore.svelte";
     import Icon from "../icons/Icon.svelte";
     import AutocompleteUser from "./AutocompleteUser.svelte";
-    import UserSelectionModal from "./UserSelectionModal.svelte";
     import ArchiveIcon from '../ArchiveIcon.svelte'
 
-    let modal: UserSelectionModal;
     let muted = $state(false)
     let deafened = $state(false)
 
-    const guildState = getGuildState()
     const layoutState = getLayoutState()
 </script>
 
 <div id="bottom-bar">
     <div style="flex: 1; min-width: 0;">
         <AutocompleteUser photo={$currentUserPhoto} name1={$currentUserName1} name2={$currentUserName2} on:click={event => {
-            if (event.currentTarget instanceof HTMLElement) modal.restoreFocus(event.currentTarget);
+            if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({preventScroll: true})
             archive.choosingUser = true;
         }}/>
     </div>
@@ -38,7 +34,6 @@
         <Icon name="other/settings" width={20} />
     </button>
 </div>
-<UserSelectionModal bind:this={modal} bind:showModal={archive.choosingUser} guildId={guildState.guildId}/>
 
 <style>
     #bottom-bar > button {
