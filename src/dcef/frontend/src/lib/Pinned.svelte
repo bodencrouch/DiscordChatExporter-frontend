@@ -1,8 +1,11 @@
 <script lang="ts">
-    import { onMount, tick, untrack } from 'svelte'
+    import { tick, untrack } from 'svelte'
     import type { Message as ArchivedMessage } from '../js/interfaces'
     import { fetchArchivePins } from '../js/stores/api'
     import { messageIsPinned, pinOverrides } from '../js/stores/pins.svelte'
+    import { getLayoutState } from '../js/stores/layoutState.svelte'
+    import { contextMenu } from '../js/stores/menuStore'
+    import Menu from './components/menu/Menu.svelte'
     import { getGuildState } from '../js/stores/guildState.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Icon from './icons/Icon.svelte'
@@ -11,6 +14,8 @@
 
     let { channelId, id, onClose }: { channelId: string; id: string; onClose: () => void } = $props()
     const guild = getGuildState()
+    const layout = getLayoutState()
+    let dialog = $state<HTMLDialogElement>()
     let closeButton: HTMLButtonElement
     let list: HTMLDivElement
     let messages = $state<ArchivedMessage[]>([])
@@ -134,9 +139,29 @@
         }
     }
 
-    onMount(() => {
-        closeButton.focus({preventScroll: true})
+    $effect(() => {
+        const element = dialog
+        const mobile = layout.mobile
+        if (!element) return
+        const current = document.activeElement
+        if (element.open) element.close()
+        if (mobile) element.showModal()
+        else element.show()
+        const focusTarget = current instanceof HTMLElement && element.contains(current) ? current : closeButton
+        focusTarget?.focus({preventScroll: true})
     })
+
+    $effect(() => {
+        const element = dialog
+        return () => {
+            if ($contextMenu?.trigger && element?.contains($contextMenu.trigger)) contextMenu.set(null)
+        }
+    })
+
+    function cancel(event: Event) {
+        event.preventDefault()
+        onClose()
+    }
 
     $effect(() => {
         overridesKey
@@ -147,6 +172,9 @@
     })
 </script>
 
+<dialog bind:this={dialog} data-pins-dialog data-context-host={layout.mobile ? '' : undefined}
+    aria-label="Pinned messages" class:sheet={layout.mobile}
+    oncancel={cancel} onclick={event => { if (layout.mobile && event.target === dialog) onClose() }}>
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section {id} aria-label="Pinned messages" onkeydown={keyboard}>
     <header>
@@ -175,8 +203,39 @@
         {/if}
     </div>
 </section>
+    {#if layout.mobile && $contextMenu && dialog?.contains($contextMenu.trigger)}
+        {#key $contextMenu}<Menu menu={$contextMenu} />{/key}
+    {/if}
+</dialog>
 
 <style>
+    dialog {
+        position: static;
+        box-sizing: border-box;
+        width: 100%;
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        overflow: visible;
+        background: transparent;
+        color: var(--text);
+    }
+    dialog.sheet {
+        position: fixed;
+        inset: auto 0 0;
+        max-height: none;
+        padding-bottom: env(safe-area-inset-bottom);
+        background: var(--sidebar);
+        border-radius: 16px 16px 0 0;
+    }
+    dialog.sheet section {
+        max-height: min(600px, calc(86dvh - env(safe-area-inset-bottom)));
+        border-radius: inherit;
+        border-bottom: 0;
+    }
+    dialog::backdrop { background: #0b0b10b8; }
+
     section {
         display: flex;
         flex-direction: column;

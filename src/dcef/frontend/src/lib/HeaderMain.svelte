@@ -39,8 +39,9 @@
     }
 
     let pinButton = $state<HTMLButtonElement>()
-    function closePins() {
+    async function closePins() {
         layoutState.hideChannelPinned()
+        await tick()
         pinButton?.focus({preventScroll: true})
     }
     const searchState = getSearchState();
@@ -234,7 +235,6 @@
             position: absolute;
             top: 30px;
             right: 0px;
-            @media(max-width: 799px) { position: fixed; top: 46px; right: 3vw; }
 
             width: min(400px, 94vw);
             z-index: 500;
