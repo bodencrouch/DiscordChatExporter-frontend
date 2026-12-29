@@ -31,7 +31,10 @@
         onclick={() => deafened = !deafened}>
         <ArchiveIcon name="headphones" size={18} />
     </button>
-    <button title="User Settings" id="settings" onclick={layoutState.showSettings}>
+    <button type="button" title="User Settings" id="settings" aria-haspopup="dialog" onclick={event => {
+        event.currentTarget.focus({preventScroll: true})
+        layoutState.showSettings()
+    }}>
         <Icon name="other/settings" width={20} />
     </button>
 </div>

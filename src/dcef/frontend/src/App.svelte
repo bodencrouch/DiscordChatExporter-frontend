@@ -219,11 +219,9 @@
         if (gallery.isGalleryShown || document.fullscreenElement) return
         if (profile.shown || document.querySelector('dialog[data-reactions-dialog][open], dialog[data-server-folder-dialog][open], dialog[data-reaction-picker][open]')) return
         const modal = document.querySelector<HTMLElement>('.gallery-wrapper .gallery-closebtn')
-        if (modal || layoutState.settingsshown) {
-            if (key === 'escape') {
-                if (modal) modal.click()
-                else layoutState.hideSettings()
-            }
+        if (layoutState.settingsshown) return
+        if (modal) {
+            if (key === 'escape') modal.click()
             return
         }
         if (mod && key === '/') {
@@ -366,6 +364,13 @@
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
+    let settingsDialog = $state<HTMLDialogElement>()
+    $effect(() => {
+        const dialog = settingsDialog
+        if (!dialog) return
+        if (layoutState.settingsshown && !dialog.open) dialog.showModal()
+        else if (!layoutState.settingsshown && dialog.open) dialog.close()
+    })
     const sidebarWidthKey = 'dcef.channelSidebarWidth.v1'
     const minimumSidebarWidth = 180
     const maximumSidebarWidth = $derived(Math.min(420, Math.floor(layoutState.windowWidth *
@@ -446,7 +451,6 @@
 <div style="width: 100%;height: 100%;">
   <main
     {@attach attachDrawerSwipe}
-    inert={layoutState.settingsshown}
     class:mobile={layoutState.mobile} class:desktop={!layoutState.mobile}
     class:searchshown={layoutState.searchshown} class:searchhidden={!layoutState.searchshown}
     class:mobilesidepanelshown={layoutState.mobilesidepanelshown} class:mobilesidepanelhidden={!layoutState.mobilesidepanelshown}
@@ -495,23 +499,27 @@
         <Thread />
       </div>
     </main>
-  <div class="settings" class:settingsshown={layoutState.settingsshown}><Settings /></div>
+  <dialog bind:this={settingsDialog} class="settings-dialog" aria-label="User Settings"
+      oncancel={event => { event.preventDefault(); layoutState.hideSettings() }}>
+      <Settings active={layoutState.settingsshown} />
+  </dialog>
   <ContextMenu />
 </div>
 
 <style>
-  .settings {
-    position: absolute;
-    top: 0;
-    left: 0;
+  .settings-dialog {
+    position: fixed;
+    inset: 0;
     width: 100%;
     height: 100%;
-    display: none;
-    z-index: 200;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
     background-color: var(--sidebar);
-  }
-  .settings.settingsshown {
-    display: block;
+    color: var(--text);
   }
 
 
