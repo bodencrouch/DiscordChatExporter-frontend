@@ -1,23 +1,19 @@
 <script lang="ts">
     import type { Message } from '../../js/interfaces'
-    import { archive, markUnread, toggleBookmark, notify } from '../../js/stores/archive.svelte'
+    import { archive, toggleBookmark } from '../../js/stores/archive.svelte'
     import { contextMenu } from '../../js/stores/menuStore'
     import { copyLink } from '../../js/stores/linkClipboard'
     import { localEmoji, openReactionPicker, quickReactions, reactionKey, toggleLocalReaction } from '../../js/stores/localReactions.svelte'
-    import { archiveMessageLink, copyTextToClipboard } from '../../js/helpers'
-    import { jumpToMessage, messageCopyText, onMessageRightClick } from './messageRightClick'
+    import { archiveMessageLink } from '../../js/helpers'
+    import { jumpToMessage, onMessageRightClick } from './messageRightClick'
     import ArchiveIcon from '../ArchiveIcon.svelte'
     import ReactionEmoji from './ReactionEmoji.svelte'
     let { message, showJump = false, showMore = true }: {message: Message; showJump?: boolean; showMore?: boolean} = $props()
-    let text = $derived(messageCopyText(message))
     let saved = $derived(archive.bookmarks.some(item => item.id === message._id))
     let more = $state<HTMLButtonElement>()
     const expanded = $derived(Boolean(more && $contextMenu?.trigger === more))
     const quick = $derived(showJump ? [] : quickReactions(message.guildId))
     const selected = $derived(new Set(localEmoji(message._id).map(reactionKey)))
-    async function copy(text: string) {
-        notify(await copyTextToClipboard(text) ? 'Copied to clipboard' : 'Clipboard unavailable')
-    }
 </script>
 
 {#if showJump}
@@ -38,14 +34,16 @@
             <button type="button" title="Add Reaction" aria-haspopup="dialog" onclick={event => openReactionPicker(message, event.currentTarget)}>
                 <ArchiveIcon name="reaction" size={17} />
             </button>
+            <button type="button" aria-label="Reply" title="Replying is unavailable in this archive" disabled>
+                <ArchiveIcon name="reply" size={18} />
+            </button>
+            <button type="button" aria-label="Forward" title="Forwarding is unavailable in this archive" disabled>
+                <ArchiveIcon name="forwardMessage" size={18} />
+            </button>
             <button type="button" title={saved ? 'Remove bookmark' : 'Save message'} aria-pressed={saved} onclick={() => toggleBookmark(message)}>
                 <ArchiveIcon name="saved" size={17} filled={saved} />
             </button>
-            {#if text}
-                <button type="button" title="Copy message text" onclick={() => copy(text)}><ArchiveIcon name="copy" size={17} /></button>
-            {/if}
             <button type="button" title="Copy message link" onclick={() => copyLink('Copy Message Link', archiveMessageLink(message))}><ArchiveIcon name="link" size={17} /></button>
-            <button type="button" title="Mark unread" onclick={() => markUnread(message)}><ArchiveIcon name="unread" size={17} /></button>
             {@render moreButton()}
         </div>
     </div>
@@ -68,7 +66,8 @@
     :global(.message[data-id]:has(:focus-visible)) > .actions-slot > .actions,
     .actions.expanded { opacity: 1; pointer-events: auto; }
     button { width: 32px; height: 32px; display: grid; place-items: center; color: var(--text-normal); cursor: pointer; border-radius: 6px; }
-    button:hover { background: var(--hover); color: var(--text); }
+    button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+    button:disabled { color: var(--muted); opacity: .72; cursor: default; }
     button[aria-pressed=true] { color: #9ca7ff; }
     .quick-reaction[aria-pressed=true] { background: var(--surface-selected); }
     .quick-reaction + button:not(.quick-reaction) { margin-inline-start: 3px; }
