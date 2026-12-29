@@ -9,7 +9,7 @@ export type MenuItem = {
     name: string
     divider?: boolean
     disabled?: boolean
-    icon?: 'copy' | 'link' | 'saved' | 'search' | 'members' | 'info' | 'media'
+    icon?: 'copy' | 'link' | 'saved' | 'search' | 'members' | 'info' | 'media' | 'bell'
 } & ({ action: () => unknown; children?: never; reaction?: { emoji: Emoji; checked: boolean } }
     | { children: MenuItem[]; action?: never; reaction?: never })
 type Menu = { items: MenuItem[], x: number, y: number, trigger: HTMLElement | null }
@@ -33,4 +33,8 @@ export function copyItem(name: string, text: string, divider = false): MenuItem 
     return { name, divider, icon: name.includes('Link') ? 'link' : 'copy', action: async () => {
         notify(await copyTextToClipboard(text) ? 'Copied to clipboard' : 'Clipboard unavailable')
     }}
+}
+
+export function disabledMenuItem(name: string, options: Pick<MenuItem, 'icon' | 'divider'> = {}): MenuItem {
+    return {name, ...options, disabled: true, action: () => {}}
 }
