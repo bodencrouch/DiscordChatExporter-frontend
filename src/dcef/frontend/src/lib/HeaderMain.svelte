@@ -1,6 +1,6 @@
 <script lang="ts">
     import { tick } from "svelte"
-    import { channelKind, supportsThreads } from "../js/channelGroups"
+    import { channelKind, supportsThreads, voiceChannelInfo } from "../js/channelGroups"
     import { channelMenu } from "./menuchannels/channelMenu"
     import { archive, openChannelDetails, openSavedMessages, openThreads } from '../js/stores/archive.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
@@ -21,6 +21,7 @@
     const layoutState = getLayoutState()
     const kind = $derived(guildState.channel ? channelKind(guildState.channel.type) : null)
     const directConversation = $derived(kind === 'DirectTextChat' || kind === 'DirectGroupTextChat')
+    const voice = $derived(kind ? voiceChannelInfo(kind) : null)
     let pinButton = $state<HTMLButtonElement>()
     function closePins() {
         layoutState.hideChannelPinned()
@@ -79,6 +80,12 @@
             {/if}
         </div>
         <div class="other-wrapper">
+            {#if voice}
+                <button type="button" class="icon" aria-label={voice.join}
+                    title={voice.join + ' is unavailable in this archive'} disabled>
+                    <ArchiveIcon name="phone" />
+                </button>
+            {/if}
             {#if directConversation}
                 <button type="button" class="icon" aria-label="Start Voice Call" title="Voice calls are unavailable in this archive" disabled>
                     <ArchiveIcon name="phone" />

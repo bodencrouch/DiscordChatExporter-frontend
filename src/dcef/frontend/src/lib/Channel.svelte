@@ -14,6 +14,7 @@
     import Message from "./message/Message.svelte";
     import UnavailableMessageActions from './message/UnavailableMessageActions.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
+    import { voiceChannelInfo } from '../js/channelGroups'
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
@@ -53,7 +54,11 @@
 {/snippet}
 
 {#snippet empty()}
-    <div class="empty">No messages available in this export.</div>
+    {#if guildState.channel && voiceChannelInfo(guildState.channel.type)}
+        <ChannelStart channelName={guildState.channel.name} channel={guildState.channel} empty />
+    {:else}
+        <div class="empty">No messages available in this export.</div>
+    {/if}
 {/snippet}
 
 {#snippet browseConversations()}

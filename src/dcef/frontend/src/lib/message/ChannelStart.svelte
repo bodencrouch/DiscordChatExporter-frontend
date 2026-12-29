@@ -1,7 +1,7 @@
 <script lang="ts">
     import type { Author, Channel } from '../../js/interfaces'
     import type { Snippet } from 'svelte'
-    import { channelKind } from '../../js/channelGroups'
+    import { channelKind, voiceChannelInfo } from '../../js/channelGroups'
     import Icon from '../icons/Icon.svelte'
     import ChannelIcon from '../menuchannels/ChannelIcon.svelte'
     import MessageAuthorName from './MessageAuthorName.svelte'
@@ -12,9 +12,11 @@
     export let messageAuthor: Author | undefined = undefined
     export let starter: Author | undefined = undefined
     export let children: Snippet | undefined = undefined
+    export let empty = false
 
     $: kind = channel && channelKind(channel.type)
     $: direct = kind === 'DirectTextChat' || kind === 'DirectGroupTextChat'
+    $: voice = kind ? voiceChannelInfo(kind) : null
 </script>
 
 {#if isThread}
@@ -39,6 +41,10 @@
             <div class="subtitle">
                 {kind === 'DirectGroupTextChat' ? 'This is the beginning of this group conversation.' : 'This is the beginning of your direct message history with ' + channelName + '.'}
             </div>
+        {:else if voice}
+            <div class="channel-icon"><ChannelIcon {channel} width={36} /></div>
+            <h2 class="title">{channelName}</h2>
+            <div class="subtitle">{voice.label} · {empty ? 'No archived messages' : 'Archived chat'}</div>
         {:else}
             <div class="channel-icon"><ChannelIcon {channel} width={42} /></div>
             <h2 class="title">Welcome to #{channelName}!</h2>
