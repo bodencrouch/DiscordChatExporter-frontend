@@ -1,11 +1,12 @@
 import { archiveMessageLink, checkUrl, originalDiscordMessageLink, referencedArchiveMessage, referencedMessageLocation, type MessageLocation } from '../../js/helpers'
+import { supportsThreads } from '../../js/channelGroups'
 import { componentText } from '../../js/messageComponents'
 import type { Author, ForwardedMessage, Message, ReactionUser } from '../../js/interfaces'
-import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
+import { copyItem, disabledMenuItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { setCurrentUser } from '../../js/stores/settingsStore.svelte'
 import { archive, markUnread } from '../../js/stores/archive.svelte'
 import { localEmoji, openReactionPicker, quickReactions, reactionKey, toggleLocalReaction } from '../../js/stores/localReactions.svelte'
-import { findThreadStartedByMessage, getGuildState } from '../../js/stores/guildState.svelte'
+import { findChannel, findThreadStartedByMessage, getGuildState } from '../../js/stores/guildState.svelte'
 import { openArchiveDestination } from '../../js/stores/archiveNavigation'
 import { getLayoutState } from '../../js/stores/layoutState.svelte'
 import { getSearchState } from '../search/searchState.svelte'
@@ -215,9 +216,10 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     if (text) items.push(copyItem('Copy Text', text, true))
     const viewReactions = row?.querySelector<HTMLButtonElement>('.message-view-reactions')
     items.push(
-        {name: 'Reply', disabled: true, action: () => {}},
-        {name: 'Edit Message', disabled: true, action: () => {}},
-        {name: 'Delete Message', disabled: true, action: () => {}},
+        disabledMenuItem('Reply'),
+        disabledMenuItem('Forward'),
+        disabledMenuItem('Edit Message'),
+        disabledMenuItem('Delete Message'),
     )
     items.push({name: 'Add Reaction', action: () => openReactionPicker(message, opener)})
     const selectedReactions = new Set(localEmoji(message._id).map(reactionKey))
@@ -231,6 +233,9 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     if (startedThread) {
         items.push({name: 'Open Thread', action: () =>
             openArchiveDestination({guild: startedThread.guildId, channel: startedThread._id})})
+    } else {
+        const source = findChannel(message.channelId)
+        if (source && supportsThreads(source)) items.push(disabledMenuItem('Create Thread'))
     }
     items.push(pinMenuItem(message))
     items.push(bookmarkMenuItem(message))
