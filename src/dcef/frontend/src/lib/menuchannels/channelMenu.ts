@@ -1,5 +1,6 @@
 import { muteMenuItem, unreadIndicator } from '../../js/stores/mutedConversations.svelte'
 import { tick } from 'svelte'
+import { supportsThreads } from '../../js/channelGroups'
 import { isDirectMessageClosed, setDirectMessageClosed } from '../../js/stores/closedDirectMessages.svelte'
 import { archiveLink, archiveMessageLink, originalDiscordChannelLink, originalDiscordMessageLink } from '../../js/helpers'
 import type { Channel } from '../../js/interfaces'
@@ -70,7 +71,8 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
     const parent = thread ? undefined : findChannel(channel._id)
     const items: MenuItem[] = [
         {name: 'View ' + kind + ' Details', icon: 'info', action: () => openChannelDetails(channel, opener)},
-        ...(parent?.threads.length && opener ? [{name: 'Browse Threads', icon: 'search' as const, action: () => openThreads(parent, opener)}] : []),
+        ...(parent && opener && (supportsThreads(parent) || parent.threads.length)
+            ? [{name: 'Browse Threads', icon: 'search' as const, action: () => openThreads(parent, opener)}] : []),
         {name: 'Shared Media', icon: 'media', action: () => openSharedItems(channel)},
         {name: 'Search in ' + kind, icon: 'search', action: () => {
             if (opener?.closest('dialog')) archive.panel = ''

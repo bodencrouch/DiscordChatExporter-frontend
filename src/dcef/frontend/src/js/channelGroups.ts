@@ -17,6 +17,11 @@ export function isThreadChannel(channel: Pick<Channel, 'type'>) {
     return threadKinds.has(channelKind(channel.type))
 }
 
+export function supportsThreads(channel: Pick<Channel, 'type'>) {
+    const kind = channelKind(channel.type)
+    return kind === 'GuildTextChat' || kind === 'GuildNews'
+}
+
 function compareIds(a: string, b: string) {
     return a.padStart(24, '0').localeCompare(b.padStart(24, '0'))
 }
