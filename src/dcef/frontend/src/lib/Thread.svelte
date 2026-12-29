@@ -7,6 +7,7 @@
     import UnreadDivider from './UnreadDivider.svelte'
     import ConversationFooter from './ConversationFooter.svelte'
     import { archive, openChannelDetails, toggleFollowedThread } from '../js/stores/archive.svelte'
+    import { contextMenu } from '../js/stores/menuStore'
     import { closeArchiveThread } from '../js/stores/archiveNavigation'
     import { archiveLink, isDateDifferent } from "../js/helpers";
     import { fetchMessages } from "../js/stores/api";
@@ -25,7 +26,12 @@
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
+    let moreButton = $state<HTMLButtonElement>()
     let pinButton = $state<HTMLButtonElement>()
+    function showThreadMenu(event: MouseEvent) {
+        if (guildState.thread) channelMenu(event, guildState.thread, true)
+    }
+
     function closePins() {
         layoutState.hideThreadPinned()
         pinButton?.focus({preventScroll: true})
@@ -91,7 +97,7 @@
                     {/if}
                     <div class="thread-title">
                         <ChannelIcon channel={guildState.thread} width={18} />
-                        <button data-context aria-haspopup="dialog" oncontextmenu={e => guildState.thread && channelMenu(e, guildState.thread, true)}
+                        <button data-context aria-haspopup="dialog" oncontextmenu={showThreadMenu}
                             onclick={e => guildState.thread && openChannelDetails(guildState.thread, e.currentTarget)}>{guildState.thread.name}</button>
                     </div>
                 </div>
@@ -130,6 +136,12 @@
             <button type="button" class="thread-action" aria-label={viewAction} title={viewAction}
                 onclick={layoutState.toggleThreadExpanded}>
                 <ArchiveIcon name={layoutState.threadExpanded ? 'fullscreenExit' : 'fullscreen'} size={18} />
+            </button>
+            <button type="button" class="thread-action" data-context bind:this={moreButton}
+                aria-label="More thread options" title="More thread options" aria-haspopup="menu"
+                aria-expanded={!!moreButton && $contextMenu?.trigger === moreButton}
+                onclick={showThreadMenu} oncontextmenu={showThreadMenu}>
+                <ArchiveIcon name="more" size={20} />
             </button>
         {/if}
         <button aria-label="Close thread" onclick={() => closeArchiveThread(true)} style="cursor:pointer; display: grid; place-items: center;">
@@ -180,7 +192,7 @@
     .follow:hover, .follow[aria-pressed="true"] { color: var(--text); background: var(--hover); }
     .thread-tags { flex: none; padding: 6px 14px; border-bottom: 1px solid var(--edge); }
     .thread-action { color: var(--muted); padding: 4px; border-radius: 5px; display: grid; place-items: center; cursor: pointer; }
-    .thread-action:hover { background: var(--hover); color: var(--text); }
+    .thread-action:hover, .thread-action[aria-expanded="true"] { background: var(--hover); color: var(--text); }
     .pin-wrapper {
         .pin-btn {
             cursor: pointer;
