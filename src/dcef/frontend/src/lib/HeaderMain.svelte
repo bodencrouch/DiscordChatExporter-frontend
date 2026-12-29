@@ -115,7 +115,7 @@
             {/if}
             {#if layoutState.mobile}
                 <InboxButton />
-                <button class="icon" title="Saved messages" onclick={event => openSavedMessages(event.currentTarget)}><ArchiveIcon name="saved" /></button>
+                <button class="icon" data-saved-toggle title="Saved messages" aria-haspopup="dialog" aria-expanded={archive.panel === 'saved'} onclick={event => openSavedMessages(event.currentTarget)}><ArchiveIcon name="saved" /></button>
             {/if}
             {#if !layoutState.mobile && guildState.guildId && guildState.channelId}
                 <button type="button" bind:this={notificationsButton} class="icon"

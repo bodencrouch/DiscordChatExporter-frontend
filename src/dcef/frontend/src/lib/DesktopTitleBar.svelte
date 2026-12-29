@@ -16,7 +16,7 @@
     </div>
     <span class="title">{title}</span>
     <div class="tools" role="group" aria-label="Archive tools">
-        <button type="button" title="Saved messages" aria-label="Saved messages" aria-haspopup="dialog"
+        <button type="button" data-saved-toggle title="Saved messages" aria-expanded={archive.panel === 'saved'} aria-label="Saved messages" aria-haspopup="dialog"
             onclick={event => openSavedMessages(event.currentTarget)}><ArchiveIcon name="saved" size={18} /></button>
         <InboxButton />
         <button type="button" title="Help" aria-label="Help" aria-haspopup="dialog"

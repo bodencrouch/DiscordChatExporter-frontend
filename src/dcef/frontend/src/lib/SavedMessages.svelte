@@ -4,6 +4,7 @@
     import type { Message as ArchivedMessage } from '../js/interfaces'
     import { archiveMessageBatchSize, fetchArchiveMessagePreviews, messageLocationKey, validMessageLocation } from '../js/stores/api'
     import { archive, removeBookmark, takeSavedMessagesOpener, type Bookmark } from '../js/stores/archive.svelte'
+    import { getLayoutState } from '../js/stores/layoutState.svelte'
     import { contextMenu, copyItem, showMenu } from '../js/stores/menuStore'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import Menu from './components/menu/Menu.svelte'
@@ -12,12 +13,14 @@
     import { messageKeyboardItem } from './message/messageKeyboard'
     import { jumpToMessage, messageCopyText, onMessageRightClick } from './message/messageRightClick'
 
+    const layout = getLayoutState()
     const pageSize = archiveMessageBatchSize
     let dialog = $state<HTMLDialogElement>()
     let closeButton = $state<HTMLButtonElement>()
     let searchInput = $state<HTMLInputElement>()
     let list = $state<HTMLDivElement>()
-    let opener: HTMLElement | null = null
+    let opener = $state.raw<HTMLElement | null>(null)
+    const anchored = $derived(!layout.mobile && !!opener)
     let query = $state('')
     let requestedPage = $state(0)
     let previews = $state<Record<string, ArchivedMessage | null>>({})
@@ -167,21 +170,84 @@
         showMenu(event, items, control)
     }
 
-    async function dismiss(event?: Event) {
+    function visibleControl(element: HTMLElement | null): element is HTMLElement {
+        return !!element?.getClientRects().length && getComputedStyle(element).visibility === 'visible'
+            && !element.closest('[inert]')
+    }
+
+    function refreshOpener() {
+        if (!visibleControl(opener)) {
+            opener = Array.from(document.querySelectorAll<HTMLElement>('[data-saved-toggle]')).find(visibleControl) ?? null
+        }
+    }
+
+    async function dismiss(event?: Event, restoreFocus = true) {
         event?.preventDefault()
         dialog?.close()
         archive.panel = ''
+        if (!restoreFocus) return
         await tick()
-        if (opener?.isConnected) opener.focus({ preventScroll: true })
+        refreshOpener()
+        if (visibleControl(opener)) opener.focus({preventScroll: true})
     }
 
     onMount(() => {
         const element = dialog
         if (!element) return
         opener = takeSavedMessagesOpener()
-        element.showModal()
-        searchInput?.focus()
+        refreshOpener()
+        const controller = new AbortController()
+        const {signal} = controller
+
+        function place() {
+            if (!element || !anchored || !opener) return
+            const bounds = opener.getBoundingClientRect()
+            element.style.setProperty('--saved-anchor-right', bounds.right + 'px')
+            element.style.setProperty('--saved-anchor-bottom', bounds.bottom + 'px')
+        }
+
+        function present() {
+            if (!element || signal.aborted) return
+            place()
+            if (element.open && element.matches(':modal') === !anchored) return
+            if (element.open) element.close()
+            if (anchored) element.show()
+            else element.showModal()
+            const focusTarget = searchInput ?? closeButton
+            focusTarget?.focus({preventScroll: true})
+        }
+
+        async function resize() {
+            await tick()
+            if (signal.aborted) return
+            refreshOpener()
+            // A profile opened from the list stays in front until it closes.
+            if (!document.querySelector('dialog:modal:not([data-saved-dialog])')) present()
+        }
+
+        function dismissOutside(event: Event) {
+            if (!anchored || !element?.open || archive.panel !== 'saved') return
+            const path = event.composedPath()
+            if (path.includes(element) || (opener && path.includes(opener))) return
+            if (event.target instanceof Element && event.target.closest('dialog:modal')) return
+            void dismiss(undefined, false)
+        }
+
+        present()
+        window.addEventListener('resize', resize, {signal})
+        window.addEventListener('scroll', place, {capture: true, passive: true, signal})
+        document.addEventListener('close', event => {
+            if (event.target !== element) void resize()
+        }, {capture: true, signal})
+        document.addEventListener('pointerdown', dismissOutside, {capture: true, signal})
+        document.addEventListener('focusin', dismissOutside, {signal})
+        document.addEventListener('keydown', event => {
+            if (anchored && event.key === 'Escape' && event.target === opener && !event.defaultPrevented && !$contextMenu) {
+                void dismiss(event)
+            }
+        }, {signal})
         return () => {
+            controller.abort()
             if ($contextMenu?.trigger?.closest('dialog') === element) contextMenu.set(null)
             element.close()
         }
@@ -189,8 +255,9 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
-<dialog bind:this={dialog} data-context-host aria-label="Saved messages" oncancel={dismiss}
-    onkeydown={keyboard} onclick={event => { if (event.target === dialog) void dismiss() }}>
+<dialog bind:this={dialog} data-context-host data-saved-dialog aria-label="Saved messages" oncancel={dismiss}
+    class:anchored class:sheet={layout.mobile}
+    onkeydown={keyboard} onclick={event => { if (!anchored && event.target === dialog) void dismiss() }}>
     <section>
         <header class="title">
             <h2>Saved messages</h2>
@@ -262,8 +329,34 @@
         color: var(--text);
         background: var(--sidebar);
     }
+    dialog.anchored {
+        --saved-width: min(520px, calc(100vw - 16px));
+        --saved-top: min(calc(var(--saved-anchor-bottom) + 6px), max(8px, calc(100dvh - 160px)));
+        position: fixed;
+        inset: auto;
+        top: var(--saved-top);
+        left: clamp(8px, calc(var(--saved-anchor-right) - var(--saved-width)), calc(100vw - var(--saved-width) - 8px));
+        width: var(--saved-width);
+        margin: 0;
+        z-index: 200;
+        box-shadow: 0 12px 32px #0006;
+    }
+    dialog.anchored > section { max-height: min(760px, calc(100dvh - var(--saved-top) - 10px)); }
+    dialog.sheet {
+        position: fixed;
+        inset: auto 0 0;
+        box-sizing: border-box;
+        width: 100%;
+        max-width: none;
+        max-height: none;
+        margin: 0;
+        border-radius: 16px 16px 0 0;
+        border-bottom: 0;
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+    dialog.sheet > section { max-height: min(760px, calc(86dvh - env(safe-area-inset-bottom))); }
     dialog::backdrop { background: #060609ad; }
-    section { display: flex; flex-direction: column; gap: 10px; max-height: min(760px, 88dvh); padding: 14px; }
+    section { box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; max-height: min(760px, 88dvh); padding: 14px; }
     header, nav { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     h2 { margin: 0; font-size: 19px; }
     button, a { display: grid; place-items: center; padding: 6px 8px; border-radius: 5px; cursor: pointer; }
