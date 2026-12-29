@@ -1,6 +1,6 @@
 <script lang="ts">
     import { tick } from "svelte"
-    import { channelKind } from "../js/channelGroups"
+    import { channelKind, supportsThreads } from "../js/channelGroups"
     import { channelMenu } from "./menuchannels/channelMenu"
     import { archive, openChannelDetails, openSavedMessages, openThreads } from '../js/stores/archive.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
@@ -81,7 +81,7 @@
                 <button id="archived-authors-toggle" class="icon" title={guildState.guildId === null && guildState.channel ? 'Conversation authors' : 'Archived authors'} aria-controls={archive.members ? 'archived-authors' : undefined}
                     aria-pressed={archive.members} onclick={() => archive.members = !archive.members}><ArchiveIcon name="members" /></button>
             {/if}
-            {#if guildState.channel?.threads.length && channelKind(guildState.channel.type) !== 'GuildForum'}
+            {#if guildState.channel && (supportsThreads(guildState.channel) || guildState.channel.threads.length) && channelKind(guildState.channel.type) !== 'GuildForum'}
                 <button title="Threads" aria-label="Threads" aria-haspopup="dialog" class="icon" onclick={event => guildState.channel && openThreads(guildState.channel, event.currentTarget)}>
                     <Icon name="channeltype/thread" width={20} />
                 </button>
