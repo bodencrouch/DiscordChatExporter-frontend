@@ -8,11 +8,15 @@
     import MessageAppearancePreview from './MessageAppearancePreview.svelte'
     import { getLayoutState } from '../../js/stores/layoutState.svelte';
     import Icon from '../icons/Icon.svelte';
+    export let active = false
     let testDate = '2020-01-16T11:04:47.215+00:00';
     let selectedTab = 'appearance';
     let settingsScroller
     let searchResults
+    let sectionTitle
+    let sectionNavigation
     let settingsQuery = ''
+    $: if (!active) settingsQuery = ''
     const sectionNames = {
         appearance: 'Appearance',
         privacy: 'Privacy & Safety',
@@ -50,6 +54,26 @@
         if (settingsScroller) settingsScroller.scrollTop = 0
     }
 
+    async function openSection(tab) {
+        selectTab(tab)
+        if (!narrow) return
+        await tick()
+        sectionTitle?.focus({preventScroll: true})
+    }
+
+    async function showSections() {
+        layoutState.showSettingsSideMenu()
+        await tick()
+        const destination = sectionNavigation?.querySelector('.tab.selected') ?? sectionNavigation?.querySelector('input')
+        destination?.focus({preventScroll: true})
+    }
+
+    async function dismissSections() {
+        layoutState.hideSettingsSideMenu()
+        await tick()
+        sectionTitle?.focus({preventScroll: true})
+    }
+
     async function openSetting([id, , tab]) {
         settingsQuery = ''
         selectTab(tab)
@@ -76,22 +100,21 @@
     }
 
     function closeBtn() {
-        settingsQuery = ''
         layoutState.hideSettings()
-        layoutState.showSettingsSideMenu()
     }
 
     const layoutState = getLayoutState()
     $: narrow = layoutState.windowWidth <= 1000
 </script>
 
-<button type="button" class="close-btn" aria-label="Close settings" on:click={closeBtn}>
+<button type="button" class="close-btn" aria-label="Close settings" aria-keyshortcuts="Escape" on:click={closeBtn}>
     <svg role="img" width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M18.4 4L12 10.4L5.6 4L4 5.6L10.4 12L4 18.4L5.6 20L12 13.6L18.4 20L20 18.4L13.6 12L20 5.6L18.4 4Z"></path></svg>
+    <span class="escape-hint" aria-hidden="true">ESC</span>
 </button>
 
 
-<div class="container" class:hidden={!layoutState.settingsshown} class:mobilemenuhidden={!layoutState.settingssidemenushown}>
-    <nav class="tabs" aria-label="Settings sections" inert={narrow && !layoutState.settingssidemenushown}>
+<div class="container" class:mobilemenuhidden={!layoutState.settingssidemenushown}>
+    <nav class="tabs" aria-label="Settings sections" bind:this={sectionNavigation} inert={narrow && !layoutState.settingssidemenushown}>
         <div class="settings-search">
             <Icon name="other/magnifying-glass" width={16} />
             <input type="search" aria-label="Search settings" placeholder="Search settings" bind:value={settingsQuery} on:keydown={handleSettingsSearch} />
@@ -109,29 +132,28 @@
             </div>
         {:else}
         <div class="category">App settings</div>
-        <button type="button" class="tab" class:selected={selectedTab == "appearance"} on:click={() => selectTab("appearance")}>Appearance</button>
-        <button type="button" class="tab" class:selected={selectedTab == "privacy"} on:click={() => selectTab("privacy")}>Privacy & Safety</button>
-        <button type="button" class="tab" class:selected={selectedTab == "accessibility"} on:click={() => selectTab("accessibility")}>Accessibility</button>
+        <button type="button" class="tab" class:selected={selectedTab == "appearance"} on:click={() => openSection("appearance")}>Appearance</button>
+        <button type="button" class="tab" class:selected={selectedTab == "privacy"} on:click={() => openSection("privacy")}>Privacy & Safety</button>
+        <button type="button" class="tab" class:selected={selectedTab == "accessibility"} on:click={() => openSection("accessibility")}>Accessibility</button>
 
         <hr>
 
         <div class="category">Advanced settings</div>
-        <button type="button" class="tab" class:selected={selectedTab == "advanced"} on:click={() => selectTab("advanced")}>Advanced</button>
+        <button type="button" class="tab" class:selected={selectedTab == "advanced"} on:click={() => openSection("advanced")}>Advanced</button>
         {/if}
     </nav>
 
     <div class="settings-scroller" bind:this={settingsScroller}>
-        <MenuOpenOverlay leftOffset={233} />
+        <MenuOpenOverlay leftOffset={233} dismiss={dismissSections} />
 
         <div class="settings" inert={narrow && layoutState.settingssidemenushown}>
+            <div class="title-wrapper">
+                <button type="button" class="hamburger-btn" aria-label="Show settings sections" on:click={showSections}>
+                    <Icon name="other/hamburger" width={20} height={20} />
+                </button>
+                <h2 class="title" tabindex="-1" bind:this={sectionTitle}>{sectionNames[selectedTab]}</h2>
+            </div>
             {#if selectedTab == "appearance"}
-                <div class="title-wrapper">
-                    <button type="button" class="hamburger-btn" aria-label="Show settings sections" on:click={layoutState.toggleSettingsSideMenu}>
-                        <Icon name="other/hamburger" width={20} height={20} />
-                    </button>
-                    <div class="title">Appearance</div>
-                </div>
-
                 <RadioGroup title="Theme" settingId="settings-theme">
                     <RadioButton title="Light" name="theme" value="light" bind:group={$theme} />
                     <RadioButton title="Dark" name="theme" value="dark" bind:group={$theme} />
@@ -279,13 +301,6 @@
             {/if}
 
             {#if selectedTab == "privacy"}
-                <div class="title-wrapper">
-                    <button type="button" class="hamburger-btn" aria-label="Show settings sections" on:click={layoutState.toggleSettingsSideMenu}>
-                        <Icon name="other/hamburger" width={20} height={20} />
-                    </button>
-                    <div class="title">Privacy & Safety</div>
-                </div>
-
                 <RadioGroup
                     title={"Online mode"}
                     settingId="settings-online-mode"
@@ -350,13 +365,6 @@
             {/if}
 
             {#if selectedTab == "accessibility"}
-                <div class="title-wrapper">
-                    <button type="button" class="hamburger-btn" aria-label="Show settings sections" on:click={layoutState.toggleSettingsSideMenu}>
-                        <Icon name="other/hamburger" width={20} height={20} />
-                    </button>
-                    <div class="title">Accessibility</div>
-                </div>
-
                 <RadioGroup title="Reduced motion" settingId="settings-reduced-motion" description="Use still emoji previews, reduce interface transitions, and pause animated attachments and stickers until you open or play them.">
                     <RadioButton title="Sync with device" name="motionPreference" value="system" bind:group={$motionPreference} />
                     <RadioButton title="Reduce motion" name="motionPreference" value="reduce" bind:group={$motionPreference} />
@@ -417,13 +425,6 @@
 
 
             {#if selectedTab == "advanced"}
-                <div class="title-wrapper">
-                    <button type="button" class="hamburger-btn" aria-label="Show settings sections" on:click={layoutState.toggleSettingsSideMenu}>
-                        <Icon name="other/hamburger" width={20} height={20} />
-                    </button>
-                    <div class="title">Advanced</div>
-                </div>
-
                 <RadioGroup
                     title={"Show memory usage"}
                     settingId="settings-memory-usage"
@@ -447,10 +448,6 @@
 </div>
 
 <style>
-    .hidden {
-        display: none !important;
-    }
-
     .container {
         position: fixed;
         top: 0;
@@ -599,6 +596,13 @@
     .close-btn:hover svg {
         color: var(--text-normal);
     }
+    .escape-hint {
+        position: absolute;
+        top: calc(100% + 5px);
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+    }
 
     .settings .title-wrapper {
         display: flex;
@@ -609,6 +613,7 @@
     }
 
     .settings .title {
+        margin: 0;
         font-weight: 600;
         font-size: 20px;
         line-height: 24px;
@@ -626,6 +631,7 @@
         display: none;
     }
     @media (max-width: 1000px) {
+        .escape-hint { display: none; }
         .hamburger-btn {
             display: block;
         }

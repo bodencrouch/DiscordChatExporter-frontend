@@ -1,12 +1,13 @@
 <script lang="ts">
     import { getLayoutState } from "../../js/stores/layoutState.svelte";
     export let leftOffset = 322;
+    export let dismiss: () => void
 	const layoutState = getLayoutState()
 </script>
 
 <button id="menu-open-overlay" type="button" tabindex="-1" aria-label="Dismiss settings sections"
     style:left={leftOffset + 'px'} class:hidden={!layoutState.settingssidemenushown}
-    onclick={layoutState.hideSettingsSideMenu}></button>
+    onclick={dismiss}></button>
 
 <style>
     #menu-open-overlay {
