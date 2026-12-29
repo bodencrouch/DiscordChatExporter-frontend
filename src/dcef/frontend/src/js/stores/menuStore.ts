@@ -9,7 +9,7 @@ export type MenuItem = {
     name: string
     divider?: boolean
     disabled?: boolean
-    icon?: 'copy' | 'link' | 'saved' | 'search' | 'members' | 'info' | 'media' | 'bell' | 'phone'
+    icon?: 'copy' | 'link' | 'saved' | 'search' | 'members' | 'info' | 'media' | 'bell' | 'phone' | 'reply' | 'forwardMessage' | 'edit' | 'trash' | 'flag'
 } & ({ action: () => unknown; children?: never; reaction?: { emoji: Emoji; checked: boolean } }
     | { children: MenuItem[]; action?: never; reaction?: never })
 type Menu = { items: MenuItem[], x: number, y: number, trigger: HTMLElement | null }

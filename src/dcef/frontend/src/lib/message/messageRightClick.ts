@@ -227,12 +227,18 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
         : messageCopyText(message)
     if (text) items.push(copyItem('Copy Text', text, true))
     const viewReactions = row?.querySelector<HTMLButtonElement>('.message-view-reactions')
+    const authorId = message.author?._id ?? ''
+    const knownAuthor = /^\d{1,24}$/.test(authorId) && /[1-9]/.test(authorId)
+    const ownMessage = knownAuthor &&
+        authorId.padStart(24, '0') === get(currentUserId).padStart(24, '0')
     items.push(
-        disabledMenuItem('Reply'),
-        disabledMenuItem('Forward'),
-        disabledMenuItem('Edit Message'),
-        disabledMenuItem('Delete Message'),
+        disabledMenuItem('Reply', {icon: 'reply'}),
+        disabledMenuItem('Forward', {icon: 'forwardMessage'}),
     )
+    const kind = messageKind(message.type)
+    if (ownMessage && !message.isDeleted && (kind === 'Default' || kind === 'Reply')) {
+        items.push(disabledMenuItem('Edit Message', {icon: 'edit'}))
+    }
     items.push({name: 'Add Reaction', action: () => openReactionPicker(message, opener)})
     const selectedReactions = new Set(localEmoji(message._id).map(reactionKey))
     items.unshift(...quickReactions(message.guildId).map(emoji => ({
@@ -258,6 +264,11 @@ export function onMessageRightClick(e: MouseEvent, message: Message, options: Me
     items.push(...messageLinkMenuItems(message, true))
     if (!anchor?.hasAttribute('data-message-source')) {
         items.push(...sourceLinkItems(message, !!(forward || message.forwardedMessage || message.reference?.type === 'Forward')))
+    }
+    if (knownAuthor && !message.isDeleted) {
+        items.push(ownMessage
+            ? disabledMenuItem('Delete Message', {icon: 'trash', divider: true})
+            : disabledMenuItem('Report Message', {icon: 'flag', divider: true}))
     }
     items.push(copyItem('Copy Message ID', BigInt(message._id).toString(), true))
     const trigger = target?.closest<HTMLElement>('a[href], time[data-context], [data-archive-image-control], [data-copy-code], [data-archive-text-preview], video[data-context], .text-spoiler[tabindex], button, input')
