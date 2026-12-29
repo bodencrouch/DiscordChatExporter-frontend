@@ -1,9 +1,10 @@
+import { get } from 'svelte/store'
 import { archiveMessageLink, checkUrl, originalDiscordMessageLink, referencedArchiveMessage, referencedMessageLocation, type MessageLocation } from '../../js/helpers'
 import { supportsThreads } from '../../js/channelGroups'
 import { componentText } from '../../js/messageComponents'
 import type { Author, ForwardedMessage, Message, ReactionUser } from '../../js/interfaces'
 import { copyItem, disabledMenuItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
-import { setCurrentUser } from '../../js/stores/settingsStore.svelte'
+import { currentUserId, setCurrentUser } from '../../js/stores/settingsStore.svelte'
 import { archive, markUnread } from '../../js/stores/archive.svelte'
 import { localEmoji, openReactionPicker, quickReactions, reactionKey, toggleLocalReaction } from '../../js/stores/localReactions.svelte'
 import { findChannel, findThreadStartedByMessage, getGuildState } from '../../js/stores/guildState.svelte'
@@ -74,7 +75,18 @@ export function onUserRightClick(e: MouseEvent, author: Author | ReactionUser, c
             {name: 'View Archive as User', divider: true, action: () => {
                 if (inProfile) dialog?.close()
                 setCurrentUser(author._id, author.nickname || author.name, author.name, checkUrl(author.avatar, true))
-            }},
+            }}
+        )
+        if (id !== '0' && author._id.length <= 24) {
+            const ownProfile = author._id.padStart(24, '0') === get(currentUserId).padStart(24, '0')
+            if (ownProfile) {
+                items.push(disabledMenuItem('Edit User Profile', {divider: true}))
+            } else {
+                if (!author.isBot) items.push(disabledMenuItem('Add Friend', {divider: true, icon: 'members'}))
+                items.push(disabledMenuItem('Block', {divider: author.isBot}), disabledMenuItem('Report User Profile'))
+            }
+        }
+        items.push(
             copyItem('Copy User ID', id, true),
             copyItem('Copy User Mention', `<@${id}>`)
         )

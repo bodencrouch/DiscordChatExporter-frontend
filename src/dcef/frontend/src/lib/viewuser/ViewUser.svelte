@@ -33,6 +33,8 @@
         ? user.roles.slice().sort((left, right) => (right.position ?? 0) - (left.position ?? 0))
         : undefined)
     const canSearch = $derived(/^\d+$/.test(user?._id ?? ''))
+    const canRequestFriend = $derived(!!user && !user.isBot && /^(?!0+$)\d{1,24}$/.test(user._id) &&
+        user._id.padStart(24, '0') !== $currentUserId.padStart(24, '0'))
     const showTabs = $derived(presentation !== 'popup' && canSearch && !/^0+$/.test(user?._id ?? ''))
 
     $effect(() => {
@@ -189,8 +191,14 @@
                         </h2>
                         {#if user.name && user.name !== name}<p>{user.name}</p>{/if}
                     </div>
-                    <button type="button" class="profile-actions" data-context aria-haspopup="menu" aria-label="Profile actions"
-                        bind:this={actionsButton} onclick={profileActions}>•••</button>
+                    <div class="profile-controls">
+                        {#if canRequestFriend}
+                            <button type="button" class="profile-friend" aria-label="Add Friend"
+                                title="Friend requests are unavailable in this archive" disabled><ArchiveIcon name="addMember" size={18} /></button>
+                        {/if}
+                        <button type="button" class="profile-actions" data-context aria-haspopup="menu" aria-label="Profile actions"
+                            bind:this={actionsButton} onclick={profileActions}>•••</button>
+                    </div>
                 </header>
                 {#if showTabs}
                     <div class="profile-tabs" role="tablist" aria-label="Profile sections">
@@ -330,6 +338,8 @@
     h3 { margin-bottom: 7px; font-size: 13px; }
     header { display: flex; align-items: start; justify-content: space-between; gap: 6px; }
     .profile-name { min-width: 0; }
+    .profile-controls { display: flex; align-items: center; gap: 4px; flex: none; }
+    .profile-friend { display: grid; place-items: center; width: 32px; height: 28px; color: var(--muted); opacity: .72; }
     .profile-actions { flex: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
     .profile-actions:hover, .roles button:hover { background: var(--hover); }
     p { color: var(--muted); font-size: 14px; }
