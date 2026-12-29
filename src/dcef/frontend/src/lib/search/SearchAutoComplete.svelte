@@ -761,7 +761,7 @@
         z-index: 100;
         border-radius: 3px;
 
-        max-height: calc(100dvh - 52px);
+        max-height: calc(100dvh - 52px - var(--desktop-title-height, 0px));
         overflow-y: auto;
 
         &.ismobile {

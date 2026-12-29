@@ -180,7 +180,7 @@
     section {
         display: flex;
         flex-direction: column;
-        max-height: min(600px, calc(100dvh - 62px));
+        max-height: min(600px, calc(100dvh - 62px - var(--desktop-title-height, 0px)));
         overflow: hidden;
         background: var(--sidebar);
         border: 1px solid var(--edge);
