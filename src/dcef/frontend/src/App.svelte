@@ -590,6 +590,9 @@
     margin: 0;
     box-sizing: border-box;
   }
+  main.desktop {
+    --desktop-title-height: 32px;
+  }
   main.mobile {
     margin: 0;
   }
@@ -602,7 +605,7 @@
     "guilds channels channel"
     "account account channel";
     grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr);
-    grid-template-rows: 32px 47px minmax(0, 1fr) auto;
+    grid-template-rows: var(--desktop-title-height) 47px minmax(0, 1fr) auto;
   }
   main.desktop.searchhidden.threadhidden .search-results {
     display: none;
@@ -621,7 +624,7 @@
     "guilds channels channel thread"
     "account account channel thread";
     grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr) var(--thread-panel-width);
-    grid-template-rows: 32px 47px minmax(0, 1fr) auto;
+    grid-template-rows: var(--desktop-title-height) 47px minmax(0, 1fr) auto;
   }
   main.desktop.searchhidden.threadshown .search-results {
     display: none;
@@ -645,7 +648,7 @@
     "account account channel search-results";
 
     grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr) var(--search-panel-width);
-    grid-template-rows: 32px 47px minmax(0, 1fr) auto;
+    grid-template-rows: var(--desktop-title-height) 47px minmax(0, 1fr) auto;
   }
   main.desktop.searchshown.threadshown .search-results,
   main.desktop.searchshown.threadhidden .search-results {
