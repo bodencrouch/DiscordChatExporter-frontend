@@ -1,7 +1,7 @@
 <script lang="ts">
     import UnreadBar from './UnreadBar.svelte'
     import UnreadDivider from './UnreadDivider.svelte'
-    import HistoryBar from './HistoryBar.svelte'
+    import ConversationFooter from './ConversationFooter.svelte'
     import ThreadList from './ThreadList.svelte'
     import { archive } from '../js/stores/archive.svelte'
     import { isDateDifferent } from "../js/helpers";
@@ -120,7 +120,10 @@
         {/if}
     </div>
     {#if apiChannelId && guildState.channel && guildState.channel.type !== 'GuildForum'}
-        {#key apiChannelId}<HistoryBar channelId={apiChannelId} cursor={guildState.channelMessageId} />{/key}
+        {#key apiChannelId}
+            <ConversationFooter channelId={apiChannelId} cursor={guildState.channelMessageId}
+                messageLabel={'Message ' + (direct ? '' : '#') + guildState.channel.name} />
+        {/key}
     {/if}
 </div>
 
