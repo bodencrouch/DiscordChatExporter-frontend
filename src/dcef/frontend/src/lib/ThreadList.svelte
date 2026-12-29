@@ -471,7 +471,8 @@
     .search-field, select, .layout { background: var(--rail); border-radius: 7px; }
     .search-field { display: flex; align-items: center; min-width: 0; flex: 1; color: var(--muted); }
     .forum-search .search-field { padding-inline-start: 10px; }
-    .search-field:focus-within { outline: 1px solid var(--link); }
+    .search-field:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+    .search-field input:focus-visible { outline: none; }
     input { flex: 1; min-width: 0; padding: 9px 10px; color: var(--text); }
     .new-post:disabled { display: flex; align-items: center; gap: 6px; border-radius: 7px; padding: 0 12px;
         background: color-mix(in srgb, #5865f2 33%, var(--rail)); color: var(--text-normal); white-space: nowrap;
