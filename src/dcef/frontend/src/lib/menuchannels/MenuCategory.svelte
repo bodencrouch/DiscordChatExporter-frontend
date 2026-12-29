@@ -4,7 +4,7 @@
     import type { Category } from '../../js/interfaces'
     import { archive, markRead } from '../../js/stores/archive.svelte'
     import { orderMenuItems, resetOrderItem, sidebarDrag, sidebarGroup, startSidebarDrag } from '../../js/stores/sidebarOrder.svelte'
-    import { showMenu, copyItem, type MenuItem } from '../../js/stores/menuStore'
+    import { showMenu, copyItem, disabledMenuItem, type MenuItem } from '../../js/stores/menuStore'
     import { getGuildState } from '../../js/stores/guildState.svelte'
     import { getLayoutState } from '../../js/stores/layoutState.svelte'
     import Icon from '../icons/Icon.svelte'
@@ -13,6 +13,7 @@
     let { category }: { category: Category } = $props()
     const categoryButtonId = $props.id()
     const guild = getGuildState()
+    const hasDiscordCategory = $derived(!!guild.guildId && /^(?!0+$)\d+$/.test(category._id))
     const layout = getLayoutState()
     const collapseKey = 'closedCategoryIds'
     const collapseId = $derived(JSON.stringify([guild.guildId, category._id]))
@@ -52,15 +53,23 @@
         const items: MenuItem[] = [
             {name: isOpen ? 'Collapse Category' : 'Expand Category', action: toggle},
             ...(guild.guildId ? [muteMenuItem(guild.guildId, 'Category', category._id)] : []),
+            ...(hasDiscordCategory ? [
+                disabledMenuItem('Create Channel', {divider: true}),
+                disabledMenuItem('Edit Category'),
+                disabledMenuItem('Delete Category'),
+            ] : []),
             ...orderMenuItems(categoryGroup, guild.categories, category._id),
             ...resetOrderItem(channelGroup, 'Reset Channel Order'),
             copyItem('Copy Category Name', category.name || 'Uncategorized', true)
         ]
         const ids = category.channels.flatMap(channel => [channel._id, ...channel.threads.map(thread => thread._id)])
-        if (ids.some(id => archive.unread[id])) {
-            items.unshift({name: 'Mark as Read', action: () => markRead(...ids)})
+        const hasUnread = ids.some(id => archive.unread[id])
+        if (hasDiscordCategory || hasUnread) {
+            items.unshift(hasUnread
+                ? {name: 'Mark as Read', action: () => markRead(...ids)}
+                : disabledMenuItem('Mark as Read'))
         }
-        if (/^\d+$/.test(category._id) && BigInt(category._id)) {
+        if (hasDiscordCategory) {
             items.push(copyItem('Copy Category ID', BigInt(category._id).toString()))
         }
         showMenu(e, items)
@@ -80,8 +89,10 @@
     <span class="icon-dropdown" class:rotate={!isOpen}><Icon name="other/dropdown" width={13} /></span>
     <span title={category.msg_count === undefined ? undefined : `${category.msg_count} messages`}>{category.name || 'Uncategorized'}</span>
 </button>
-<button type="button" class="category-add" disabled aria-label="Create channel unavailable in this archive"
-    title="Create channel unavailable in this archive"><Icon name="other/plus" width={16} /></button>
+{#if hasDiscordCategory}
+    <button type="button" class="category-add" disabled aria-label="Create channel unavailable in this archive"
+        title="Create channel unavailable in this archive"><Icon name="other/plus" width={16} /></button>
+{/if}
 </div>
 
 <div id={`${categoryButtonId}-channels`} role="group" aria-labelledby={categoryButtonId} data-sidebar-children>
