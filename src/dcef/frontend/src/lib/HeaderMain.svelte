@@ -19,6 +19,8 @@
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
+    const kind = $derived(guildState.channel ? channelKind(guildState.channel.type) : null)
+    const directConversation = $derived(kind === 'DirectTextChat' || kind === 'DirectGroupTextChat')
     let pinButton = $state<HTMLButtonElement>()
     function closePins() {
         layoutState.hideChannelPinned()
@@ -48,7 +50,7 @@
 
 
 {#if !showSearchBar}
-<div class="header-main" class:threadshown={layoutState.threadshown}>
+<div class="header-main" class:threadshown={layoutState.threadshown} class:direct-conversation={directConversation}>
     {#if !(layoutState.searchshown && layoutState.mobile)}
         <div class="channel-name">
             {#if layoutState.mobile && !layoutState.threadshown}
@@ -77,11 +79,24 @@
             {/if}
         </div>
         <div class="other-wrapper">
+            {#if directConversation}
+                <button type="button" class="icon" aria-label="Start Voice Call" title="Voice calls are unavailable in this archive" disabled>
+                    <ArchiveIcon name="phone" />
+                </button>
+                <button type="button" class="icon" aria-label="Start Video Call" title="Video calls are unavailable in this archive" disabled>
+                    <ArchiveIcon name="video" />
+                </button>
+                {#if !layoutState.mobile}
+                    <button type="button" class="icon" aria-label="Add Friends to DM" title="Adding friends is unavailable in this archive" disabled>
+                        <ArchiveIcon name="addMember" />
+                    </button>
+                {/if}
+            {/if}
             {#if !layoutState.searchshown && !layoutState.threadshown}
                 <button id="archived-authors-toggle" class="icon" title={guildState.guildId === null && guildState.channel ? 'Conversation authors' : 'Archived authors'} aria-controls={archive.members ? 'archived-authors' : undefined}
                     aria-pressed={archive.members} onclick={() => archive.members = !archive.members}><ArchiveIcon name="members" /></button>
             {/if}
-            {#if guildState.channel && (supportsThreads(guildState.channel) || guildState.channel.threads.length) && channelKind(guildState.channel.type) !== 'GuildForum'}
+            {#if guildState.channel && (supportsThreads(guildState.channel) || guildState.channel.threads.length) && kind !== 'GuildForum'}
                 <button title="Threads" aria-label="Threads" aria-haspopup="dialog" class="icon" onclick={event => guildState.channel && openThreads(guildState.channel, event.currentTarget)}>
                     <Icon name="channeltype/thread" width={20} />
                 </button>
@@ -179,7 +194,8 @@
     .history-controls button:not([aria-disabled=true]):hover { color: var(--text); background: var(--hover); }
     .history-controls button[aria-disabled=true] { opacity: 0.45; }
     .other-wrapper button, .other-wrapper :global(.inbox-button) { display: grid; place-items: center; padding: 3px; border-radius: 5px; }
-    .other-wrapper button:hover, button[aria-pressed=true] { background: var(--hover); color: var(--text); }
+    .other-wrapper button:hover:not(:disabled), button[aria-pressed=true] { background: var(--hover); color: var(--text); }
+    .other-wrapper button:disabled { color: var(--muted); opacity: 0.72; cursor: default; }
     .other-wrapper {
         align-items: center;
         display: flex;
@@ -219,6 +235,7 @@
     .header-main.threadshown {
         border-top-right-radius: 8px;
     }
+    .direct-conversation { container: dm-header / inline-size; }
 
     .channel-name {
         display: flex;
@@ -229,5 +246,23 @@
         flex: 1; min-width: 0; overflow: hidden; align-items: center;
         & > :global(svg) { flex: none; }
         .name { flex-shrink: 1; }
+    }
+
+    @media (max-width: 400px) {
+        .direct-conversation { padding-inline: 9px; }
+    }
+
+    @container dm-header (max-width: 520px) {
+        .search-wrapper {
+            --search-field-width: clamp(72px, calc(100cqi - 410px), 130px);
+            --search-field-focused-width: var(--search-field-width);
+        }
+        .history-controls button { width: 22px; }
+        .other-wrapper { gap: 2px; }
+        .other-wrapper > button,
+        .other-wrapper > :global(.inbox-button) { padding-inline: 2px; }
+        .pin-wrapper > .pin-btn { margin-inline: 1px; padding-inline: 2px; }
+        .channel-name { gap: 4px; }
+        .channel-name :global(#archive-channel-list-toggle) { margin-right: 2px; }
     }
 </style>
