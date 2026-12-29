@@ -7,6 +7,7 @@
     import MenuOpenOverlay from './MenuOpenOverlay.svelte';
     import MessageAppearancePreview from './MessageAppearancePreview.svelte'
     import ShortcutList from '../ShortcutList.svelte'
+    import ArchiveAccount from './ArchiveAccount.svelte'
     import { getLayoutState } from '../../js/stores/layoutState.svelte';
     import Icon from '../icons/Icon.svelte';
     export let active = false
@@ -19,6 +20,7 @@
     let settingsQuery = ''
     $: if (!active) settingsQuery = ''
     const sectionNames = {
+        account: 'My Account',
         appearance: 'Appearance',
         privacy: 'Privacy & Safety',
         accessibility: 'Accessibility',
@@ -26,6 +28,7 @@
         advanced: 'Advanced',
     }
     const settingsIndex = [
+        ['archive-identity', 'Archive identity', 'account', 'profile author user switch'],
         ['theme', 'Theme', 'appearance', 'dark light midnight system colors'],
         ['message-display', 'Message display', 'appearance', 'cozy compact layout'],
         ['chat-font-size', 'Chat font size', 'appearance', 'text zoom'],
@@ -134,6 +137,10 @@
                 {/each}
             </div>
         {:else}
+        <div class="category">User settings</div>
+        <button type="button" class="tab" class:selected={selectedTab == "account"} on:click={() => openSection("account")}>My Account</button>
+
+        <hr>
         <div class="category">App settings</div>
         <button type="button" class="tab" class:selected={selectedTab == "appearance"} on:click={() => openSection("appearance")}>Appearance</button>
         <button type="button" class="tab" class:selected={selectedTab == "privacy"} on:click={() => openSection("privacy")}>Privacy & Safety</button>
@@ -158,6 +165,7 @@
                 <h2 class="title" tabindex="-1" bind:this={sectionTitle}
                     id={selectedTab === 'keybinds' ? 'settings-keyboard-shortcuts' : undefined}>{sectionNames[selectedTab]}</h2>
             </div>
+            {#if selectedTab == "account"}<ArchiveAccount />{/if}
             {#if selectedTab == "appearance"}
                 <RadioGroup title="Theme" settingId="settings-theme">
                     <RadioButton title="Light" name="theme" value="light" bind:group={$theme} />
