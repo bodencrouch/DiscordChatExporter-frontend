@@ -7,6 +7,7 @@
     import SharedItems from './lib/SharedItems.svelte'
     import Inbox from './lib/Inbox.svelte'
     import ArchiveSwitcher from './lib/ArchiveSwitcher.svelte'
+    import AccountSwitcher from './lib/accountswitcher/AccountSwitcher.svelte'
     import UserSelectionModal from './lib/accountswitcher/UserSelectionModal.svelte'
     import Authors from './lib/Authors.svelte'
     import RoleMembers from './lib/RoleMembers.svelte'
@@ -89,7 +90,7 @@
             const dx = (touch.clientX - gesture.x) * (gesture.opening ? 1 : -1)
             if (dx < 64 || dx < Math.abs(touch.clientY - gesture.y) * 1.4) return
             if (gesture.opening) layoutState.showSidePanel()
-            else if (document.activeElement?.closest('#archive-server-list, #archive-channel-list')) {
+            else if (document.activeElement?.closest('#archive-server-list, #archive-channel-list, #archive-account-panel')) {
                 void closeMobileDrawer()
             } else layoutState.hideSidePanel()
         }, {passive: true, signal})
@@ -478,6 +479,8 @@
             }} />
         {/if}
       </div>
+      <div id="archive-account-panel" class="account-panel" role="group" aria-label="Account controls"
+          inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><AccountSwitcher /></div>
       <div class="header-main" data-keyboard-section={layoutState.mobile ? '' : undefined}
           inert={layoutState.mobile && layoutState.threadshown && !layoutState.mobileSearchOpen}><HeaderMain /></div>
       <div data-keyboard-section class="channel" inert={layoutState.mobile && (layoutState.threadshown || layoutState.mobilesidepanelshown || layoutState.searchshown)}>
@@ -537,6 +540,15 @@
     position: relative;
     min-width: 0;
   }
+  .account-panel {
+    grid-area: account;
+    min-width: 0;
+    display: flex;
+    border-right: 1px solid var(--edge);
+  }
+  main.mobile .account-panel {
+    background: var(--sidebar);
+  }
   .header-main {
     grid-area: header-main;
   }
@@ -586,9 +598,10 @@
     grid-template-areas:
     "title-bar title-bar title-bar"
     "guilds channels header-main"
-    "guilds channels        channel";
+    "guilds channels channel"
+    "account account channel";
     grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr);
-    grid-template-rows: 32px 47px minmax(0, 1fr);
+    grid-template-rows: 32px 47px minmax(0, 1fr) auto;
   }
   main.desktop.searchhidden.threadhidden .search-results {
     display: none;
@@ -604,9 +617,10 @@
     grid-template-areas:
     "title-bar title-bar title-bar title-bar"
     "guilds channels header-main    thread"
-    "guilds channels        channel thread";
+    "guilds channels channel thread"
+    "account account channel thread";
     grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr) var(--thread-panel-width);
-    grid-template-rows: 32px 47px minmax(0, 1fr);
+    grid-template-rows: 32px 47px minmax(0, 1fr) auto;
   }
   main.desktop.searchhidden.threadshown .search-results {
     display: none;
@@ -619,10 +633,11 @@
     grid-template-areas:
     "title-bar title-bar title-bar title-bar"
     "guilds channels header-main    header-main   "
-    "guilds channels        channel search-results";
+    "guilds channels channel search-results"
+    "account account channel search-results";
 
     grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr) var(--search-panel-width);
-    grid-template-rows: 32px 47px minmax(0, 1fr);
+    grid-template-rows: 32px 47px minmax(0, 1fr) auto;
   }
   main.desktop.searchshown.threadshown .search-results,
   main.desktop.searchshown.threadhidden .search-results {
@@ -662,9 +677,10 @@
   main.mobile {
     width: calc(100vw + 70px + min(236px, 100svw - 100px));
     grid-template-areas:
-    "guilds channels";
+    "guilds channels"
+    "guilds account";
     grid-template-columns: 70px min(236px, 100svw - 100px);
-    grid-template-rows: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
   }
 
   /* absolute positioning for mobile elements */
@@ -698,7 +714,7 @@
   }
 
   /* Keep sidebar controls above the content while it slides out of the way. */
-  main.mobile.mobilesidepanelshown > :is(.guilds, .channels) {
+  main.mobile.mobilesidepanelshown > :is(.guilds, .channels, .account-panel) {
     z-index: 2;
   }
   main.mobile.mobilesidepanelshown > :is(.channel, .header-main, .thread, .search-results) {

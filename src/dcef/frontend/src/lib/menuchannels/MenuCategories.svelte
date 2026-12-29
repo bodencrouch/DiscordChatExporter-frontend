@@ -4,7 +4,6 @@
     import { archive } from '../../js/stores/archive.svelte'
     import MenuCategory from "./MenuCategory.svelte";
     import MenuGuildName from "./MenuGuildName.svelte";
-    import AccountSwitcher from "../accountswitcher/AccountSwitcher.svelte";
     import type { Channel } from '../../js/interfaces'
     import { openArchiveDestination } from '../../js/stores/archiveNavigation'
     import { findChannel, findThread, getGuildState } from '../../js/stores/guildState.svelte'
@@ -101,7 +100,6 @@
             </div>
         </div>
     </div>
-    <AccountSwitcher />
 </div>
 
 
