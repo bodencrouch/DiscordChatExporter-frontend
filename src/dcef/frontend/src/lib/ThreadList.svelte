@@ -58,6 +58,7 @@
     import { onMount, tick, untrack } from 'svelte'
     import ForumPostTags from './ForumPostTags.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
+    import Icon from './icons/Icon.svelte'
     import ReactionEmoji from './message/ReactionEmoji.svelte'
     import { reactionEntries } from './message/reactionDetails'
     import { toggleLocalReaction, visibleReactions } from '../js/stores/localReactions.svelte'
@@ -346,8 +347,18 @@
 
 <section aria-label={forum ? 'Forum posts' : 'Threads'} class:compact={!forum} bind:this={section} onscroll={rememberScroll}>
     <div class="toolbar">
-        <input type="search" placeholder="Search {itemName}" aria-label="Search {itemName}" maxlength="120"
-            bind:this={searchInput} bind:value={filter} onkeydown={navigate} />
+        <div class="search-row" class:forum-search={forum}>
+            <div class="search-field">
+                {#if forum}<ArchiveIcon name="search" size={18} />{/if}
+                <input type="search" placeholder="Search {itemName}" aria-label="Search {itemName}" maxlength="120"
+                    bind:this={searchInput} bind:value={filter} onkeydown={navigate} />
+            </div>
+            {#if forum}
+                <button type="button" class="new-post" title="Creating posts is unavailable in this archive" disabled>
+                    <Icon name="other/plus" width={18} /> New Post
+                </button>
+            {/if}
+        </div>
         <select aria-label="Sort {itemName}" bind:value={sort}>
             <option value="activity">Recent activity</option>
             <option value="newest">Newest first</option>
@@ -455,8 +466,17 @@
     section { padding: 14px; overflow: auto; height: 100%; box-sizing: border-box; }
     section.compact { height: auto; max-height: min(640px, 70dvh); padding-top: 0; }
     .toolbar { display: flex; gap: 8px; margin-bottom: 14px; align-items: center; flex-wrap: wrap; }
-    input, select, .layout { background: var(--rail); border-radius: 7px; }
-    input { flex: 1; min-width: 115px; padding: 9px 10px; }
+    .search-row { display: flex; gap: 8px; min-width: 115px; flex: 1; }
+    .forum-search { flex-basis: 100%; }
+    .search-field, select, .layout { background: var(--rail); border-radius: 7px; }
+    .search-field { display: flex; align-items: center; min-width: 0; flex: 1; color: var(--muted); }
+    .forum-search .search-field { padding-inline-start: 10px; }
+    .search-field:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+    .search-field input:focus-visible { outline: none; }
+    input { flex: 1; min-width: 0; padding: 9px 10px; color: var(--text); }
+    .new-post:disabled { display: flex; align-items: center; gap: 6px; border-radius: 7px; padding: 0 12px;
+        background: color-mix(in srgb, #5865f2 33%, var(--rail)); color: var(--text-normal); white-space: nowrap;
+        cursor: default; font-size: 14px; font-weight: 600; }
     select { border: 1px solid var(--edge); color: inherit; padding: 8px; font: inherit; }
     .layout { display: flex; padding: 2px; }
     .layout button, .load { padding: 7px 9px; border-radius: 6px; }
