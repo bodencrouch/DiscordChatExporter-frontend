@@ -6,6 +6,7 @@
     import RadioGroup from './RadioGroup.svelte';
     import MenuOpenOverlay from './MenuOpenOverlay.svelte';
     import MessageAppearancePreview from './MessageAppearancePreview.svelte'
+    import ShortcutList from '../ShortcutList.svelte'
     import { getLayoutState } from '../../js/stores/layoutState.svelte';
     import Icon from '../icons/Icon.svelte';
     export let active = false
@@ -21,6 +22,7 @@
         appearance: 'Appearance',
         privacy: 'Privacy & Safety',
         accessibility: 'Accessibility',
+        keybinds: 'Keybinds',
         advanced: 'Advanced',
     }
     const settingsIndex = [
@@ -40,6 +42,7 @@
         ['reduced-motion', 'Reduced motion', 'accessibility', 'animation'],
         ['role-colors', 'Role colors', 'accessibility', 'names mentions dots'],
         ['discord-font', 'Discord font', 'accessibility', 'gg sans whitney arial'],
+        ['keyboard-shortcuts', 'Keyboard shortcuts', 'keybinds', 'hotkeys key bindings'],
         ['memory-usage', 'Show memory usage', 'advanced', 'developer'],
     ]
     $: terms = settingsQuery.trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -135,6 +138,7 @@
         <button type="button" class="tab" class:selected={selectedTab == "appearance"} on:click={() => openSection("appearance")}>Appearance</button>
         <button type="button" class="tab" class:selected={selectedTab == "privacy"} on:click={() => openSection("privacy")}>Privacy & Safety</button>
         <button type="button" class="tab" class:selected={selectedTab == "accessibility"} on:click={() => openSection("accessibility")}>Accessibility</button>
+        <button type="button" class="tab" class:selected={selectedTab == "keybinds"} on:click={() => openSection("keybinds")}>Keybinds</button>
 
         <hr>
 
@@ -151,7 +155,8 @@
                 <button type="button" class="hamburger-btn" aria-label="Show settings sections" on:click={showSections}>
                     <Icon name="other/hamburger" width={20} height={20} />
                 </button>
-                <h2 class="title" tabindex="-1" bind:this={sectionTitle}>{sectionNames[selectedTab]}</h2>
+                <h2 class="title" tabindex="-1" bind:this={sectionTitle}
+                    id={selectedTab === 'keybinds' ? 'settings-keyboard-shortcuts' : undefined}>{sectionNames[selectedTab]}</h2>
             </div>
             {#if selectedTab == "appearance"}
                 <RadioGroup title="Theme" settingId="settings-theme">
@@ -424,6 +429,14 @@
             {/if}
 
 
+            {#if selectedTab == "keybinds"}
+                <div class="keybind-toolbar">
+                    <p>These shortcuts are built into the archive viewer.</p>
+                    <button type="button" title="Custom keybinds are unavailable in this archive" disabled>Add a Keybind</button>
+                </div>
+                <ShortcutList />
+            {/if}
+
             {#if selectedTab == "advanced"}
                 <RadioGroup
                     title={"Show memory usage"}
@@ -569,6 +582,9 @@
     .chat-setting span { display: flex; justify-content: space-between; gap: 8px; }
     .chat-setting output { color: var(--muted); }
     .chat-setting input { all: revert; margin: 0; width: 100%; accent-color: #8993ff; }
+    .keybind-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 24px; }
+    .keybind-toolbar p { margin: 0; color: var(--muted); }
+    .keybind-toolbar button { padding: 7px 10px; border-radius: 5px; background: var(--surface-raised); color: var(--muted); }
 
     .close-btn {
         position: absolute;
