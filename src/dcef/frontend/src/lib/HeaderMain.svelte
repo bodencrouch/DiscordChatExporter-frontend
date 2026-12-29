@@ -1,6 +1,8 @@
 <script lang="ts">
     import { tick } from "svelte"
     import { channelKind, supportsThreads, voiceChannelInfo } from "../js/channelGroups"
+    import { contextMenu, disabledMenuItem, showMenu } from '../js/stores/menuStore'
+    import { isMuted, muteMenuItem } from '../js/stores/mutedConversations.svelte'
     import { channelMenu } from "./menuchannels/channelMenu"
     import { archive, openChannelDetails, openSavedMessages, openThreads } from '../js/stores/archive.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
@@ -21,6 +23,21 @@
     const kind = $derived(guildState.channel ? channelKind(guildState.channel.type) : null)
     const directConversation = $derived(kind === 'DirectTextChat' || kind === 'DirectGroupTextChat')
     const voice = $derived(kind ? voiceChannelInfo(kind) : null)
+    let notificationsButton = $state<HTMLButtonElement>()
+    const channelMuted = $derived(guildState.channelId ? isMuted(guildState.guildId, guildState.channelId) : false)
+
+    function openNotifications(event: MouseEvent) {
+        const id = guildState.channelId
+        if (!id) return
+        showMenu(event, [
+            muteMenuItem(guildState.guildId, 'Channel', id),
+            disabledMenuItem('Use Server Default', {divider: true}),
+            disabledMenuItem('All Messages'),
+            disabledMenuItem('Only @mentions'),
+            disabledMenuItem('Nothing')
+        ])
+    }
+
     let pinButton = $state<HTMLButtonElement>()
     function closePins() {
         layoutState.hideChannelPinned()
@@ -90,10 +107,6 @@
                     </button>
                 {/if}
             {/if}
-            {#if !layoutState.searchshown && !layoutState.threadshown}
-                <button id="archived-authors-toggle" class="icon" title={guildState.guildId === null && guildState.channel ? 'Conversation authors' : 'Archived authors'} aria-controls={archive.members ? 'archived-authors' : undefined}
-                    aria-pressed={archive.members} onclick={() => archive.members = !archive.members}><ArchiveIcon name="members" /></button>
-            {/if}
             {#if guildState.channel && (supportsThreads(guildState.channel) || guildState.channel.threads.length) && kind !== 'GuildForum'}
                 <button title="Threads" aria-label="Threads" aria-haspopup="dialog" class="icon" onclick={event => guildState.channel && openThreads(guildState.channel, event.currentTarget)}>
                     <Icon name="channeltype/thread" width={20} />
@@ -102,6 +115,16 @@
             {#if layoutState.mobile}
                 <InboxButton />
                 <button class="icon" title="Saved messages" onclick={event => openSavedMessages(event.currentTarget)}><ArchiveIcon name="saved" /></button>
+            {/if}
+            {#if !layoutState.mobile && guildState.guildId && guildState.channelId}
+                <button type="button" bind:this={notificationsButton} class="icon"
+                    class:active={channelMuted} data-context aria-haspopup="menu"
+                    aria-expanded={$contextMenu?.trigger === notificationsButton}
+                    aria-label={channelMuted ? 'Notification Settings, channel muted' : 'Notification Settings'}
+                    title={channelMuted ? 'Notification Settings (channel muted)' : 'Notification Settings'}
+                    onclick={openNotifications} oncontextmenu={openNotifications}>
+                    <ArchiveIcon name={channelMuted ? 'bellOff' : 'bell'} size={22} />
+                </button>
             {/if}
             {#if guildState.channelId}
                 <div class="pin-wrapper channel-pins">
@@ -116,6 +139,10 @@
                         </div>
                     {/if}
                 </div>
+            {/if}
+            {#if !layoutState.searchshown && !layoutState.threadshown}
+                <button id="archived-authors-toggle" class="icon" title={guildState.guildId === null && guildState.channel ? 'Conversation authors' : 'Archived authors'} aria-controls={archive.members ? 'archived-authors' : undefined}
+                    aria-pressed={archive.members} onclick={() => archive.members = !archive.members}><ArchiveIcon name="members" /></button>
             {/if}
             {#if layoutState.mobile}
                 <button aria-label="Search messages" class="icon" onclick={showSearch}>
@@ -186,7 +213,7 @@
     }
     .name, .topic { cursor: pointer; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
     .name { flex-shrink: 0; max-width: 100%; }
-    .topic { border-left: 1px solid var(--edge); padding-left: 12px; color: var(--muted); font-weight: 400; font-size: 14px; }
+    .topic { flex: 1 1 0%; min-width: 0; text-align: left; border-left: 1px solid var(--edge); padding-left: 12px; color: var(--muted); font-weight: 400; font-size: 14px; }
     .name:hover { text-decoration: underline; }
     .other-wrapper button, .other-wrapper :global(.inbox-button) { display: grid; place-items: center; padding: 3px; border-radius: 5px; }
     .other-wrapper button:hover:not(:disabled), button[aria-pressed=true] { background: var(--hover); color: var(--text); }
@@ -216,6 +243,7 @@
 
 
     .header-main {
+        container: conversation-header / inline-size;
         height: 100%;
         display: flex;
         flex-direction: row;
@@ -230,7 +258,6 @@
     .header-main.threadshown {
         border-top-right-radius: 8px;
     }
-    .direct-conversation { container: dm-header / inline-size; }
 
     .channel-name {
         display: flex;
@@ -247,16 +274,24 @@
         .direct-conversation { padding-inline: 9px; }
     }
 
-    @container dm-header (max-width: 520px) {
+    @container conversation-header (max-width: 420px) {
+        .topic { display: none; }
         .search-wrapper {
+            --search-field-width: clamp(72px, calc(100cqi - 232px), 140px);
+            --search-field-focused-width: var(--search-field-width);
+        }
+    }
+
+    @container conversation-header (max-width: 520px) {
+        .direct-conversation .search-wrapper {
             --search-field-width: clamp(72px, calc(100cqi - 410px), 130px);
             --search-field-focused-width: var(--search-field-width);
         }
-        .other-wrapper { gap: 2px; }
-        .other-wrapper > button,
-        .other-wrapper > :global(.inbox-button) { padding-inline: 2px; }
-        .pin-wrapper > .pin-btn { margin-inline: 1px; padding-inline: 2px; }
-        .channel-name { gap: 4px; }
-        .channel-name :global(#archive-channel-list-toggle) { margin-right: 2px; }
+        .direct-conversation .other-wrapper { gap: 2px; }
+        .direct-conversation .other-wrapper > button,
+        .direct-conversation .other-wrapper > :global(.inbox-button) { padding-inline: 2px; }
+        .direct-conversation .pin-wrapper > .pin-btn { margin-inline: 1px; padding-inline: 2px; }
+        .direct-conversation .channel-name { gap: 4px; }
+        .direct-conversation .channel-name :global(#archive-channel-list-toggle) { margin-right: 2px; }
     }
 </style>
