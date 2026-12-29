@@ -10,7 +10,7 @@
     import { createFolder, dissolveFolder, moveServer, normalizeFolderColor, removeFromFolder, resetServerRailOrder, updateFolder, type ServerFolder } from '../js/stores/serverFolders.svelte'
     import type { Guild } from '../js/interfaces'
     import { getGuildState } from "../js/stores/guildState.svelte";
-    import { showMenu, copyItem, type MenuItem } from "../js/stores/menuStore";
+    import { showMenu, copyItem, disabledMenuItem, type MenuItem } from "../js/stores/menuStore";
     import Icon from "./icons/Icon.svelte";
     import ArchiveIcon from './ArchiveIcon.svelte'
     import { openInNewTabItem } from './linkActions'
@@ -138,8 +138,13 @@
         const destinations = rail.filter(entry => entry.folder && entry.id !== folder?.id)
         const legacyReset = resetOrderItem(serverOrderGroup, 'Reset Server Order')[0]
         const items: MenuItem[] = [
+            disabledMenuItem('Invite People', {icon: 'members'}),
             muteMenuItem(id, 'Server'),
+            disabledMenuItem('Notification Settings', {icon: 'bell'}),
+            disabledMenuItem('Privacy Settings'),
+            disabledMenuItem('Edit Server Profile'),
             hideMutedMenuItem(id),
+            disabledMenuItem('Leave Server'),
             ...moveItems(id, siblings),
             ...(folder ? [{name: 'Remove from Folder', action: async () => {
                 removeFromFolder(guildState.sidebarServers, folder.id, id)
