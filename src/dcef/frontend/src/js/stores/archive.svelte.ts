@@ -252,6 +252,13 @@ export function getInboxOpener() {
     return inboxOpener
 }
 
+export function refreshInboxOpener() {
+    if (inboxOpener?.getClientRects().length) return
+    inboxOpener = Array.from(document.querySelectorAll<HTMLElement>('.inbox-button'))
+        .find(button => button.getClientRects().length) ?? null
+}
+
 export function restoreInboxFocus() {
-    if (inboxOpener?.isConnected) inboxOpener.focus({preventScroll: true})
+    refreshInboxOpener()
+    inboxOpener?.focus({preventScroll: true})
 }

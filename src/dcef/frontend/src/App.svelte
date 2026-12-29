@@ -1,4 +1,5 @@
 <script lang="ts">
+    import DesktopTitleBar from './lib/DesktopTitleBar.svelte'
     import Shortcuts from './lib/Shortcuts.svelte'
     import ArchiveDialog from './lib/ArchiveDialog.svelte'
     import SavedMessages from './lib/SavedMessages.svelte'
@@ -462,6 +463,9 @@
     style:--thread-panel-width={threadWidth + 'px'}
     style:--search-suggestions-height={layoutState.searchSuggestionsHeight + 'px'}
     >
+      {#if !layoutState.mobile}
+        <DesktopTitleBar title={guildState.guild?.name || 'Direct Messages'} />
+      {/if}
       <div id="archive-server-list" data-keyboard-section class="guilds" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}><Guilds /></div>
       <div id="archive-channel-list" data-keyboard-section class="channels" inert={layoutState.mobile && !layoutState.mobilesidepanelshown}>
         <MenuCategories />
@@ -580,10 +584,11 @@
   /* DESKTOP NO SEARCH, NO THREAD */
   main.desktop.searchhidden.threadhidden {
     grid-template-areas:
+    "title-bar title-bar title-bar"
     "guilds channels header-main"
     "guilds channels        channel";
     grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr);
-    grid-template-rows: 47px 1fr;
+    grid-template-rows: 32px 47px minmax(0, 1fr);
   }
   main.desktop.searchhidden.threadhidden .search-results {
     display: none;
@@ -597,10 +602,11 @@
   /* DESKTOP NO SEARCH, THREAD SHOWN */
   main.desktop.searchhidden.threadshown {
     grid-template-areas:
+    "title-bar title-bar title-bar title-bar"
     "guilds channels header-main    thread"
     "guilds channels        channel thread";
     grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr) var(--thread-panel-width);
-    grid-template-rows: 47px 1fr;
+    grid-template-rows: 32px 47px minmax(0, 1fr);
   }
   main.desktop.searchhidden.threadshown .search-results {
     display: none;
@@ -611,11 +617,12 @@
   main.desktop.searchshown.threadhidden,
   main.desktop.searchshown.threadshown {
     grid-template-areas:
+    "title-bar title-bar title-bar title-bar"
     "guilds channels header-main    header-main   "
     "guilds channels        channel search-results";
 
     grid-template-columns: 72px var(--channel-sidebar-width) minmax(0, 1fr) var(--search-panel-width);
-    grid-template-rows: 47px 1fr;
+    grid-template-rows: 32px 47px minmax(0, 1fr);
   }
   main.desktop.searchshown.threadshown .search-results,
   main.desktop.searchshown.threadhidden .search-results {
