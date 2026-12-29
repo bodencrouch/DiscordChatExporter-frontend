@@ -24,10 +24,10 @@
 </nav>
 
 <style>
-    nav { flex: none; display: flex; align-items: center; gap: 4px; margin: 4px 12px 12px; padding: 6px; background: var(--surface-raised); border: 1px solid var(--edge); border-radius: 10px; flex-wrap: wrap; color: var(--text-normal); font-size: 14px; }
+    nav { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
     form { display: flex; align-items: center; gap: 4px; }
     input { min-width: 0; width: 120px; padding: 2px 4px; }
-    button { cursor: pointer; padding: 5px 8px; font-weight: 500; border-radius: 6px; }
+    button { cursor: pointer; padding: 4px 6px; font-weight: 500; border-radius: 6px; }
     .latest { margin-left: auto; }
     button:hover { background: var(--hover); }
     button:disabled { opacity: .45; cursor: default; }

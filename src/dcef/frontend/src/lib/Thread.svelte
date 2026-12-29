@@ -5,7 +5,7 @@
     import { channelMenu } from "./menuchannels/channelMenu"
     import UnreadBar from './UnreadBar.svelte'
     import UnreadDivider from './UnreadDivider.svelte'
-    import HistoryBar from './HistoryBar.svelte'
+    import ConversationFooter from './ConversationFooter.svelte'
     import { archive, openChannelDetails, toggleFollowedThread } from '../js/stores/archive.svelte'
     import { closeArchiveThread } from '../js/stores/archiveNavigation'
     import { archiveLink, isDateDifferent } from "../js/helpers";
@@ -161,7 +161,10 @@
         {/if}
     </div>
     {#if apiThreadId && guildState.thread}
-        {#key apiThreadId}<HistoryBar channelId={apiThreadId} cursor={guildState.threadMessageId} />{/key}
+        {#key apiThreadId}
+            <ConversationFooter channelId={apiThreadId} cursor={guildState.threadMessageId}
+                messageLabel={'Reply in ' + guildState.thread.name} />
+        {/key}
     {/if}
 </div>
 
