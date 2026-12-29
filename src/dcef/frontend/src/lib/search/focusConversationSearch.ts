@@ -20,6 +20,7 @@ export async function focusConversationSearch(channelId: string | null) {
     layout.hideThreadPinned()
     layout.hideSidePanel()
     if (layout.mobile) search.showSearch()
+    else if (layout.threadExpanded) layout.toggleThreadExpanded()
     await tick()
     const input = document.querySelector<HTMLInputElement>('.searchinput-wrapper input')
     input?.focus()
