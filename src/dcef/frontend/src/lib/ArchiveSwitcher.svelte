@@ -14,6 +14,7 @@
     import ArchiveIcon from './ArchiveIcon.svelte'
     import { withMessageNavigationFocus } from './historyNavigation'
 
+    let { directOnly = false }: { directOnly?: boolean } = $props()
     const guild = getGuildState()
     const recent = readRecentConversations()
     const listId = $props.id()
@@ -97,6 +98,7 @@
     let ranked = $derived.by(() => {
         const term = query.trim().toLowerCase()
         const scope = scopes[term[0] as keyof typeof scopes]
+        const kinds = scope ?? (directOnly ? scopes['@'] : undefined)
         const raw = (scope ? term.slice(1) : term).trim()
         const needle = normalizeName(raw) || raw
         const words = needle.split(' ').filter(Boolean)
@@ -106,7 +108,7 @@
         const current = conversationKey(guild.guildId, guild.threadId ?? guild.channelId ?? undefined)
 
         return Array.from(items.values()).flatMap(item => {
-            if (scope && !scope.includes(item.kind)) return []
+            if (kinds && !kinds.includes(item.kind)) return []
             if (unreadOnly && !isUnread(item)) return []
             const name = normalizeName(item.name) || item.name.toLowerCase()
             const detail = normalizeName(item.detail)
@@ -222,10 +224,10 @@
     const marks = { server: '●', home: '@', channel: '#', forum: '▤', thread: '↳', post: '▤', dm: '@' }
 </script>
 
-<dialog bind:this={dialog} data-context-host aria-label="Quick switcher" oncancel={close} onclick={event => { if (event.target === dialog) close() }}>
+<dialog bind:this={dialog} data-context-host aria-label={directOnly ? 'Find a direct message' : 'Quick switcher'} oncancel={close} onclick={event => { if (event.target === dialog) close() }}>
     <section>
         <header>
-            <h2>Quick switcher</h2>
+            <h2>{directOnly ? 'Find a direct message' : 'Quick switcher'}</h2>
             <button type="button" aria-label="Close dialog" onclick={close}><ArchiveIcon name="close" /></button>
         </header>
         <div class="switcher-filter">
@@ -235,7 +237,7 @@
                 }} role="combobox" aria-label="Filter destinations" aria-autocomplete="list"
                 aria-controls={listId} aria-expanded="true"
                 aria-activedescendant={permalink ? `${listId}-permalink` : rows.length ? `${listId}-${active}` : undefined}
-                placeholder="Search the archive or paste a link" />
+                placeholder={directOnly ? 'Search direct messages or paste a link' : 'Search the archive or paste a link'} />
             {#if !permalink}
                 <button type="button" class="unread-filter" aria-pressed={unreadOnly} onclick={() => {
                     unreadOnly = !unreadOnly

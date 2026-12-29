@@ -53,7 +53,7 @@ function readUnread(): Record<string, UnreadMarker> {
 }
 
 export const archive = $state({
-    panel: '' as '' | 'switch' | 'saved' | 'details' | 'threads' | 'shortcuts' | 'shared' | 'inbox',
+    panel: '' as '' | 'switch' | 'direct-switch' | 'saved' | 'details' | 'threads' | 'shortcuts' | 'shared' | 'inbox',
     choosingUser: false,
     reopenInbox: false,
     inboxTab: 'unreads' as 'unreads' | 'mentions',

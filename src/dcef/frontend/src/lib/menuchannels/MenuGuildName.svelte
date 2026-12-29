@@ -7,6 +7,7 @@
     import { resetOrderItem, sidebarGroup } from '../../js/stores/sidebarOrder.svelte'
     import Icon from "../icons/Icon.svelte"
 
+    let { compact = false }: { compact?: boolean } = $props()
     const guildState = getGuildState()
     function open(e: MouseEvent) {
         const opener = e.currentTarget instanceof HTMLElement ? e.currentTarget : null
@@ -34,8 +35,12 @@
             {name: 'Saved Messages', icon: 'saved', action: () => openSavedMessages(opener)},
             {name: 'Keyboard Shortcuts', icon: 'info', action: () => archive.panel = 'shortcuts'},
         )
-        if (!id) items.push(hideMutedMenuItem(null))
-        items.push(...resetOrderItem(sidebarGroup(id), 'Reset Category Order'))
+        if (!id) {
+            items.unshift({name: 'Browse Direct Messages', icon: 'search', action: () => archive.panel = 'direct-switch'})
+            items.push(hideMutedMenuItem(null), ...resetOrderItem(sidebarGroup(null, '0'), 'Reset Conversation Order'))
+        } else {
+            items.push(...resetOrderItem(sidebarGroup(id), 'Reset Category Order'))
+        }
         if (id) {
             items.push(copyItem('Copy Server Link', archiveLink(id), true),
                 copyItem('Copy Server ID', BigInt(id).toString()))
@@ -44,13 +49,14 @@
     }
 </script>
 
-<button data-context class="guild-name" aria-haspopup="menu" on:click={open} on:contextmenu={open}>
+<button type="button" data-context class="guild-name" class:compact aria-haspopup="menu" on:click={open} on:contextmenu={open}>
     <span>{guildState.guild?.name ?? "Direct Messages"}</span>
-    <Icon name="other/dropdown" width={17} />
+    <Icon name="other/dropdown" width={compact ? 12 : 17} />
 </button>
 
 <style>
     .guild-name { padding: 0 14px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; height: 46px; font-weight: 600; font-size: 16px; border-bottom: 1px solid var(--edge); margin-bottom: 10px; cursor: pointer; }
+    .guild-name.compact { flex: 1; min-width: 0; height: 26px; padding-inline: 8px; margin: 0; border: 0; border-radius: 4px; color: var(--muted); font-size: 12px; text-transform: uppercase; }
     span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     button:hover { background: var(--hover); }
 </style>

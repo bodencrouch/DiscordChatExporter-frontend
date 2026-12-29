@@ -13,6 +13,7 @@
     let { category }: { category: Category } = $props()
     const categoryButtonId = $props.id()
     const guild = getGuildState()
+    const direct = $derived(guild.guildId === null)
     const hasDiscordCategory = $derived(!!guild.guildId && /^(?!0+$)\d+$/.test(category._id))
     const layout = getLayoutState()
     const collapseKey = 'closedCategoryIds'
@@ -77,6 +78,7 @@
 </script>
 
 {#if visible.length || !category.channels.length}
+{#if !direct}
 <div class="category-row">
 <button type="button" id={categoryButtonId} data-context data-keyboard-item class="category" class:muted
     aria-controls={`${categoryButtonId}-channels`}
@@ -94,11 +96,13 @@
         title="Create channel unavailable in this archive"><Icon name="other/plus" width={16} /></button>
 {/if}
 </div>
+{/if}
 
-<div id={`${categoryButtonId}-channels`} role="group" aria-labelledby={categoryButtonId} data-sidebar-children>
+<div id={`${categoryButtonId}-channels`} role="group" aria-labelledby={direct ? undefined : categoryButtonId}
+    aria-label={direct ? 'Direct message conversations' : undefined} data-sidebar-children>
     {#each visible as channel (channel._id)}
-        {#if isOpen || channel._id === guild.channelId || channelUnread(channel)}
-            <MenuChannel {channel} group={channelGroup} siblings={guild.guildId === null ? visible : category.channels} />
+        {#if direct || isOpen || channel._id === guild.channelId || channelUnread(channel)}
+            <MenuChannel {channel} group={channelGroup} siblings={direct ? visible : category.channels} />
         {/if}
     {/each}
 </div>
