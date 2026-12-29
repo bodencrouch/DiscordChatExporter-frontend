@@ -1,6 +1,7 @@
 <script lang="ts">
     const paths = {
         bell: 'M18 8a6 6 0 0 0-12 0c0 6-3 8-3 8h18s-3-2-3-8zM10 20a2 2 0 0 0 4 0',
+        bellOff: 'M3 3l18 18M7 7a5 5 0 0 0-1 3c0 5-3 6-3 8h15M11 4a6 6 0 0 1 7 6c0 1.5.3 2.8.8 3.7M10 21a2 2 0 0 0 4 0',
         inbox: 'M3 14l3-9h12l3 9v5H3zM3 14h5l2 3h4l2-3h5',
         media: 'M3 4h18v16H3zM3 17l5-5 4 4 3-3 6 6M16 8h.01',
         play: 'M8 5l12 7-12 7z',
