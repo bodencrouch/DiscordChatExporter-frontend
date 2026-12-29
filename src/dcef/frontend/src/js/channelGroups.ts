@@ -22,6 +22,13 @@ export function supportsThreads(channel: Pick<Channel, 'type'>) {
     return kind === 'GuildTextChat' || kind === 'GuildNews'
 }
 
+export function voiceChannelInfo(type: string | number) {
+    const kind = channelKind(type)
+    if (kind === 'GuildVoiceChat') return {label: 'Voice channel', join: 'Join Voice'}
+    if (kind === 'GuildStageVoice') return {label: 'Stage channel', join: 'Join Stage'}
+    return null
+}
+
 function compareIds(a: string, b: string) {
     return a.padStart(24, '0').localeCompare(b.padStart(24, '0'))
 }

@@ -1,6 +1,6 @@
 import { muteMenuItem, unreadIndicator } from '../../js/stores/mutedConversations.svelte'
 import { tick } from 'svelte'
-import { channelKind, supportsThreads } from '../../js/channelGroups'
+import { channelKind, supportsThreads, voiceChannelInfo } from '../../js/channelGroups'
 import { isDirectMessageClosed, setDirectMessageClosed } from '../../js/stores/closedDirectMessages.svelte'
 import { archiveLink, archiveMessageLink, originalDiscordChannelLink, originalDiscordMessageLink } from '../../js/helpers'
 import type { Channel } from '../../js/interfaces'
@@ -65,10 +65,10 @@ function readOnlyConversationItems(channel: Channel, thread: boolean): MenuItem[
             disabledMenuItem('Delete ' + topic),
         ]
     }
+    const voice = voiceChannelInfo(type)
     return [
         notifications,
-        ...(type === 'GuildVoiceChat' ? [disabledMenuItem('Join Voice', {icon: 'phone'})] : []),
-        ...(type === 'GuildStageVoice' ? [disabledMenuItem('Join Stage', {icon: 'phone'})] : []),
+        ...(voice ? [disabledMenuItem(voice.join, {icon: 'phone'})] : []),
         disabledMenuItem('Invite People', {icon: 'members'}),
         ...(supportsThreads(channel) ? [disabledMenuItem('Create Thread')] : []),
         disabledMenuItem('Edit Channel'),
