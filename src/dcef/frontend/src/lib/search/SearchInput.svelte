@@ -203,7 +203,7 @@
     }
     .field {
         position: relative;
-        width: 140px;
+        width: var(--search-field-width, 140px);
         height: 25px;
         border-radius: 7px;
         background: var(--rail);
@@ -262,6 +262,6 @@
         cursor: pointer;
         pointer-events: auto;
     }
-    .searchinput-wrapper.focused .field { width: clamp(155px, 20vw, 285px); }
+    .searchinput-wrapper.focused .field { width: var(--search-field-focused-width, clamp(155px, 20vw, 285px)); }
     .searchinput-wrapper.ismobile .field { width: 100%; margin-right: 0; }
 </style>
