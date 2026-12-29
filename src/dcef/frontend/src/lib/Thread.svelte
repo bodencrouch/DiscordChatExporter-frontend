@@ -118,7 +118,7 @@
                 </div>
             {/if}
         </div>
-        <InboxButton />
+        {#if layoutState.mobile}<InboxButton />{/if}
         {#if guildState.thread}
             <button type="button" class="thread-search" aria-label="Search thread" title="Search thread"
                 onclick={() => focusConversationSearch(apiThreadId)}>

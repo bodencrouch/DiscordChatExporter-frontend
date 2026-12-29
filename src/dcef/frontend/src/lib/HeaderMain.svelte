@@ -4,7 +4,6 @@
     import { channelMenu } from "./menuchannels/channelMenu"
     import { archive, openChannelDetails, openSavedMessages, openThreads } from '../js/stores/archive.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
-    import { archiveHistory } from '../js/stores/archiveHistory.svelte'
     import ChannelListToggle from './ChannelListToggle.svelte'
     import { getGuildState } from "../js/stores/guildState.svelte";
     import { getLayoutState } from "../js/stores/layoutState.svelte";
@@ -57,14 +56,6 @@
             {#if layoutState.mobile && !layoutState.threadshown}
                 <ChannelListToggle />
             {/if}
-            {#if !layoutState.mobile}
-                <div class="history-controls" role="group" aria-label="Archive navigation">
-                    <button type="button" title="Go Back" aria-disabled={!archiveHistory.canGoBack}
-                        tabindex={archiveHistory.canGoBack ? 0 : -1} onclick={() => archiveHistory.go(-1)}><ArchiveIcon name="back" size={18} /></button>
-                    <button type="button" title="Go Forward" aria-disabled={!archiveHistory.canGoForward}
-                        tabindex={archiveHistory.canGoForward ? 0 : -1} onclick={() => archiveHistory.go(1)}><ArchiveIcon name="forward" size={18} /></button>
-                </div>
-            {/if}
             {#if guildState.channel?.name}
                 <ChannelIcon channel={guildState.channel} width={20} />
                 <button data-context data-channel-heading oncontextmenu={e => guildState.channel && channelMenu(e, guildState.channel)}
@@ -108,8 +99,10 @@
                     <Icon name="channeltype/thread" width={20} />
                 </button>
             {/if}
-            <InboxButton />
-            <button class="icon" title="Saved messages" onclick={event => openSavedMessages(event.currentTarget)}><ArchiveIcon name="saved" /></button>
+            {#if layoutState.mobile}
+                <InboxButton />
+                <button class="icon" title="Saved messages" onclick={event => openSavedMessages(event.currentTarget)}><ArchiveIcon name="saved" /></button>
+            {/if}
             {#if guildState.channelId}
                 <div class="pin-wrapper channel-pins">
                     <button bind:this={pinButton} aria-expanded={layoutState.channelpinnedshown} aria-controls="channel-pinned-messages" title="Pinned messages" class="pin-btn icon" class:active={layoutState.channelpinnedshown} onclick={layoutState.toggleChannelPinned}>
@@ -195,11 +188,6 @@
     .name { flex-shrink: 0; max-width: 100%; }
     .topic { border-left: 1px solid var(--edge); padding-left: 12px; color: var(--muted); font-weight: 400; font-size: 14px; }
     .name:hover { text-decoration: underline; }
-    .history-controls { display: flex; flex: none; align-items: center; gap: 2px; }
-    .history-controls button { display: grid; place-items: center; width: 26px; height: 28px; color: var(--muted); border-radius: 5px; }
-    .history-controls button:not([aria-disabled=true]) { cursor: pointer; }
-    .history-controls button:not([aria-disabled=true]):hover { color: var(--text); background: var(--hover); }
-    .history-controls button[aria-disabled=true] { opacity: 0.45; }
     .other-wrapper button, .other-wrapper :global(.inbox-button) { display: grid; place-items: center; padding: 3px; border-radius: 5px; }
     .other-wrapper button:hover:not(:disabled), button[aria-pressed=true] { background: var(--hover); color: var(--text); }
     .other-wrapper button:disabled { color: var(--muted); opacity: 0.72; cursor: default; }
@@ -264,7 +252,6 @@
             --search-field-width: clamp(72px, calc(100cqi - 410px), 130px);
             --search-field-focused-width: var(--search-field-width);
         }
-        .history-controls button { width: 22px; }
         .other-wrapper { gap: 2px; }
         .other-wrapper > button,
         .other-wrapper > :global(.inbox-button) { padding-inline: 2px; }

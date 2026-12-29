@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount, tick, untrack } from 'svelte'
-    import { archive, getInboxOpener, markRead, markUnread, notify, restoreInboxFocus } from '../js/stores/archive.svelte'
+    import { archive, getInboxOpener, markRead, markUnread, notify, refreshInboxOpener, restoreInboxFocus } from '../js/stores/archive.svelte'
     import { getGuildState, findChannel, findThread } from '../js/stores/guildState.svelte'
     import { getLayoutState } from '../js/stores/layoutState.svelte'
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
@@ -37,7 +37,7 @@
     const guild = getGuildState()
     const layout = getLayoutState()
     const opener = $derived(getInboxOpener())
-    const anchored = $derived(!layout.mobile && !!opener?.isConnected)
+    const anchored = $derived(!layout.mobile)
     let dialog = $state<HTMLDialogElement>()
     let list: HTMLDivElement
     let showMuted = $state(false)
@@ -374,8 +374,15 @@
             if (!path.includes(element) && (!opener || !path.includes(opener))) close()
         }
 
+        async function resize() {
+            await tick()
+            if (signal.aborted) return
+            refreshInboxOpener()
+            present()
+        }
+
         present()
-        window.addEventListener('resize', present, {signal})
+        window.addEventListener('resize', resize, {signal})
         window.addEventListener('scroll', position, {capture: true, passive: true, signal})
         window.addEventListener('storage', refreshDismissals, {signal})
         document.addEventListener('pointerdown', dismissOutside, {capture: true, signal})
