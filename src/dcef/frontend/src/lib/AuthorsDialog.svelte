@@ -110,26 +110,32 @@
     dialog.anchored {
         --authors-width: min(360px, calc(100vw - 16px));
         --authors-top: min(calc(var(--authors-anchor-bottom) + 6px), max(8px, calc(100dvh - 160px)));
+        --authors-height: min(510px, calc(100dvh - var(--authors-top) - 10px));
         position: fixed;
         inset: auto;
         top: var(--authors-top);
         left: clamp(8px, calc(var(--authors-anchor-right) - var(--authors-width)), calc(100vw - var(--authors-width) - 8px));
         width: var(--authors-width);
-        height: min(510px, calc(100dvh - var(--authors-top) - 8px));
+        height: auto;
         margin: 0;
         z-index: 200;
         box-shadow: 0 12px 32px #0006;
     }
     dialog.sheet {
+        --authors-height: min(510px, calc(86dvh - env(safe-area-inset-bottom)));
         position: fixed;
         inset: auto 0 0;
         width: 100%;
         max-width: none;
-        height: min(510px, 86dvh);
+        height: auto;
         margin: 0;
         border-radius: 16px 16px 0 0;
         border-bottom: 0;
         padding-bottom: env(safe-area-inset-bottom);
+    }
+    dialog:is(.anchored, .sheet) :global(aside) {
+        height: auto;
+        max-height: var(--authors-height);
     }
     dialog::backdrop { background: #060609ad; }
 </style>
