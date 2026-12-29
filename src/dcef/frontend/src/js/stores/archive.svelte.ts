@@ -237,11 +237,19 @@ export function restoreThreadsFocus() {
     threadsOpener = null
 }
 
-let inboxOpener: HTMLElement | null = null
+let inboxOpener = $state.raw<HTMLElement | null>(null)
 
 export function openInbox(opener: HTMLElement) {
+    if (archive.panel === 'inbox' && inboxOpener === opener) {
+        archive.panel = ''
+        return
+    }
     inboxOpener = opener
     archive.panel = 'inbox'
+}
+
+export function getInboxOpener() {
+    return inboxOpener
 }
 
 export function restoreInboxFocus() {
