@@ -100,7 +100,7 @@
     }
 
     function outsidePins(event: PointerEvent) {
-        if (gallery.isGalleryShown || document.querySelector('dialog[open]') || !(event.target instanceof Element) || event.target.closest('[role=menu]')) return
+        if (gallery.isGalleryShown || document.querySelector('dialog:modal, dialog[open]:not([data-pins-dialog])') || !(event.target instanceof Element) || event.target.closest('[role=menu]')) return
         if (!event.target.closest('.channel-pins')) layoutState.hideChannelPinned()
         if (!event.target.closest('.thread-pins')) layoutState.hideThreadPinned()
     }

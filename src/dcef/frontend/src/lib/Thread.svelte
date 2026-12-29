@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { tick } from 'svelte'
     import ForumPostTags from './ForumPostTags.svelte'
     import ArchiveIcon from './ArchiveIcon.svelte'
     import ChannelListToggle from './ChannelListToggle.svelte'
@@ -32,8 +33,9 @@
         if (guildState.thread) channelMenu(event, guildState.thread, true)
     }
 
-    function closePins() {
+    async function closePins() {
         layoutState.hideThreadPinned()
+        await tick()
         pinButton?.focus({preventScroll: true})
     }
 
@@ -222,7 +224,6 @@
             width: min(400px, calc(100% - 16px));
             z-index: 500;
 
-            @media (max-width: 799px) { position: fixed; top: 46px; right: 3vw; width: min(400px, 94vw); }
         }
     }
 
