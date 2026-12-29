@@ -233,6 +233,6 @@
     .nickname { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .app-tag { flex: none; border-radius: 3px; background: #5865f2; padding: 1px 4px; color: white; font-size: 10px; }
     small, p { display: block; font-size: 12px; color: #aaaeb8; }
-    @media(max-width: 1030px) { aside { position: absolute; right: 0; top: 0; z-index: 5; box-shadow: -8px 4px 25px #0005; } }
+    @media(max-width: 1030px) { aside:not(.in-dialog) { position: absolute; right: 0; top: 0; z-index: 5; box-shadow: -8px 4px 25px #0005; } }
     @media(max-width: 799px) { aside { width: 100%; border-left: 0; } }
 </style>
