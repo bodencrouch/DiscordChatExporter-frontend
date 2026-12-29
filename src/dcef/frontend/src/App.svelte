@@ -458,6 +458,7 @@
     class:searchshown={layoutState.searchshown} class:searchhidden={!layoutState.searchshown}
     class:mobilesidepanelshown={layoutState.mobilesidepanelshown} class:mobilesidepanelhidden={!layoutState.mobilesidepanelshown}
     class:threadshown={layoutState.threadshown} class:threadhidden={!layoutState.threadshown}
+    class:threadexpanded={!layoutState.mobile && layoutState.threadExpanded}
     class:mobilesearchopen={layoutState.mobileSearchOpen}
     style:--channel-sidebar-width={sidebarWidth + 'px'}
     style:--search-panel-width={searchWidth + 'px'}
@@ -499,7 +500,7 @@
         <SearchResults />
       </div>
       <div id="archive-thread" data-keyboard-section class="thread">
-        {#if !layoutState.mobile && layoutState.threadshown && !layoutState.searchshown}
+        {#if !layoutState.mobile && layoutState.threadshown && !layoutState.threadExpanded && !layoutState.searchshown}
           <PanelWidthSeparator panelId="archive-thread" label="Thread panel width" resetLabel="Reset Thread Panel Width"
             edge="start" width={threadWidth} minimum={minimumPanelWidth} maximum={maximumPanelWidth}
             onPreview={width => previewSidePanelWidth('thread', width)} onSave={width => saveSidePanelWidth('thread', width)} />
@@ -626,6 +627,13 @@
     display: none;
   }
 
+
+  main.desktop.threadshown.threadexpanded.searchhidden > .thread {
+    grid-column: 3 / -1;
+  }
+  main.desktop.threadshown.threadexpanded.searchhidden > :is(.channel, .header-main) {
+    visibility: hidden;
+  }
 
   /* DESKTOP WITH SEARCH */
   main.desktop.searchshown.threadhidden,

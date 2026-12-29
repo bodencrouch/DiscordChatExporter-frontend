@@ -5,6 +5,7 @@ const searchState = getSearchState();
 
 let mobilesidepanelshown = $state(false);
 let threadshown = $state(false);
+let threadExpanded = $state(false)
 let settingsshown = $state(false);
 let debuglayout = $state(false);
 let settingssidemenushown = $state(true);
@@ -43,6 +44,7 @@ export function getLayoutState() {
     }
     function hideThread() {
         threadshown = false;
+        threadExpanded = false
     }
     function toggleThread() {
         if (threadshown) {
@@ -131,6 +133,9 @@ export function getLayoutState() {
         get threadshown() {
             return threadshown;
         },
+        get threadExpanded() {
+            return threadExpanded
+        },
         get settingsshown() {
             return settingsshown;
         },
@@ -168,6 +173,9 @@ export function getLayoutState() {
         showThread,
         hideThread,
         toggleThread,
+        toggleThreadExpanded() {
+            threadExpanded = !threadExpanded
+        },
         toggleSidePanel,
         showSidePanel,
         hideSidePanel,

@@ -33,6 +33,7 @@
 
     let apiGuildId = $derived(guildState.guildId ? guildState.guildId : "000000000000000000000000")
     let apiThreadId = $derived(guildState.threadId)
+    const viewAction = $derived(layoutState.threadExpanded ? 'Open in Split View' : 'Open in Full View')
     const following = $derived(!!apiThreadId && archive.followedThreads.includes(apiThreadId))
     const parent = $derived(guildState.thread?.categoryId === guildState.channel?._id ? guildState.channel : null)
 
@@ -73,7 +74,7 @@
     <div class="empty">No messages available in this export.</div>
 {/snippet}
 
-<div class="thread-wrapper">
+<div class="thread-wrapper" class:expanded={!layoutState.mobile && layoutState.threadExpanded}>
     <div class="header-main" data-keyboard-section={layoutState.mobile ? '' : undefined}>
         <div class="thread-name">
             {#if layoutState.mobile && layoutState.threadshown && !layoutState.mobileSearchOpen}
@@ -120,9 +121,15 @@
         </div>
         {#if layoutState.mobile}<InboxButton />{/if}
         {#if guildState.thread}
-            <button type="button" class="thread-search" aria-label="Search thread" title="Search thread"
+            <button type="button" class="thread-search thread-action" aria-label="Search thread" title="Search thread"
                 onclick={() => focusConversationSearch(apiThreadId)}>
                 <Icon name="other/magnifying-glass" width={20} />
+            </button>
+        {/if}
+        {#if !layoutState.mobile && guildState.thread}
+            <button type="button" class="thread-action" aria-label={viewAction} title={viewAction}
+                onclick={layoutState.toggleThreadExpanded}>
+                <ArchiveIcon name={layoutState.threadExpanded ? 'fullscreenExit' : 'fullscreen'} size={18} />
             </button>
         {/if}
         <button aria-label="Close thread" onclick={() => closeArchiveThread(true)} style="cursor:pointer; display: grid; place-items: center;">
@@ -172,8 +179,8 @@
     .follow { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 5px; color: var(--muted); cursor: pointer; }
     .follow:hover, .follow[aria-pressed="true"] { color: var(--text); background: var(--hover); }
     .thread-tags { flex: none; padding: 6px 14px; border-bottom: 1px solid var(--edge); }
-    .thread-search { color: var(--muted); padding: 4px; border-radius: 5px; display: grid; place-items: center; cursor: pointer; }
-    .thread-search:hover { background: var(--hover); color: var(--text); }
+    .thread-action { color: var(--muted); padding: 4px; border-radius: 5px; display: grid; place-items: center; cursor: pointer; }
+    .thread-action:hover { background: var(--hover); color: var(--text); }
     .pin-wrapper {
         .pin-btn {
             cursor: pointer;
@@ -209,6 +216,11 @@
 
         z-index: 101;
     }
+    .thread-wrapper.expanded {
+        border-left: 0;
+        border-radius: 0;
+    }
+
     .header-main {
         position: relative;
         height: 47px; flex: none;
