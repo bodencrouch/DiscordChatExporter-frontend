@@ -75,7 +75,7 @@
                     </button>
                 {/if}
             {:else}
-                <span>Select a channel</span>
+                <span>{guildState.guildId === null ? 'Direct Messages' : 'Select a channel'}</span>
             {/if}
         </div>
         <div class="other-wrapper">

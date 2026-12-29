@@ -13,9 +13,11 @@
     import ChannelStart from "./message/ChannelStart.svelte";
     import Message from "./message/Message.svelte";
     import UnavailableMessageActions from './message/UnavailableMessageActions.svelte'
+    import ArchiveIcon from './ArchiveIcon.svelte'
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
+    const direct = $derived(guildState.guildId === null)
     let { obscured = false }: { obscured?: boolean } = $props()
 
     let apiGuildId = $derived(guildState.guildId ? guildState.guildId : "000000000000000000000000")
@@ -53,13 +55,20 @@
 {#snippet empty()}
     <div class="empty">No messages available in this export.</div>
 {/snippet}
+
+{#snippet browseConversations()}
+    <button type="button" aria-haspopup="dialog" onclick={() => archive.panel = direct ? 'direct-switch' : 'switch'}>
+        {direct ? 'Find a direct message' : 'Browse channels and servers'}
+    </button>
+{/snippet}
+
 <div class="channel-wrapper" class:threadshown={layoutState.threadshown} inert={obscured}>
     {#if apiChannelId && guildState.channel}<UnreadBar channelId={apiChannelId} />{/if}
     <div class="channel" >
         {#if guildState.channelDirectoryFailed}
             <div class="empty">
-                <h2>Could not load channels</h2>
-                <button onclick={guildState.retryChannelDirectory}>Retry loading channels</button>
+                <h2>{direct ? 'Could not load direct messages' : 'Could not load channels'}</h2>
+                <button type="button" onclick={guildState.retryChannelDirectory}>{direct ? 'Retry loading direct messages' : 'Retry loading channels'}</button>
                 {#if guildState.directoryMessage}
                     {@const location = guildState.directoryMessage}
                     <UnavailableMessageActions guildId={location.guildId} channelId={location.channelId}
@@ -68,11 +77,11 @@
             </div>
         {:else if (guildState.guildId && !guildState.guild) || (apiChannelId && !guildState.channel)}
             <div class="empty">
-                <h2>{guildState.guildId && !guildState.guild ? 'Server unavailable' : 'Channel unavailable'}</h2>
+                <h2>{direct ? 'Direct message unavailable' : guildState.guild ? 'Channel unavailable' : 'Server unavailable'}</h2>
                 <p>This conversation is unavailable in this archive.</p>
                 <UnavailableMessageActions guildId={guildState.guildId} channelId={apiChannelId}
                     messageId={guildState.channelMessageId} showLabel />
-                <button onclick={() => archive.panel = 'switch'}>Browse channels and servers</button>
+                {@render browseConversations()}
             </div>
         {:else if guildState.channel?.type === 'GuildForum'}
             {#key apiChannelId}<ThreadList parent={guildState.channel} posts={guildState.channel.threads} forum />{/key}
@@ -91,10 +100,17 @@
                     />
                 {/key}
             {/key}
+        {:else if direct}
+            <div class="empty direct-empty">
+                <span class="direct-empty-icon"><ArchiveIcon name="members" size={30} /></span>
+                <h2>Choose a direct message</h2>
+                <p>Find or reopen a conversation from the archive.</p>
+                {@render browseConversations()}
+            </div>
         {:else}
             <div class="empty">
-                <h2>{guildState.guild?.name || 'Direct Messages'}</h2>
-                <button onclick={() => archive.panel = 'switch'}>Browse channels and servers</button>
+                <h2>{guildState.guild?.name}</h2>
+                {@render browseConversations()}
             </div>
         {/if}
     </div>
@@ -106,6 +122,10 @@
 <style>
     .empty { display: grid; place-content: center; justify-items: center; height: 100%; color: var(--text-normal); text-align: center; }
     .empty button { background: #5865f2; color: white; padding: 9px 14px; border-radius: 7px; font-weight: 500; cursor: pointer; }
+    .direct-empty { box-sizing: border-box; padding: 20px; }
+    .direct-empty-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--surface-selected); }
+    .direct-empty h2 { margin: 12px 0 4px; }
+    .direct-empty p { margin: 0 0 18px; color: var(--muted); }
     .channel-wrapper {
         display: flex; flex-direction: column; background: var(--chat);
         min-width: 0;

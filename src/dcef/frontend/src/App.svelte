@@ -428,7 +428,7 @@
 </script>
 
 <svelte:head>
-    <title>{guildState.channel?.name ? "#" + guildState.channel.name + " · " : ""}{guildState.guild?.name || "Direct Messages"} · DCEF</title>
+    <title>{guildState.channel?.name ? (guildState.guildId ? "#" : "") + guildState.channel.name + " · " : ""}{guildState.guild?.name || "Direct Messages"} · DCEF</title>
     <meta name="description" content="View your JSON DiscordChatExporter exports as if you were using Discord interface"/>
 </svelte:head>
 
