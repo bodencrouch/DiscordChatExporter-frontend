@@ -1,13 +1,13 @@
 import { muteMenuItem, unreadIndicator } from '../../js/stores/mutedConversations.svelte'
 import { tick } from 'svelte'
-import { supportsThreads } from '../../js/channelGroups'
+import { channelKind, supportsThreads } from '../../js/channelGroups'
 import { isDirectMessageClosed, setDirectMessageClosed } from '../../js/stores/closedDirectMessages.svelte'
 import { archiveLink, archiveMessageLink, originalDiscordChannelLink, originalDiscordMessageLink } from '../../js/helpers'
 import type { Channel } from '../../js/interfaces'
 import { archive, markRead, openChannelDetails, openSharedItems, openThreads, toggleFavorite, toggleFollowedThread } from '../../js/stores/archive.svelte'
 import { findChannel, getGuildState } from '../../js/stores/guildState.svelte'
 import { getLayoutState } from '../../js/stores/layoutState.svelte'
-import { copyItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
+import { copyItem, disabledMenuItem, showMenu, type MenuItem } from '../../js/stores/menuStore'
 import { jumpToUnread } from '../../js/stores/archiveNavigation'
 import { focusConversationSearch } from '../search/focusConversationSearch'
 import { getSearchState } from '../search/searchState.svelte'
@@ -49,6 +49,34 @@ async function markConversationRead(ids: string[], opener?: HTMLElement) {
     }
 }
 
+function readOnlyConversationItems(channel: Channel, thread: boolean): MenuItem[] {
+    const type = channelKind(channel.type)
+    if (type === 'DirectTextChat' || type === 'DirectGroupTextChat' || /^0+$/.test(channel.guildId)) {
+        return [disabledMenuItem('Call', {divider: true, icon: 'phone'})]
+    }
+    const notifications = disabledMenuItem('Notification Settings', {divider: true, icon: 'bell'})
+    if (thread) {
+        const parent = findChannel(channel.categoryId)
+        const topic = parent && channelKind(parent.type) === 'GuildForum' ? 'Post' : 'Thread'
+        return [
+            notifications,
+            disabledMenuItem('Edit ' + topic),
+            disabledMenuItem('Close ' + topic),
+            disabledMenuItem('Delete ' + topic),
+        ]
+    }
+    return [
+        notifications,
+        ...(type === 'GuildVoiceChat' ? [disabledMenuItem('Join Voice', {icon: 'phone'})] : []),
+        ...(type === 'GuildStageVoice' ? [disabledMenuItem('Join Stage', {icon: 'phone'})] : []),
+        disabledMenuItem('Invite People', {icon: 'members'}),
+        ...(supportsThreads(channel) ? [disabledMenuItem('Create Thread')] : []),
+        disabledMenuItem('Edit Channel'),
+        disabledMenuItem('Clone Channel'),
+        disabledMenuItem('Delete Channel'),
+    ]
+}
+
 export function channelMenu(e: MouseEvent, channel: Channel, thread = false, options: {
     afterRemove?: () => void
     afterUnfollow?: () => void
@@ -82,6 +110,7 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
         {name: favorite ? 'Remove from Favorites' : 'Add to Favorites', icon: 'saved', action: () => {
             if (toggleFavorite(channel._id) && favorite) options.afterRemove?.()
         }},
+        ...readOnlyConversationItems(channel, thread),
         copyLinkMenuItem('Copy ' + kind + ' Link', href, true)
     ]
     if (thread) {
@@ -109,9 +138,9 @@ export function channelMenu(e: MouseEvent, channel: Channel, thread = false, opt
         }
     }
     const conversations = [channel._id, ...(parent?.threads.map(child => child._id) ?? [])]
-    if (conversations.some(conversation => archive.unread[conversation])) {
-        items.unshift({name: 'Mark as Read', action: () => markConversationRead(conversations, opener)})
-    }
+    items.unshift(conversations.some(conversation => archive.unread[conversation])
+        ? {name: 'Mark as Read', action: () => markConversationRead(conversations, opener)}
+        : disabledMenuItem('Mark as Read'))
     const unreadConversation = archive.unread[channel._id] ? channel._id :
         parent?.threads.find(child => unreadIndicator(child.guildId, child._id))?._id
     if (unreadConversation) items.unshift({name: 'Jump to Unread', action: () => {

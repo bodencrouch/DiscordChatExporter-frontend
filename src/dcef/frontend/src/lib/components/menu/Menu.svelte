@@ -78,13 +78,13 @@
         }
     }
 
-    function move(index: number, child = false, scroll = true) {
+    function move(index: number, child = false, scroll = true, step = 1) {
         const items = child ? childItems : menu.items
         const size = items.length
         if (!size) return
         let next = (index + size) % size
         for (let offset = 0; offset < size && items[next]?.disabled; offset++) {
-            next = (next + 1) % size
+            next = (next + step + size) % size
         }
         if (items[next]?.disabled) return
         if (child) activeChild = next
@@ -107,7 +107,7 @@
             if (restore) {
                 const visible = buttons.findIndex(button => {
                     const row = button.getBoundingClientRect()
-                    return row.top >= bounds.top && row.bottom <= bounds.bottom
+                    return !button.disabled && row.top >= bounds.top && row.bottom <= bounds.bottom
                 })
                 if (visible >= 0) move(visible, false, false)
             }
@@ -184,7 +184,8 @@
     }
 
     function hover(event: PointerEvent, index: number, child: boolean) {
-        if (compact || event.pointerType === 'touch') return
+        const items = child ? childItems : menu.items
+        if (compact || event.pointerType === 'touch' || items[index]?.disabled) return
         if (child) {
             cancelHover()
             previousPointer = undefined
@@ -226,7 +227,7 @@
         const first = prefix.length === 1 ? 1 : 0
         for (let offset = first; offset < items.length + first; offset++) {
             const index = (current + offset) % items.length
-            if (items[index].name.toLocaleLowerCase().startsWith(prefix)) {
+            if (!items[index].disabled && items[index].name.toLocaleLowerCase().startsWith(prefix)) {
                 move(index, child)
                 return
             }
@@ -251,7 +252,10 @@
 
     function resumeAtVisibleRow(index: number, child: boolean, step: number, visible: number[]) {
         if (!visible.length || visible.includes(index)) return false
-        move(step < 0 ? visible[visible.length - 1] : visible[0], child, false)
+        const items = child ? childItems : menu.items
+        const enabled = visible.filter(row => !items[row]?.disabled)
+        if (!enabled.length) return false
+        move(step < 0 ? enabled[enabled.length - 1] : enabled[0], child, false)
         return true
     }
 
@@ -281,15 +285,15 @@
             if (!resumeAtVisibleRow(index, child, step, visible)) {
                 if (e.key.startsWith('Page')) {
                     const page = index + Math.max(1, visible.length - 1) * step
-                    move(Math.max(0, Math.min(items.length - 1, page)), child)
+                    move(Math.max(0, Math.min(items.length - 1, page)), child, true, step)
                 } else if (!child && step === 1 && index < reactionCount) move(reactionCount)
                 else if (!child && step === 1 && index === items.length - 1) move(reactionCount)
-                else if (!child && step === -1 && index < reactionCount) move(items.length - 1)
-                else move(index + step, child)
+                else if (!child && step === -1 && index < reactionCount) move(items.length - 1, false, true, step)
+                else move(index + step, child, true, step)
             }
         }
         else if (e.key === 'Home') move(0, child)
-        else if (e.key === 'End') move(items.length - 1, child)
+        else if (e.key === 'End') move(items.length - 1, child, true, -1)
         else if (e.key === 'Enter' || e.key === ' ') {
             if (!resumeAtVisibleRow(index, child, 1, visibleMenuRows(panel))) choose(items[index], index)
         }
