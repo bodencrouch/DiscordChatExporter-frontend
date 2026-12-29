@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount, tick, untrack } from 'svelte'
-    import { archive, markRead, markUnread, notify, restoreInboxFocus } from '../js/stores/archive.svelte'
+    import { archive, getInboxOpener, markRead, markUnread, notify, restoreInboxFocus } from '../js/stores/archive.svelte'
     import { getGuildState, findChannel, findThread } from '../js/stores/guildState.svelte'
     import { getLayoutState } from '../js/stores/layoutState.svelte'
     import { openArchiveDestination } from '../js/stores/archiveNavigation'
@@ -36,6 +36,8 @@
 
     const guild = getGuildState()
     const layout = getLayoutState()
+    const opener = $derived(getInboxOpener())
+    const anchored = $derived(!layout.mobile && !!opener?.isConnected)
     let dialog = $state<HTMLDialogElement>()
     let list: HTMLDivElement
     let showMuted = $state(false)
@@ -298,6 +300,10 @@
         if (event.defaultPrevented || $contextMenu || event.isComposing || event.altKey ||
             event.ctrlKey || event.metaKey || event.shiftKey || !(event.target instanceof HTMLElement)) return
         const target = event.target
+        if (event.key === 'Escape') {
+            void dismissInbox(event)
+            return
+        }
         if (target.closest('.filters') && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
             event.preventDefault()
             tab(archive.inboxTab === 'unreads' ? 'mentions' : 'unreads')
@@ -341,13 +347,46 @@
     }
 
     onMount(() => {
-        const element = dialog
-        if (!element) return
-        element.showModal()
-        activeTab()?.focus({ preventScroll: true })
-        window.addEventListener('storage', refreshDismissals)
+        if (!dialog) return
+        const element: HTMLDialogElement = dialog
+        const listeners = new AbortController()
+        const {signal} = listeners
+
+        function position() {
+            if (!anchored || !opener) return
+            const rect = opener.getBoundingClientRect()
+            element.style.setProperty('--inbox-anchor-right', rect.right + 'px')
+            element.style.setProperty('--inbox-anchor-bottom', rect.bottom + 'px')
+        }
+
+        function present() {
+            position()
+            if (element.open && element.matches(':modal') === !anchored) return
+            if (element.open) element.close()
+            if (anchored) element.show()
+            else element.showModal()
+            activeTab()?.focus({preventScroll: true})
+        }
+
+        function dismissOutside(event: Event) {
+            if (!anchored || !element.open || archive.panel !== 'inbox') return
+            const path = event.composedPath()
+            if (!path.includes(element) && (!opener || !path.includes(opener))) close()
+        }
+
+        present()
+        window.addEventListener('resize', present, {signal})
+        window.addEventListener('scroll', position, {capture: true, passive: true, signal})
+        window.addEventListener('storage', refreshDismissals, {signal})
+        document.addEventListener('pointerdown', dismissOutside, {capture: true, signal})
+        document.addEventListener('focusin', dismissOutside, {signal})
+        document.addEventListener('keydown', event => {
+            if (anchored && !$contextMenu && event.key === 'Escape' && !event.defaultPrevented && event.target === opener) {
+                void dismissInbox(event)
+            }
+        }, {signal})
         return () => {
-            window.removeEventListener('storage', refreshDismissals)
+            listeners.abort()
             request?.abort()
             if ($contextMenu?.trigger?.closest('dialog') === element) contextMenu.set(null)
             element.close()
@@ -357,6 +396,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <dialog data-context-host bind:this={dialog} aria-label="Inbox" oncancel={dismissInbox}
+    class:anchored class:sheet={layout.mobile}
     onkeydown={keyboard} onclick={(event) => { if (event.target === dialog) void dismissInbox() }}>
     <section>
         <header>
@@ -490,6 +530,26 @@
 
 <style>
     dialog { width: min(510px, 94vw); box-sizing: border-box; padding: 0; color: var(--text); background: var(--chat); border: 1px solid var(--edge); border-radius: 12px; }
+    dialog.anchored {
+        position: fixed;
+        inset: auto;
+        top: calc(var(--inbox-anchor-bottom, 42px) + 6px);
+        left: clamp(8px, calc(var(--inbox-anchor-right, 100vw) - min(510px, 94vw)), calc(100vw - min(510px, 94vw) - 8px));
+        margin: 0;
+        z-index: 200;
+        box-shadow: 0 12px 32px #0006;
+    }
+    dialog.anchored > section { max-height: min(720px, calc(100dvh - var(--inbox-anchor-bottom, 42px) - 14px)); }
+    dialog.sheet {
+        position: fixed;
+        inset: auto 0 0;
+        width: 100%;
+        max-width: none;
+        margin: 0;
+        border-radius: 16px 16px 0 0;
+        border-bottom: 0;
+        padding-bottom: env(safe-area-inset-bottom);
+    }
     dialog::backdrop { background: #0b0b10b8; }
     section { display: flex; flex-direction: column; max-height: min(720px, 88dvh); }
     header, .toolbar, .filters, .actions, .source, .byline { display: flex; gap: 8px; align-items: center; }
