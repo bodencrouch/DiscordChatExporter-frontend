@@ -206,6 +206,10 @@ export function restoreSharedItemsFocus() {
 let savedOpener: HTMLElement | null = null
 
 export function openSavedMessages(opener: HTMLElement | null) {
+    if (archive.panel === 'saved') {
+        archive.panel = ''
+        return
+    }
     savedOpener = opener
     archive.panel = 'saved'
 }
