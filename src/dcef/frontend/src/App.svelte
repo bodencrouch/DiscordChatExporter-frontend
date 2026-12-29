@@ -10,7 +10,7 @@
     import AccountSwitcher from './lib/accountswitcher/AccountSwitcher.svelte'
     import UserSelectionModal from './lib/accountswitcher/UserSelectionModal.svelte'
     import Authors from './lib/Authors.svelte'
-    import RoleMembers from './lib/RoleMembers.svelte'
+    import AuthorsDialog from './lib/AuthorsDialog.svelte'
     import { archive, closeAuthors, markGuildRead, markRead } from './js/stores/archive.svelte'
     import { closeArchiveThread, followArchiveLink, jumpToUnread, openArchiveDestination } from './js/stores/archiveNavigation'
 
@@ -216,7 +216,7 @@
     }
 
     async function shortcut(event: KeyboardEvent) {
-        if (event.defaultPrevented || event.isComposing || $contextMenu || $manualLinkCopy || archive.panel || archive.roleMembers || archive.choosingUser) return
+        if (event.defaultPrevented || event.isComposing || $contextMenu || $manualLinkCopy || archive.panel || archive.authorDialog || archive.choosingUser) return
         const key = event.key.toLowerCase()
         const mod = event.ctrlKey || event.metaKey
         if (gallery.isGalleryShown || document.fullscreenElement) return
@@ -246,9 +246,17 @@
         } else if ((mod && key === 'b') || (event.altKey && !mod && key === 'arrowright')) {
             event.preventDefault()
             await guildState.returnToPreviousChannel()
-        } else if (mod && key === 'u' && !layoutState.threadshown && !layoutState.searchshown) {
-            event.preventDefault()
-            archive.members = !archive.members
+        } else if (mod && key === 'u' && !layoutState.searchshown && !layoutState.mobileSearchOpen) {
+            if (layoutState.threadshown) {
+                const members = document.getElementById('thread-authors-toggle')
+                if (members) {
+                    event.preventDefault()
+                    members.click()
+                }
+            } else {
+                event.preventDefault()
+                archive.members = !archive.members
+            }
         } else if (key === 'f6' && !mod && !event.altKey) {
             event.preventDefault()
             jumpSection(event.shiftKey ? -1 : 1)
@@ -367,6 +375,10 @@
 
     const guildState = getGuildState()
     const layoutState = getLayoutState()
+    $effect(() => {
+        const scope = archive.authorDialog
+        if (scope?.kind === 'thread' && scope.conversationId !== guildState.threadId) archive.authorDialog = null
+    })
     let settingsDialog = $state<HTMLDialogElement>()
     $effect(() => {
         const dialog = settingsDialog
@@ -446,7 +458,7 @@
 <span id="archive-unread-status" hidden>Unread messages</span>
 <span id="archive-muted-status" hidden>Muted</span>
 <ViewUser />
-{#if archive.roleMembers}<RoleMembers scope={archive.roleMembers} />{/if}
+{#if archive.authorDialog}<AuthorsDialog scope={archive.authorDialog} />{/if}
 <ImageGallery />
 <ReactionPicker />
 {#if $manualLinkCopy}<ManualLinkCopy {...$manualLinkCopy} />{/if}
