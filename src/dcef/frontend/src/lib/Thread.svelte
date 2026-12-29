@@ -130,8 +130,11 @@
             {@const thread = guildState.thread}
             <button type="button" id="thread-authors-toggle" class="thread-action"
                 aria-label="Thread members" title="Thread members" aria-haspopup="dialog"
-                onclick={event => archive.authorDialog = {
-                    kind: 'thread', conversationId: thread._id, name: thread.name, opener: event.currentTarget
+                aria-expanded={archive.authorDialog?.kind === 'thread' && archive.authorDialog.conversationId === thread._id}
+                onclick={event => {
+                    archive.authorDialog = archive.authorDialog?.kind === 'thread' ? null : {
+                        kind: 'thread', conversationId: thread._id, name: thread.name, opener: event.currentTarget
+                    }
                 }}>
                 <ArchiveIcon name="members" size={20} />
             </button>
